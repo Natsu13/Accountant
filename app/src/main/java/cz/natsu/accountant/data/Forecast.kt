@@ -11,7 +11,7 @@ import java.time.ZoneId
 
 /** S čím výhled počítá kromě plánovaných pohybů. */
 enum class SpendingMode(val label: String, val short: String) {
-    NONE("Jen plánované platby a příjmy", "jen plány"),
+    NONE("Jen plánované pohyby", "jen plány"),
     AVERAGE("+ běžná útrata (průměr 3 měsíců)", "+ průměrná útrata"),
     BUDGET("+ běžná útrata podle rozpočtů", "+ rozpočty"),
 }

@@ -357,7 +357,7 @@ fun PlannedListScreen(nav: NavController) {
         (kind == null || p.kind == kind) &&
             when (state) { 1 -> p.active && !p.isPausedOn(dayNow); 2 -> !p.active || p.isPausedOn(dayNow); else -> true } &&
             when (repeat) { 1 -> p.recurrence == Recurrence.NONE; 2 -> p.recurrence != Recurrence.NONE; else -> true } &&
-            (accountId < 0 || p.accountId == accountId) &&
+            (accountId < 0 || p.accountId == accountId || (p.isTransfer && p.toAccountId == accountId)) &&
             (tag == null || cz.natsu.accountant.data.Tags.has(p.tags, tag!!)) &&
             matchesQuery(query, p.title, p.note, p.tags, p.alias, p.expression, fin.accountById[p.accountId]?.name,
                 p.categoryId?.let { fin.categoryById[it]?.name }, Schedule.describe(p))
@@ -382,8 +382,9 @@ fun PlannedListScreen(nav: NavController) {
             supportingContent = {
                 Column {
                     Text(listOfNotNull(
-                        Schedule.describe(p), fin.accountById[p.accountId]?.name,
-                        if (done) last?.let { "zaplaceno ${formatDate(it.confirmedTx!!.timestamp)}" } ?: "vyřízeno"
+                        p.followsPlanId?.let { fin.plannedById[it] }?.let { "po: ${it.title}" } ?: Schedule.describe(p),
+                        fin.accountById[p.accountId]?.name?.let { a -> if (p.isTransfer) "$a → ${fin.accountById[p.toAccountId!!]?.name ?: "?"}" else a },
+                        if (done) last?.let { (if (p.isTransfer) "převedeno " else if (p.kind == TxKind.INCOME) "přišlo " else "zaplaceno ") + formatDate(it.confirmedTx!!.timestamp) } ?: "vyřízeno"
                         else upcoming?.let { "další: ${occurrenceWhen(it)}" },
                     ).joinToString(" · "))
                     TagLine(p.tags)
@@ -399,13 +400,13 @@ fun PlannedListScreen(nav: NavController) {
     }
 
     AppScaffold(
-        title = "Plánované platby a příjmy",
+        title = "Plánované pohyby",
         onBack = { nav.popBackStack() },
         fab = { FloatingActionButton(onClick = { nav.navigate(Routes.plannedEdit()) }) { Icon(Icons.Default.Add, "Nový plán") } },
     ) { padding ->
         LazyColumn(contentPadding = PaddingValues(bottom = 88.dp), modifier = Modifier.padding(padding)) {
             if (fin.loaded && fin.planned.isEmpty()) item {
-                Text("Zatím nic. Přidej třeba nájem (výdaj každý měsíc 1.) nebo výplatu (příjem 10.–15.).", Modifier.padding(16.dp))
+                Text("Zatím nic. Přidej třeba nájem (výdaj každý měsíc 1.), výplatu (příjem 10.–15.) nebo převod části výplaty na spořicí účet.", Modifier.padding(16.dp))
             }
             item { RecurringBanner(nav, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp)) }
             if (fin.planned.isNotEmpty()) item {
@@ -413,8 +414,8 @@ fun PlannedListScreen(nav: NavController) {
                     { kind = null; state = 0; repeat = 0; accountId = -1; tag = null },
                     Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp)) {
                     Column(Modifier.padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        ChoiceChips(listOf(null, TxKind.EXPENSE, TxKind.INCOME), kind,
-                            { when (it) { TxKind.EXPENSE -> "Platby"; TxKind.INCOME -> "Příjmy"; else -> "Vše" } }, { kind = it })
+                        ChoiceChips(listOf(null, TxKind.EXPENSE, TxKind.INCOME, TxKind.TRANSFER), kind,
+                            { when (it) { TxKind.EXPENSE -> "Platby"; TxKind.INCOME -> "Příjmy"; TxKind.TRANSFER -> "Převody"; else -> "Vše" } }, { kind = it })
                         ChoiceChips(listOf(0, 1, 2), state, { listOf("Jakýkoli stav", "Běží", "Pozastavené / vypnuté")[it] }, { state = it })
                         ChoiceChips(listOf(0, 1, 2), repeat, { listOf("Jednorázové i opakované", "Jednorázové", "Opakované")[it] }, { repeat = it })
                         Dropdown("Účet", listOf(-1L) + fin.accounts.map { it.id }, accountId,
@@ -424,10 +425,10 @@ fun PlannedListScreen(nav: NavController) {
                 }
             }
             if (query.isNotBlank() || active > 0) item { ResultCount(filtered.size, fin.planned.size) }
-            for (k in listOf(TxKind.EXPENSE, TxKind.INCOME)) {
+            for (k in listOf(TxKind.EXPENSE, TxKind.INCOME, TxKind.TRANSFER)) {
                 val list = current.filter { it.kind == k }
                 if (list.isEmpty()) continue
-                item(key = "h$k") { SectionTitle(if (k == TxKind.INCOME) "Příjmy" else "Platby") }
+                item(key = "h$k") { SectionTitle(when (k) { TxKind.INCOME -> "Příjmy"; TxKind.TRANSFER -> "Převody"; else -> "Platby" }) }
                 items(list, key = { it.id }) { p -> PlanRow(p, false) }
             }
             if (finished.isNotEmpty()) {

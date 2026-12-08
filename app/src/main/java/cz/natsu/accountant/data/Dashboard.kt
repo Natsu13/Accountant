@@ -19,7 +19,7 @@ enum class WidgetType(val label: String, val description: String, val defaultWid
     PIE_INCOME_EXPENSE("Příjmy a výdaje", "Koláč nebo sloupce za období", 2, 3),
     PIE_ACCOUNTS("Rozložení peněz", "Koláč nebo sloupce zůstatků účtů", 4, 3),
     FORECAST("Výhled zůstatku", "Graf předpokládaného součtu na dny dopředu", 4, 2),
-    PENDING("Čeká na potvrzení", "Plánované platby k potvrzení a nadcházející", 4, 2),
+    PENDING("Čeká na potvrzení", "Plánované pohyby k potvrzení a nadcházející", 4, 2),
     NOTE("Poznámka", "Hodnoty z poznámky s výpočty", 4, 2),
     DEBTS("Dluhy", "Kdo mi dluží a komu dlužím", 2, 2),
     RECENT("Poslední pohyby", "Nejnovější pohyby", 4, 3),

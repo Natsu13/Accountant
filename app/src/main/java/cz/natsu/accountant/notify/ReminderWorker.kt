@@ -138,7 +138,7 @@ class ReminderWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
         if (Build.VERSION.SDK_INT >= 26) {
             val nm = applicationContext.getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL, "Plánované platby a příjmy", NotificationManager.IMPORTANCE_DEFAULT)
+                NotificationChannel(CHANNEL, "Plánované pohyby", NotificationManager.IMPORTANCE_DEFAULT)
             )
         }
     }

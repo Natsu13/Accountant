@@ -95,7 +95,7 @@ fun MoreScreen(nav: NavController) {
             MoreItem("Poznámky", "Poznámky s výpočty, proměnnými a převody měn", Icons.Default.Calculate) {
                 nav.navigate(Routes.NOTES)
             }
-            MoreItem("Plánované platby a příjmy", "Opakované i jednorázové, výjimky, potvrzování", Icons.Default.EventRepeat) {
+            MoreItem("Plánované pohyby", "Platby, příjmy a převody – opakované i jednorázové, výjimky, potvrzování", Icons.Default.EventRepeat) {
                 nav.navigate(Routes.PLANNED)
             }
             MoreItem("Import výpisu z banky", "PDF výpis Air Bank: spárování, kontrola zůstatku", Icons.Default.UploadFile) {

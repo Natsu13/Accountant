@@ -182,7 +182,7 @@ fun CalendarScreen(nav: NavController) {
         title = "Kalendář",
         tab = true,
         actions = {
-            IconButton(onClick = { nav.navigate(Routes.PLANNED) }) { Icon(Icons.Default.EventRepeat, "Plánované platby a příjmy") }
+            IconButton(onClick = { nav.navigate(Routes.PLANNED) }) { Icon(Icons.Default.EventRepeat, "Plánované pohyby") }
         },
     ) { padding ->
         LazyColumn(contentPadding = PaddingValues(bottom = 24.dp), modifier = Modifier.padding(padding)) {
