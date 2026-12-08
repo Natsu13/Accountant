@@ -1,0 +1,5 @@
+<resources>
+    <style name="Theme.Accountant" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F8F9FC</item>
+    </style>
+</resources>

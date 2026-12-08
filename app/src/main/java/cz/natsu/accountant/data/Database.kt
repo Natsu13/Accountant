@@ -1,0 +1,151 @@
+package cz.natsu.accountant.data
+
+import android.content.Context
+import androidx.room.AutoMigration
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Delete
+import androidx.room.Insert
+import androidx.room.Query
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.TypeConverter
+import androidx.room.TypeConverters
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.json.Json
+
+class Converters {
+    private val json = Json { ignoreUnknownKeys = true }
+
+    @TypeConverter fun fieldsToJson(v: List<FieldDef>): String = json.encodeToString(v)
+    @TypeConverter fun fieldsFromJson(s: String): List<FieldDef> = json.decodeFromString(s)
+    @TypeConverter fun mapToJson(v: Map<String, String>): String = json.encodeToString(v)
+    @TypeConverter fun mapFromJson(s: String): Map<String, String> = json.decodeFromString(s)
+}
+
+@Dao
+interface AccountTypeDao {
+    @Query("SELECT * FROM account_types ORDER BY sortOrder, name")
+    fun observeAll(): Flow<List<AccountType>>
+
+    @Query("SELECT COUNT(*) FROM account_types")
+    suspend fun count(): Int
+
+    @Insert suspend fun insert(t: AccountType): Long
+    @Insert suspend fun insertAll(t: List<AccountType>)
+    @Update suspend fun update(t: AccountType)
+    @Delete suspend fun delete(t: AccountType)
+}
+
+@Dao
+interface AccountDao {
+    @Query("SELECT * FROM accounts ORDER BY sortOrder, name")
+    fun observeAll(): Flow<List<Account>>
+
+    @Query("SELECT alias FROM accounts UNION ALL SELECT alias FROM transactions UNION ALL SELECT alias FROM persons UNION ALL SELECT alias FROM planned")
+    suspend fun allAliases(): List<String>
+
+    @Query("SELECT COUNT(*) FROM accounts WHERE typeId = :typeId")
+    suspend fun countWithType(typeId: Long): Int
+
+    @Insert suspend fun insert(a: Account): Long
+    @Update suspend fun update(a: Account)
+    @Update suspend fun updateAll(a: List<Account>)
+    @Delete suspend fun delete(a: Account)
+}
+
+@Dao
+interface TransactionDao {
+    @Query("SELECT * FROM transactions ORDER BY timestamp DESC, id DESC")
+    fun observeAll(): Flow<List<Transaction>>
+
+    @Query("SELECT * FROM transaction_items WHERE transactionId = :txId ORDER BY sortOrder, id")
+    suspend fun items(txId: Long): List<TransactionItem>
+
+    @Query("SELECT * FROM transaction_items")
+    fun observeAllItems(): Flow<List<TransactionItem>>
+
+    @Query("SELECT name FROM transaction_items")
+    suspend fun allItemNames(): List<String>
+
+    @Insert suspend fun insert(t: Transaction): Long
+    @Update suspend fun update(t: Transaction)
+    @Delete suspend fun delete(t: Transaction)
+
+    @Insert suspend fun insertItems(items: List<TransactionItem>)
+
+    @Query("DELETE FROM transaction_items WHERE transactionId = :txId")
+    suspend fun deleteItems(txId: Long)
+
+    @Query("DELETE FROM transactions WHERE accountId = :accountId OR toAccountId = :accountId")
+    suspend fun deleteForAccount(accountId: Long)
+
+    @Query("UPDATE transactions SET categoryId = NULL WHERE categoryId = :categoryId")
+    suspend fun clearCategory(categoryId: Long)
+
+    @Query("UPDATE transaction_items SET categoryId = NULL WHERE categoryId = :categoryId")
+    suspend fun clearItemCategory(categoryId: Long)
+}
+
+@Dao
+interface CategoryDao {
+    @Query("SELECT * FROM categories ORDER BY sortOrder, name")
+    fun observeAll(): Flow<List<Category>>
+
+    @Query("SELECT COUNT(*) FROM categories")
+    suspend fun count(): Int
+
+    @Insert suspend fun insert(c: Category): Long
+    @Update suspend fun update(c: Category)
+    @Delete suspend fun delete(c: Category)
+
+    @Query("UPDATE categories SET parentId = NULL WHERE parentId = :parentId")
+    suspend fun detachChildren(parentId: Long)
+}
+
+@Database(
+    entities = [
+        AccountType::class, Account::class, Transaction::class, TransactionItem::class, Category::class,
+        Person::class, DebtItem::class, DebtSubItem::class, DebtHistory::class, DebtImport::class,
+        PlannedPayment::class, PlannedSubItem::class, PlannedException::class, PlannedPriceChange::class, cz.natsu.accountant.rates.RatePoint::class, Note::class, DashboardWidget::class, Goal::class,
+    ],
+    version = 20,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
+        AutoMigration(from = 4, to = 5),
+        AutoMigration(from = 5, to = 6),
+        AutoMigration(from = 6, to = 7),
+        AutoMigration(from = 7, to = 8),
+        AutoMigration(from = 8, to = 9),
+        AutoMigration(from = 9, to = 10),
+        AutoMigration(from = 10, to = 11),
+        AutoMigration(from = 11, to = 12),
+        AutoMigration(from = 12, to = 13),
+        AutoMigration(from = 13, to = 14),
+        AutoMigration(from = 14, to = 15), // záznamy importů dluhů + DebtItem.importId
+        AutoMigration(from = 15, to = 16), // rozpočty kategorií
+        AutoMigration(from = 16, to = 17), // Transaction.externalId (import výpisů)
+        AutoMigration(from = 17, to = 18), // spořicí cíle
+        AutoMigration(from = 18, to = 19), // množství a jednotka u položek
+        AutoMigration(from = 19, to = 20), // plánované převody, navázání na jiný plán
+    ],
+)
+@TypeConverters(Converters::class)
+abstract class AppDatabase : RoomDatabase() {
+    abstract fun rateHistory(): cz.natsu.accountant.rates.RateHistoryDao
+    abstract fun accountTypes(): AccountTypeDao
+    abstract fun accounts(): AccountDao
+    abstract fun transactions(): TransactionDao
+    abstract fun categories(): CategoryDao
+    abstract fun debts(): DebtDao
+    abstract fun planned(): PlannedDao
+    abstract fun backup(): BackupDao
+    abstract fun notes(): NoteDao
+    abstract fun dashboard(): DashboardDao
+    abstract fun goals(): GoalDao
+
+    companion object {
+        fun create(context: Context): AppDatabase =
+            Room.databaseBuilder(context, AppDatabase::class.java, "accountant.db").build()
+    }
+}

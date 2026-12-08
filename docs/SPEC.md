@@ -1,0 +1,169 @@
+# Accountant — specifikace
+
+Osobní Android aplikace na správu peněz, dluhů a plánovaných plateb. Jeden telefon, plně offline
+(výjimka: stažení kurzů ČNB na tlačítko Sync). Jazyk UI: čeština.
+
+## Technologie
+- Kotlin, Jetpack Compose, Material 3, min SDK 26
+- Room (lokální DB), WorkManager (zálohy, notifikace), DataStore (nastavení)
+- CameraX + ML Kit Text Recognition (on-device) pro skener účtenek
+- Glance pro widget na plochu
+- Částky jako `Long` v nejmenší jednotce měny (haléře), nikdy `Double`
+- Vlastní parser výrazů pro poznámky
+
+## 1. Účty a majetek
+- **Typy účtů s editorem:** typ = šablona vlastních polí (text, číslo, IBAN/číslo účtu, datum,
+  výběr ze seznamu – např. pole „Banka“ s možnostmi Air Bank, Fio, ČSOB…; seznam jde upravit).
+  Předvolené: Banka (číslo účtu, IBAN), Hotovost, Spořicí, Investice, Krypto, Stravenky, Jiné.
+- **Výchozí měna** aplikace je v Nastavení (výchozí hodnota CZK); do ní se přepočítávají všechny přehledy
+  kurzem ČNB.
+- Účet: název, typ + hodnoty polí, vlastní ikona (výchozí = ikona typu), vlastní měna (předvyplní se výchozí měna aplikace),
+  barva, počáteční zůstatek, příznak **„zobrazit v přehledu a kalendáři“**.
+- Zůstatek = počáteční stav + pohyby. Akce „Opravit zůstatek“ vytvoří opravný pohyb.
+
+## 2. Pohyby
+- Druhy: výdaj, příjem, převod mezi účty (převod se nepočítá jako výdaj ani příjem).
+- Kategorie s barvou, lze je zanořovat (Jídlo → Restaurace).
+- Výdaj může mít **položky účtenky** (název, cena, volitelně vlastní kategorie).
+- **Skener účtenek:** fotka → ML Kit → heuristický rozpad řádků na název + cena → editor se zobrazením
+  fotky a seznamu vedle sebe pro opravu a doplnění.
+
+## 3. Lidé a dluhy
+- Seznam osob; u osoby dvě **oddělené** sekce přepínané volbou: **„Dluží mně“** a **„Dlužím já“**.
+  Sekce se nesčítají dohromady.
+- Položka dluhu: název, částka, datum, poznámka, volitelný rozpis (podpoložky s částkami).
+- Splátka = nová položka se zápornou částkou, volitelně propojená s původní položkou.
+- Příznak „zaplaceno“ je jen informační, na výpočtu zůstatku nic nemění.
+- **Účtenka u dluhu (fáze 6):** k položce dluhu lze nahrát fotku účtenky, vybrat řádky, které osoba dluží,
+  a zapsat je jako rozpis. Detail ukazuje fotku se zvýrazněnými vybranými řádky a vedle nich jejich text.
+- **Historie:** časová osa celkově, pro osobu i pro jednotlivou položku. Ukládají se i úpravy a mazání.
+
+## 4. Poznámky s výpočty
+- Každý řádek: `promenna = výraz`, výsledek se zobrazí vpravo.
+- Komentář: `#` až do konce řádku.
+- Více přiřazení na jednom řádku oddělených `;` (např. `a = 5; b = a * 2`).
+- Desetinný oddělovač nastavitelný v Nastavení (čárka/tečka), výchozí podle jazyka telefonu.
+- Měny: `vydaj = 125 Kč`, převod `vydaj_jpy = vydaj JPY` (alias `in JPY`, `->`).
+- Číslo bez měny sečtené s částkou v měně se bere ve výchozí měně (v poli pro částku v měně účtu):
+  `250 + 1 EUR` = 250 Kč + 1 EUR.
+- **Odkazy na záznamy přes ID:** každý účet, pohyb, plánovaný pohyb i osoba má krátké ID (alias),
+  které se samo navrhne z názvu, dá se změnit a je unikátní. Použití: `@fio` (zůstatek účtu),
+  `@najem` (částka plánovaného pohybu), `@petr` (dluh osoby). Při přejmenování ID se odkazy
+  v poznámkách automaticky přepíšou.
+- **Kurzovní lístek ČNB:** uložený lokálně, tlačítko Sync, u výsledku je vidět datum kurzu.
+
+## 5. Plánované pohyby (budoucí platby i příjmy)
+Jeden mechanismus pro platby i příjmy, liší se znaménkem. Každý plánovaný pohyb má **povinně cílový účet**
+(kam má platba přijít nebo odkud odejde).
+- Příklady: výdaj 1. den v měsíci opakovaně (nájem), jednorázová platba k datu, příjem 8. 12. 2026
+  500 Kč na účet X.
+- Jednorázový (konkrétní datum).
+- Záznam může mít **rozpis** (podpoložky s částkami, ze kterých se celková částka skládá).
+- **Upozornění předem:** u každého záznamu počet dní předem pro notifikaci; výchozí počet je v Nastavení.
+- Opakovaný: denně, týdně, měsíčně, ročně, vlastní interval; konec k datu, po N výskytech, nebo bez konce.
+- **Rozmezí dní** (např. mezi 10. a 15. dnem v měsíci) = nejistý termín.
+- **Částka vzorcem**, např. `pracovni_dny(1) * 1200` (pracovní dny minulého měsíce; `pracovni_dny()` = měsíc
+  termínu, `pracovni_dny(n)` = n měsíců zpět). Výpočet zná víkendy a české svátky
+  (včetně Velikonoc, offline).
+- **Jen pracovní den** (zaškrtávátko): sobota → pátek, neděle → pondělí, přes svátky dál stejným směrem.
+- **Výjimky:** zrušit konkrétní výskyt, posunout ho, změnit pro něj částku.
+- **Potvrzení:** nepotvrzené výskyty září na dashboardu s tlačítkem „Přišlo“ / „Zaplaceno“.
+  Potvrzení vytvoří skutečný pohyb s přesným datem a časem. Po termínu se výskyt značí jako zpožděný.
+
+## 6. Kalendář
+- U dne je projektovaný zůstatek = aktuální stav + plánované pohyby do toho dne, jen za účty
+  s příznakem „v přehledu“ (filtr lze změnit).
+- **Rozmezí:** výchozí je opatrný výpočet (nejistá platba se započte až posledním dnem rozmezí).
+  Přepínač nahoře zapne zobrazení optimistické hodnoty v závorce. Barvení se pak řídí přepínačem.
+- **Barvy:** gradient zelená → červená. V nastavení hranice pro součet i pro jednotlivé účty
+  (např. pod 1 000 Kč červená, nad 20 000 Kč zelená, mezi tím plynule).
+- Klepnutí na den → zůstatky po účtech + seznam pohybů toho dne.
+
+## 7. Dashboard
+- Roztahovací grid: widgety lze přetahovat a měnit jim velikost.
+- Widgety:
+  - koláč výdajů / příjmů podle kategorií
+  - koláč rozložení majetku
+  - celková částka
+  - zůstatek jednoho účtu
+  - poznámka s výpočty (jen hodnoty, obarvené podle účtu / kategorie)
+  - nadcházející a nepotvrzené plánované pohyby (s tlačítkem potvrzení)
+  - souhrn dluhů
+  - malý kalendář
+
+## 8. Pole pro částku (všude)
+- Každé pole pro zadání částky má **kalkulačku**: lze psát výraz (`120 + 3 * 45`), převod měny
+  (`50 EUR` → přepočet do měny účtu kurzem ČNB) a odkazy `@id`.
+- Pod polem se průběžně ukazuje výsledek, uloží se výsledná částka (výraz se uloží k záznamu pro kontrolu).
+- Stejný parser jako v poznámkách.
+
+## 9. Ostatní
+- **Záloha:** automaticky 1× denně, drží se posledních 5 záloh. Ruční export/import celé aplikace do JSON
+  (hotovo ve fázi 3, Více → Export a import); CSV později.
+- **Zámek aplikace:** biometrie / PIN zařízení.
+- **Notifikace (nastavitelné):** nadcházející platba (počet dní předem u záznamu, výchozí v Nastavení),
+  nepotvrzený očekávaný příjem,
+  pokles projektovaného zůstatku pod hranici.
+- **Widget na plochu** (Glance): celková částka a nejbližší platby.
+- **Rozpočty** (hotovo 8. 12. 2026): měsíční limit u výdajové kategorie (včetně podkategorií), Více → Rozpočty
+  (měsíce, pruhy, zbývá/přečerpáno, odhad tempa od 10. dne), dlaždice „Rozpočty“, upozornění při 80 % a 100 % (DB v16). Rozpočtový měsíc může začínat N. dnem (Nastavení → Rozpočty, např. 15 = výplata).
+- **Import výpisu z banky** (8. 12. 2026): PDF Air Bank (pdfbox-android), Více → Import výpisu nebo ikona u účtu.
+  Účet podle čísla účtu, kód transakce v `Transaction.externalId` (DB v17) → duplicity se přeskočí; párování s ručně
+  zapsanými (stejná částka ±5 dní) a s plánovanými platbami; převody mezi vlastními účty podle čísla protiúčtu;
+  kategorie se učí z předchozích pohybů (obchodník); kontrola počátečního/konečného zůstatku s opravou; úpravy řádků v importu.
+  CSV libovolné banky: výběr sloupců (odhad podle záhlaví), formát, náhled s chybami, pak stejné párování.
+- **Výhled zůstatku** (8. 12. 2026): dlaždice i obrazovka (Více → Výhled), 30 dní–rok, výběr účtů, s běžnou útratou
+  (průměr 90 dní / zbytek rozpočtů), nejnižší bod, hranice v grafu, seznam plánovaných pohybů se zůstatkem;
+  upozornění, když součet v přehledu do 30 dní klesne pod hranici.
+- **Spořicí cíle** (8. 12. 2026): tabulka `goals` (DB v18), naspořeno = zůstatek účtu nebo ručně (Přidat / ubrat), volitelný termín;
+  potřebná měsíční částka, tempo (účet: 90 dní, ručně: od založení), odhad splnění, stav stíhá/nestíhá; dlaždice, záloha, upozornění na splnění; z cíle jde rovnou založit účet (obálku), cíl se ukazuje v detailu účtu.
+- **Opakované platby z historie** (8. 12. 2026): `Recurring.detect` seskupí pohyby bez plánu (účet, druh, první 2 slova názvu),
+  pozná týden / 2 týdny / měsíc / 2, 3, 6 měsíců / rok; vynechá pokryté plány, skončené a skryté. Více → Najít opakované platby
+  a pruh v seznamu plánů; „Vytvořit plán“ založí plán od dalšího termínu a staré pohyby k němu přiřadí (plannedId).
+- **Měsíční přehled** (8. 12. 2026): `MonthlyReport.render` = samostatné HTML (bez JS, tmavý režim): souhrn proti min. měsíci a průměru,
+  zůstatky účtů, výdaje/příjmy podle hlavních kategorií, útrata po dnech (SVG), rozpočty, top 10 výdajů, cíle, plán na další měsíc.
+  Období podle začátku rozpočtového měsíce. Více → Měsíční přehled: náhled (WebView), uložit, sdílet, otevřít v prohlížeči.
+- **Ceny z účtenek** (8. 12. 2026): `Prices` – hledání položek výdajů (bez diakritiky, začátky slov), výrobky podle normalizovaného
+  názvu, obchod = první slovo názvu pohybu. Více → Ceny z účtenek: nejčastěji kupované, detail s grafem ceny, srovnáním obchodů a nákupy;
+  „Srovnat vše pro dotaz“ spojí různé názvy. Cena za jednotku (ks, kg, l), když je u položky množství.
+- **Množství u položek a sjednocení názvů** (8. 12. 2026): `TransactionItem.quantity/unit` (DB v19), parser účtenek bere množství
+  z řádků „2 ks x 11,90“ / „0,931 kg * 84,90“, editor má pole Množství. Při čtení účtenky `ItemNameMatcher` přejmenuje položky
+  na už zapsané (naučené přejmenování → stejný název bez diakritiky/velikosti → podobný název se stejnými čísly, Levenshtein ≥ 0,8);
+  ruční přejmenování ve skeneru se uloží (`ItemAliases`, SharedPreferences) a příště se použije samo.
+
+## Stav (3. 12. 2026)
+Hotové fáze 1–7. Dashboard: živá úprava (úchyt pro přesun, kulička pro velikost), koláče i sloupce,
+dlaždice „Po měsících“ a „Poznámka s čísly“. Skener účtenek: ML Kit v telefonu, fotka/galerie/nedávné,
+ruční výběr obchodu a celkové částky, zvětšení a sdílení fotky. Export/import jako ZIP (data.json + receipts/).
+Plánované platby jde pozastavit (od–do nebo do odvolání). Denní automatická záloha (posledních 5 ZIPů,
+složka aplikace nebo vybraná složka), zámek aplikace (otisk / zámek telefonu, po 30 s v pozadí),
+widget na plochu (součet + nejbližší plánované). Historie ceny plánů (nová cena platí od data, graf),
+tmavý/světlý režim v Nastavení, vlastní paleta nebo barvy z tapety, nový vzhled dashboardu.
+Účty: řazení (vlastní pořadí s přetahováním, název, zůstatek) a seskupení (typ, vlastní skupina, banka, měna), sbalitelné skupiny se součtem.
+Účtenky (5. 12. 2026): víceřádkové položky (množství pod názvem – Kaufland, nad názvem – Penny), „Součet“, odolnost
+vůči chybám OCR (mezera za čárkou, „29 90 F“, kusy sousedních řádků); před čtením otočení a ořez (návrh ořezu podle
+textu); PDF účtenky (stránky se vykreslí do obrázku, PDF se přiloží k pohybu); čárový/QR kód z účtenky se uloží
+a zobrazí nad ní, klepnutím přes celou obrazovku; přečtené řádky a úpravy se ukládají vedle fotky (`<fotka>.json`)
+a při dalším otevření téže účtenky se načtou („Přečíst znovu“ je zahodí). Přílohy u pohybu (PDF, obrázky; DB v12).
+Poznámky: přepínač kurzu ČNB o 1–30 dní zpět. Dashboard: dlaždice „Nejbližší platba“, Zpět v úpravách jen ukončí úpravy.
+
+## Pořadí vývoje
+1. Kostra projektu, parser výrazů + kurzy ČNB, pole pro částku s kalkulačkou, účty a typy účtů,
+   pohyby, kategorie
+2. Lidé a dluhy s historií
+3. Plánované pohyby, potvrzování, kalendář s barvami
+4. Poznámky s výpočty, kurzy ČNB
+5. Dashboard (grid)
+6. Skener účtenek
+7. Záloha, zámek, notifikace, widget na plochu
+
+## Další plán (8. 12. 2026)
+1. ~~Rozpočty podle kategorií~~ hotovo
+2. ~~Import výpisu z banky (Air Bank PDF)~~ hotovo
+3. ~~Výhled zůstatku~~ hotovo
+4. ~~Spořicí cíle~~ hotovo
+5. ~~Opakované platby z historie~~ hotovo
+6. ~~Měsíční přehled (HTML)~~ hotovo
+7. ~~Ceny z účtenek~~ hotovo
+8. ~~Plánované převody~~ hotovo – druh plánu „Převod“ (z účtu → na účet, stejná měna, DB v20). Plán může mít „Termíny: po <plán>“ + N dní: řídí se výskyty výplaty (pracovní dny, ruční posun, vynechání). Detail příjmu: „Rozdělení – co z toho jde dál“, kolik zůstane, tlačítko „Přidat převod po výplatě“. Výhled/kalendář/widget/přehled počítají převod jako −/+ na účtech, převod uvnitř zvoleného rozsahu = 0. Potvrzení zapíše pohyb typu převod.
+9. ~~Graf toku peněz~~ hotovo – Více → „Tok peněz“ (Sankey, měsíc rozpočtu, účty v přehledu, měna přehledu). Režim „Kategorie“: příjmy → Příjmy → výdaje + Uspořeno/Z úspor. Režim „Přes účty“: příjmy → účet, kam přišly → (převody) → účet, ze kterého se platilo → výdaje + Zůstalo; co účet utratil navíc, přitéká „Z úspor“. Klepnutí na uzel zvýrazní jeho toky a vypíše odkud/kam. Výpočet a rozložení data/MoneyFlow.kt (sdílí obrazovka i HTML), test MoneyFlowTest. Měsíční HTML přehled má kartu „Tok peněz“ (SVG, režim přes účty).

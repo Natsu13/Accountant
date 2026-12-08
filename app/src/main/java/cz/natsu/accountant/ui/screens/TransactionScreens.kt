@@ -1,0 +1,537 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package cz.natsu.accountant.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.BookmarkAdd
+import cz.natsu.accountant.settings.QuickTemplate
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavController
+import cz.natsu.accountant.calc.CalcException
+import cz.natsu.accountant.calc.convert
+import cz.natsu.accountant.data.Account
+import cz.natsu.accountant.data.AliasTakenException
+import cz.natsu.accountant.data.Category
+import cz.natsu.accountant.data.CategoryKind
+import cz.natsu.accountant.data.FinanceState
+import cz.natsu.accountant.data.Transaction
+import cz.natsu.accountant.data.TransactionItem
+import cz.natsu.accountant.data.TxKind
+import cz.natsu.accountant.money.Money
+import cz.natsu.accountant.ui.AmountField
+import cz.natsu.accountant.ui.AppScaffold
+import cz.natsu.accountant.ui.ColorDot
+import cz.natsu.accountant.ui.ConfirmDialog
+import cz.natsu.accountant.ui.DateField
+import cz.natsu.accountant.ui.DeleteAction
+import cz.natsu.accountant.ui.Dropdown
+import cz.natsu.accountant.ui.Loading
+import cz.natsu.accountant.ui.LocalContainer
+import cz.natsu.accountant.ui.Routes
+import cz.natsu.accountant.ui.SectionTitle
+import cz.natsu.accountant.ui.evaluateAmount
+import cz.natsu.accountant.ui.formatDay
+import cz.natsu.accountant.ui.rememberCalcContext
+import cz.natsu.accountant.ui.rememberFinance
+import cz.natsu.accountant.ui.rememberSettings
+import cz.natsu.accountant.ui.toLocalDate
+import kotlinx.coroutines.launch
+import cz.natsu.accountant.ui.ReceiptPreview
+import cz.natsu.accountant.ui.ReceiptScannerDialog
+import cz.natsu.accountant.receipt.Box as ReceiptBox
+import androidx.compose.material.icons.filled.ReceiptLong
+
+// ---------------- Seznam pohybů ----------------
+
+private val ALL_ACCOUNTS = Account(id = -1, alias = "", name = "Všechny účty", typeId = 0, currency = "", color = 0)
+
+@Composable
+fun TransactionsScreen(nav: NavController) {
+    val fin = rememberFinance()
+    val s = rememberSettings()
+    var filter by remember { mutableStateOf(ALL_ACCOUNTS) }
+    // Hledání a filtry (přežijí návrat z detailu)
+    var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var kind by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<TxKind?>(null) }
+    var categoryId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(-1L) }
+    var tag by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    var period by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<cz.natsu.accountant.data.Period?>(null) }
+    var withReceipt by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val allTags = remember(fin.transactions) { fin.transactions.flatMap { cz.natsu.accountant.data.Tags.parse(it.tags) }
+        .groupingBy { it.lowercase() }.eachCount().entries.sortedByDescending { it.value }
+        .map { e -> fin.transactions.firstNotNullOf { t -> cz.natsu.accountant.data.Tags.parse(t.tags).firstOrNull { it.lowercase() == e.key } } } }
+    // Kategorie včetně podkategorií
+    val catIds = remember(categoryId, fin.categories) {
+        if (categoryId < 0) emptySet() else setOf(categoryId) + fin.categories.filter { it.parentId == categoryId }.map { it.id }
+    }
+    val range = period?.range(java.time.LocalDate.now())
+    val byAccount = if (filter.id < 0) fin.transactions
+    else fin.transactions.filter { it.accountId == filter.id || it.toAccountId == filter.id }
+    val txs = byAccount.filter { t ->
+        (kind == null || t.kind == kind) &&
+            (catIds.isEmpty() || t.categoryId in catIds) &&
+            (tag == null || cz.natsu.accountant.data.Tags.has(t.tags, tag!!)) &&
+            (range == null || t.timestamp.toLocalDate() in range) &&
+            (!withReceipt || t.receiptImage != null || t.attachments.isNotBlank()) &&
+            cz.natsu.accountant.ui.matchesQuery(query, t.title, t.note, t.tags, t.alias, t.expression,
+                t.categoryId?.let { fin.categoryById[it]?.name }, fin.accountById[t.accountId]?.name,
+                Money.toInput(t.amount, fin.accountById[t.accountId]?.currency ?: "CZK", s.decimalComma))
+    }
+    val active = cz.natsu.accountant.ui.activeCount(kind != null, categoryId >= 0, tag != null, period != null, withReceipt)
+    val grouped = txs.groupBy { it.timestamp.toLocalDate() }
+
+    AppScaffold(
+        title = "Pohyby",
+        tab = true,
+        actions = {
+            IconButton(onClick = { nav.navigate(Routes.RECEIPT_SEARCH) }) {
+                Icon(Icons.Default.QrCodeScanner, "Najít účtenku podle kódu")
+            }
+        },
+        fab = {
+            FloatingActionButton(onClick = { nav.navigate(Routes.txEdit(accountId = filter.id.coerceAtLeast(0))) }) {
+                Icon(Icons.Default.Add, "Nový pohyb")
+            }
+        },
+    ) { padding ->
+        LazyColumn(contentPadding = PaddingValues(bottom = 88.dp), modifier = Modifier.padding(padding)) {
+            item {
+                Dropdown(
+                    "Účet", listOf(ALL_ACCOUNTS) + fin.accounts, filter, { it.name }, { filter = it },
+                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                )
+            }
+            item {
+                cz.natsu.accountant.ui.SearchFilterBar(
+                    query, { query = it }, "Hledá v názvu, poznámce, štítcích, kategorii, účtu, ID a částce (např. „970“).", active,
+                    { kind = null; categoryId = -1; tag = null; period = null; withReceipt = false },
+                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp),
+                ) {
+                    Column(Modifier.padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        cz.natsu.accountant.ui.ChoiceChips(listOf(null, TxKind.EXPENSE, TxKind.INCOME, TxKind.TRANSFER), kind,
+                            { it?.label ?: "Vše" }, { kind = it })
+                        cz.natsu.accountant.ui.ChoiceChips(listOf<cz.natsu.accountant.data.Period?>(null) + cz.natsu.accountant.data.Period.entries
+                            .filter { it != cz.natsu.accountant.data.Period.ALL }, period, { it?.label ?: "Kdykoli" }, { period = it })
+                        val cats = listOf(-1L) + (categoryTree(fin, CategoryKind.EXPENSE) + categoryTree(fin, CategoryKind.INCOME)).map { it.id }
+                        Dropdown("Kategorie", cats, categoryId,
+                            { id -> if (id < 0) "Všechny kategorie" else fin.categoryById[id]?.let { categoryLabel(it, fin) } ?: "?" },
+                            { categoryId = it }, Modifier.fillMaxWidth())
+                        cz.natsu.accountant.ui.TagFilterChips(allTags, tag, { tag = it })
+                        androidx.compose.material3.FilterChip(withReceipt, { withReceipt = !withReceipt },
+                            label = { Text("Jen s účtenkou / přílohou") })
+                    }
+                }
+            }
+            if (query.isNotBlank() || active > 0) item {
+                val sums = txs.filter { it.kind == TxKind.EXPENSE || it.kind == TxKind.INCOME }
+                    .groupBy { (fin.accountById[it.accountId]?.currency ?: "CZK") to it.kind }
+                    .map { (k, l) -> (if (k.second == TxKind.EXPENSE) "výdaje " else "příjmy ") + Money.format(l.sumOf { it.amount }, k.first, s.decimalComma) }
+                cz.natsu.accountant.ui.ResultCount(txs.size, byAccount.size, sums.joinToString(" · "))
+            }
+            if (fin.loaded && txs.isEmpty()) item {
+                Text(if (byAccount.isEmpty()) "Žádné pohyby." else "Nic neodpovídá hledání a filtrům.", Modifier.padding(16.dp))
+            }
+            grouped.forEach { (day, list) ->
+                item(key = "d$day") { SectionTitle(formatDay(day)) }
+                items(list, key = { it.id }) { t ->
+                    TxRow(t, fin, s.decimalComma, perspective = filter.id.takeIf { it >= 0 }) {
+                        nav.navigate(Routes.txEdit(t.id))
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------- Úprava pohybu ----------------
+
+@Composable
+fun TransactionEditScreen(
+    nav: NavController, id: Long, presetAccount: Long,
+    presetKind: String = "", templateId: Long = 0, start: String = "",
+) {
+    val fin = rememberFinance()
+    val s = rememberSettings()
+    if (!fin.loaded) {
+        AppScaffold(title = "Pohyb", onBack = { nav.popBackStack() }) { Loading() }
+        return
+    }
+    val existing = fin.transactions.firstOrNull { it.id == id }
+    // Šablona (rychlá platba) nebo aspoň předvolený typ – jen u nového pohybu
+    val preset = if (existing != null) null else s.quick.template(templateId)
+        ?: presetKind.takeIf { k -> TxKind.entries.any { it.name == k } }?.let { QuickTemplate(0, "", kind = it) }
+    TransactionEditor(nav, fin, existing, presetAccount, preset, if (existing == null) start else "")
+}
+
+private class ItemForm(name: String, expr: String, val box: String? = null, qty: String = "") {
+    var name by mutableStateOf(name)
+    var expr by mutableStateOf(expr)
+    /** Množství: „2“, „0,931 kg“; prázdné = 1 kus. */
+    var qty by mutableStateOf(qty)
+}
+
+/** Kategorie seřazené jako strom: rodič, pod ním jeho podkategorie. */
+fun categoryTree(fin: FinanceState, kind: CategoryKind): List<Category> {
+    val all = fin.categories.filter { it.kind == kind }
+    val roots = all.filter { it.parentId == null || fin.categoryById[it.parentId]?.kind != kind }
+    return roots.flatMap { r -> listOf(r) + all.filter { it.parentId == r.id } }
+}
+
+fun categoryLabel(c: Category, fin: FinanceState): String =
+    c.parentId?.let { fin.categoryById[it] }?.let { "${it.name} › ${c.name}" } ?: c.name
+
+private val NO_CATEGORY = Category(id = -1, name = "Bez kategorie", color = 0xFF9E9E9E.toInt())
+
+@Composable
+private fun TransactionEditor(
+    nav: NavController, fin: FinanceState, existing: Transaction?, presetAccount: Long,
+    preset: QuickTemplate? = null, start: String = "",
+) {
+    val container = LocalContainer.current
+    val repo = container.finance
+    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    val s = rememberSettings()
+    val ctx = rememberCalcContext()
+
+    val defaultAccount = fin.accountById[presetAccount] ?: fin.accountById[preset?.accountId ?: 0]
+        ?: fin.accounts.firstOrNull { !it.archived && it.inOverview } ?: fin.accounts.firstOrNull()
+
+    var kind by remember {
+        mutableStateOf(existing?.kind ?: preset?.kind?.let { k -> TxKind.entries.firstOrNull { it.name == k } } ?: TxKind.EXPENSE)
+    }
+    var title by remember { mutableStateOf(existing?.title ?: preset?.title ?: "") }
+    var accountId by remember { mutableStateOf(existing?.accountId ?: defaultAccount?.id ?: 0L) }
+    var toAccountId by remember {
+        mutableStateOf(existing?.toAccountId ?: preset?.toAccountId?.takeIf { it in fin.accountById } ?: 0L)
+    }
+    val startCurrency = fin.accountById[accountId]?.currency ?: "CZK"
+    var amount by remember {
+        mutableStateOf(existing?.let { it.expression.ifBlank { Money.toInput(it.amount, startCurrency, s.decimalComma) } }
+            ?: preset?.amount ?: "")
+    }
+    var saveTemplate by remember { mutableStateOf(false) }
+    var toAmount by remember {
+        mutableStateOf(existing?.toAmount?.let { m ->
+            Money.toInput(m, fin.accountById[existing.toAccountId]?.currency ?: "CZK", s.decimalComma)
+        } ?: "")
+    }
+    var categoryId by remember { mutableStateOf(existing?.categoryId ?: preset?.categoryId ?: -1L) }
+    var timestamp by remember { mutableStateOf(existing?.timestamp ?: System.currentTimeMillis()) }
+    var note by remember { mutableStateOf(existing?.note ?: preset?.note ?: "") }
+    var tags by remember { mutableStateOf(existing?.tags ?: preset?.tags ?: "") }
+    var alias by remember { mutableStateOf(existing?.alias ?: "") }
+    var aliasEdited by remember { mutableStateOf(existing != null) }
+    val items = remember { mutableStateListOf<ItemForm>() }
+    var error by remember { mutableStateOf<String?>(null) }
+    var aliasError by remember { mutableStateOf<String?>(null) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var receiptImage by remember { mutableStateOf(existing?.receiptImage) }
+    var showItems by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val attachments = remember { mutableStateListOf<String>().apply { existing?.attachmentList?.let { addAll(it) } } }
+    var scanning by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(start == "scan") }
+    var qrInfo by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(existing?.id) {
+        if (existing != null) {
+            items.clear()
+            repo.items(existing.id).forEach {
+                items.add(ItemForm(it.name, it.expression.ifBlank { Money.toInput(it.amount, startCurrency, s.decimalComma) }, it.receiptBox,
+                    cz.natsu.accountant.data.ItemNames.formatQty(it.quantity, it.unit, s.decimalComma)))
+            }
+        }
+    }
+
+    val account = fin.accountById[accountId]
+    val toAccount = fin.accountById[toAccountId]
+    val currency = account?.currency ?: "CZK"
+    val categoryKind = if (kind == TxKind.INCOME) CategoryKind.INCOME else CategoryKind.EXPENSE
+    val categories = listOf(NO_CATEGORY) + categoryTree(fin, categoryKind)
+    val category = fin.categoryById[categoryId]?.takeIf { it.kind == categoryKind } ?: NO_CATEGORY
+    val crossCurrency = kind == TxKind.TRANSFER && toAccount != null && toAccount.currency != currency
+
+    LaunchedEffect(title, category.id, kind) {
+        if (!aliasEdited) {
+            val base = title.ifBlank { category.takeIf { it.id >= 0 }?.name ?: kind.label }
+            alias = repo.suggestAlias(base)
+        }
+    }
+
+    val amountEval = evaluateAmount(amount, currency, ctx)
+    val itemEvals = items.map { evaluateAmount(it.expr, currency, ctx) }
+    val itemsSum = itemEvals.sumOf { it.minor ?: 0L }
+
+    AppScaffold(
+        title = if (existing == null) "Nový pohyb" else "Upravit pohyb",
+        onBack = { nav.popBackStack() },
+        actions = {
+            if (kind != TxKind.ADJUSTMENT) cz.natsu.accountant.ui.QrPaymentButton(
+                onPayment = { q ->
+                    if (existing == null && kind == TxKind.INCOME) kind = TxKind.EXPENSE
+                    q.amount?.let { a ->
+                        // Jiná měna než účet → zapíše se výraz s měnou a přepočítá kurzem
+                        amount = if (q.currency == null || q.currency == currency) Money.toInput(Money.toMinor(a, currency), currency, s.decimalComma)
+                        else a.toPlainString().let { if (s.decimalComma) it.replace('.', ',') else it } + " " + q.currency
+                    }
+                    if (title.isBlank()) (q.recipient ?: q.message)?.let { title = it.take(60) }
+                    note = listOf(note.trim(), q.noteText()).filter { it.isNotBlank() }.joinToString("\n")
+                    qrInfo = "Načteno z QR: " + listOfNotNull(
+                        q.amount?.let { Money.formatAmount(it, q.currency ?: currency, s.decimalComma) },
+                        q.vs?.let { "VS $it" }, q.czAccount ?: q.iban,
+                    ).joinToString(" · ")
+                },
+                onOther = { text ->
+                    note = listOf(note.trim(), text).filter { it.isNotBlank() }.joinToString("\n")
+                    qrInfo = "QR kód neobsahuje platbu – jeho text je v poznámce."
+                },
+                autoOpen = start == "qr",
+            )
+            if (kind != TxKind.ADJUSTMENT) IconButton(onClick = { saveTemplate = true }) {
+                Icon(Icons.Default.BookmarkAdd, "Uložit jako šablonu")
+            }
+            if (existing != null) DeleteAction { confirmDelete = true }
+        },
+    ) { padding ->
+        Column(
+            Modifier.padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (kind == TxKind.ADJUSTMENT) {
+                Text(TxKind.ADJUSTMENT.label, style = MaterialTheme.typography.titleMedium)
+            } else {
+                val kinds = listOf(TxKind.EXPENSE, TxKind.INCOME, TxKind.TRANSFER)
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    kinds.forEachIndexed { i, k ->
+                        SegmentedButton(
+                            selected = kind == k, onClick = { kind = k },
+                            shape = SegmentedButtonDefaults.itemShape(i, kinds.size),
+                        ) { Text(k.label) }
+                    }
+                }
+            }
+            if (fin.accounts.isEmpty()) {
+                Text("Nejdřív založ účet v záložce Účty.", color = MaterialTheme.colorScheme.error)
+            }
+            qrInfo?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
+            OutlinedTextField(title, { title = it }, label = { Text("Název") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Dropdown(
+                if (kind == TxKind.TRANSFER) "Z účtu" else "Účet", fin.accounts, account,
+                { "${it.name} (${it.currency})" }, { accountId = it.id },
+                leading = { ColorDot(it.color) }, modifier = Modifier.fillMaxWidth(),
+            )
+            if (kind == TxKind.TRANSFER) {
+                Dropdown(
+                    "Na účet", fin.accounts.filter { it.id != accountId }, toAccount,
+                    { "${it.name} (${it.currency})" }, { toAccountId = it.id },
+                    leading = { ColorDot(it.color) }, modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            AmountField(amount, { amount = it }, currency, "Částka", allowNegative = kind == TxKind.ADJUSTMENT)
+            if (crossCurrency) {
+                AmountField(
+                    toAmount, { toAmount = it }, toAccount!!.currency, "Připsáno na cílový účet",
+                    hint = "Prázdné = přepočet kurzem ČNB",
+                )
+            }
+            if (kind == TxKind.EXPENSE || kind == TxKind.INCOME) {
+                Dropdown(
+                    "Kategorie", categories, category, { if (it.id < 0) it.name else categoryLabel(it, fin) },
+                    { categoryId = it.id }, leading = { ColorDot(it.color) }, modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            DateField(timestamp, { timestamp = it }, Modifier.fillMaxWidth())
+            OutlinedTextField(note, { note = it }, label = { Text("Poznámka") }, modifier = Modifier.fillMaxWidth())
+            cz.natsu.accountant.ui.TagsField(tags, { tags = it }, remember(fin.transactions, fin.debtItems, fin.planned) {
+                cz.natsu.accountant.data.Tags.all(fin) }, Modifier.fillMaxWidth())
+            OutlinedTextField(
+                alias, { alias = it.trim(); aliasEdited = true; aliasError = null },
+                label = { Text("ID pro výpočty") }, prefix = { Text("@") }, singleLine = true,
+                isError = aliasError != null,
+                supportingText = aliasError?.let { { Text(it) } },
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            if (kind == TxKind.EXPENSE) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Položky účtenky", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    OutlinedButton(onClick = { scanning = true }) {
+                        Icon(Icons.Default.ReceiptLong, null)
+                        Text(if (receiptImage == null) " Naskenovat účtenku" else " Upravit z účtenky")
+                    }
+                }
+                receiptImage?.let { path ->
+                    ReceiptPreview(
+                        path, items.mapIndexed { i, f -> Triple(f.name, itemEvals.getOrNull(i)?.text ?: f.expr, ReceiptBox.decode(f.box)) },
+                        MaterialTheme.colorScheme.primary, Modifier.fillMaxWidth(),
+                    )
+                }
+                // S účtenkou jsou položky vidět na ní – políčka k úpravě jen na požádání
+                if (receiptImage != null) TextButton(onClick = { showItems = !showItems }) {
+                    Text(if (showItems) "Skrýt položky" else "Zobrazit položky (${items.size})")
+                }
+                if (receiptImage == null || showItems) {
+                items.forEachIndexed { i, it ->
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(it.name, { v -> it.name = v }, label = { Text("Položka") }, singleLine = true,
+                                modifier = Modifier.weight(1f))
+                            IconButton(onClick = { items.removeAt(i) }) { Icon(Icons.Default.Close, "Odebrat") }
+                        }
+                        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(end = 56.dp)) {
+                            OutlinedTextField(it.qty, { v -> it.qty = v }, label = { Text("Množství") }, singleLine = true,
+                                isError = cz.natsu.accountant.data.ItemNames.parseQty(it.qty) == null,
+                                placeholder = { Text("1 / 0,5 kg") }, modifier = Modifier.weight(0.8f))
+                            AmountField(it.expr, { v -> it.expr = v }, currency, "Cena", Modifier.weight(1f), hint = "")
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(onClick = { items.add(ItemForm("", "")) }) {
+                        Icon(Icons.Default.Add, null)
+                        Text("Přidat položku")
+                    }
+                    if (items.isNotEmpty()) {
+                        TextButton(onClick = { amount = Money.toInput(itemsSum, currency, s.decimalComma) }) {
+                            Text("Částka = součet (${Money.format(itemsSum, currency, s.decimalComma)})")
+                        }
+                    }
+                }
+                }
+            }
+
+            cz.natsu.accountant.ui.AttachmentsSection(attachments, Modifier.fillMaxWidth())
+
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            Button(modifier = Modifier.fillMaxWidth(), onClick = {
+                val minor = amountEval.minor
+                error = when {
+                    account == null -> "Vyber účet"
+                    amountEval.error != null -> "Částka: ${amountEval.error}"
+                    minor == null -> "Vyplň částku"
+                    kind != TxKind.ADJUSTMENT && minor <= 0 -> "Částka musí být kladná"
+                    kind == TxKind.ADJUSTMENT && minor == 0L -> "Oprava nesmí být nulová"
+                    kind == TxKind.TRANSFER && toAccount == null -> "Vyber cílový účet"
+                    alias.isBlank() -> "Vyplň ID"
+                    kind == TxKind.EXPENSE && items.any { it.name.isBlank() } -> "Každá položka musí mít název"
+                    kind == TxKind.EXPENSE && itemEvals.any { it.minor == null } -> "Každá položka musí mít platnou cenu"
+                    else -> null
+                }
+                if (error?.contains("položk") == true) showItems = true
+                if (error != null) return@Button
+
+                var toMinor: Long? = null
+                if (crossCurrency) {
+                    val toEval = evaluateAmount(toAmount, toAccount!!.currency, ctx)
+                    toMinor = toEval.minor ?: try {
+                        Money.toMinor(
+                            convert(Money.fromMinor(minor!!, currency), currency, toAccount.currency, ctx.rates),
+                            toAccount.currency,
+                        )
+                    } catch (e: CalcException) {
+                        error = "Připsaná částka: ${e.message}"
+                        return@Button
+                    }
+                }
+                val finalTitle = title.trim().ifBlank { category.takeIf { it.id >= 0 }?.name ?: kind.label }
+                val tx = Transaction(
+                    id = existing?.id ?: 0, alias = alias, kind = kind, accountId = account!!.id,
+                    toAccountId = if (kind == TxKind.TRANSFER) toAccount?.id else null,
+                    amount = minor!!, toAmount = toMinor,
+                    categoryId = if (kind == TxKind.EXPENSE || kind == TxKind.INCOME) category.id.takeIf { it >= 0 } else null,
+                    timestamp = timestamp, title = finalTitle, note = note.trim(), expression = amount,
+                    receiptImage = if (kind == TxKind.EXPENSE) receiptImage else null,
+                    tags = cz.natsu.accountant.data.Tags.join(listOf(tags)),
+                    attachments = attachments.joinToString("\n"),
+                )
+                val txItems = if (kind == TxKind.EXPENSE) items.mapIndexed { i, f ->
+                    val q = cz.natsu.accountant.data.ItemNames.parseQty(f.qty)
+                    TransactionItem(transactionId = 0, name = f.name.trim(), amount = itemEvals[i].minor!!, expression = f.expr,
+                        receiptBox = f.box, quantity = q?.first, unit = q?.second)
+                } else emptyList()
+                scope.launch {
+                    try {
+                        repo.saveTransaction(tx, txItems)
+                        // Výdaj v kategorii s rozpočtem: hned zkontrolovat čerpání
+                        if (tx.kind == TxKind.EXPENSE && tx.categoryId != null) {
+                            val c = fin.categoryById[tx.categoryId]
+                            if (c?.budget != null || c?.parentId?.let { fin.categoryById[it]?.budget } != null)
+                                cz.natsu.accountant.notify.ReminderWorker.runNow(appContext)
+                        }
+                        nav.popBackStack()
+                    } catch (e: AliasTakenException) {
+                        aliasError = e.message
+                    } catch (e: IllegalArgumentException) {
+                        aliasError = e.message
+                    }
+                }
+            }) { Text("Uložit") }
+        }
+    }
+
+    if (saveTemplate) cz.natsu.accountant.ui.SaveTemplateDialog(
+        QuickTemplate(
+            0, title.ifBlank { category.takeIf { it.id >= 0 }?.name ?: kind.label }, kind.name, title,
+            accountId, if (kind == TxKind.TRANSFER) toAccountId else 0, amount.trim(), category.id, note.trim(), tags,
+        ),
+        onDismiss = { saveTemplate = false },
+    )
+    if (scanning) ReceiptScannerDialog(currency, onDismiss = { scanning = false }, initialPath = receiptImage) { r ->
+        scanning = false
+        receiptImage = r.imagePath
+        r.pdfPath?.let { if (it !in attachments) attachments += it }
+        items.clear()
+        r.items.forEach { p ->
+            items.add(ItemForm(p.name, p.amount?.let { Money.toInput(it, currency, s.decimalComma) } ?: "", p.box?.encode(),
+                cz.natsu.accountant.data.ItemNames.formatQty(p.qty, p.unit, s.decimalComma)))
+        }
+        val sum = r.items.sumOf { it.amount ?: 0L }
+        // Celá účtenka → zaplacená celková částka, jinak součet vybraných položek
+        val total = r.total?.takeIf { r.allIncluded } ?: sum
+        if (amount.isBlank()) amount = Money.toInput(total, currency, s.decimalComma)
+        if (title.isBlank()) r.shop?.let { title = it }
+    }
+
+    if (confirmDelete && existing != null) {
+        ConfirmDialog("Smazat pohyb?", "„${existing.title}“ se smaže. Nejde to vrátit.", "Smazat", {
+            scope.launch { repo.deleteTransaction(existing); nav.popBackStack() }
+        }, { confirmDelete = false })
+    }
+}

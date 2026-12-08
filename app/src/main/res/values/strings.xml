@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Accountant</string>
+    <string name="widget_description">Součet účtů a nejbližší plánované platby</string>
+</resources>

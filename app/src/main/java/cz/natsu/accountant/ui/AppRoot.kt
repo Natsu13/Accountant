@@ -1,0 +1,278 @@
+package cz.natsu.accountant.ui
+
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.CalendarMonth
+import cz.natsu.accountant.ui.screens.BackupScreen
+import cz.natsu.accountant.ui.screens.BudgetsScreen
+import cz.natsu.accountant.ui.screens.RateDetailScreen
+import cz.natsu.accountant.ui.screens.NoteEditScreen
+import cz.natsu.accountant.ui.screens.NotesScreen
+import cz.natsu.accountant.ui.screens.CalendarScreen
+import cz.natsu.accountant.ui.screens.PlannedDetailScreen
+import cz.natsu.accountant.ui.screens.PlannedEditScreen
+import cz.natsu.accountant.ui.screens.PlannedListScreen
+import androidx.compose.material.icons.filled.People
+import cz.natsu.accountant.data.DebtDirection
+import cz.natsu.accountant.ui.screens.DebtItemEditScreen
+import cz.natsu.accountant.ui.screens.DebtItemScreen
+import cz.natsu.accountant.ui.screens.HistoryScreen
+import cz.natsu.accountant.ui.screens.PeopleScreen
+import cz.natsu.accountant.ui.screens.PersonEditScreen
+import cz.natsu.accountant.ui.screens.PersonScreen
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.navigation.NavController
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import cz.natsu.accountant.ui.screens.AccountDetailScreen
+import cz.natsu.accountant.ui.screens.AccountEditScreen
+import cz.natsu.accountant.ui.screens.AccountTypeEditScreen
+import cz.natsu.accountant.ui.screens.AccountTypesScreen
+import cz.natsu.accountant.ui.screens.AccountsScreen
+import cz.natsu.accountant.ui.screens.CategoriesScreen
+import cz.natsu.accountant.ui.screens.CategoryEditScreen
+import cz.natsu.accountant.ui.screens.HomeScreen
+import cz.natsu.accountant.ui.screens.MoreScreen
+import cz.natsu.accountant.ui.screens.RatesScreen
+import cz.natsu.accountant.ui.screens.SettingsScreen
+import cz.natsu.accountant.ui.screens.TransactionEditScreen
+import cz.natsu.accountant.ui.screens.TransactionsScreen
+
+object Routes {
+    const val HOME = "home"
+    const val ACCOUNTS = "accounts"
+    const val TXS = "transactions"
+    const val MORE = "more"
+    const val PEOPLE = "people"
+    const val CALENDAR = "calendar"
+    const val PLANNED = "planned"
+    const val RECEIPT_SEARCH = "receipt/search"
+    const val BACKUP = "backup"
+    const val NOTES = "notes"
+    fun note(id: Long) = "note/$id"
+    const val TYPES = "types"
+    const val CATEGORIES = "categories"
+    const val BUDGETS = "budgets"
+    const val GOALS = "goals"
+    const val RECURRING = "recurring"
+    const val REPORT = "report"
+    const val FLOW = "flow"
+    const val PRICES = "prices"
+    fun priceDetail(q: String, exact: Boolean) = "prices/detail?q=${android.net.Uri.encode(q)}&exact=$exact"
+    fun goalEdit(id: Long = 0) = "goal/edit/$id"
+    fun forecast(scope: String = "overview", days: Int = 90, spend: String = "NONE") = "forecast?scope=$scope&days=$days&spend=$spend"
+    fun bankImport(accountId: Long = 0) = "bank/import?account=$accountId"
+    const val RATES = "rates"
+    const val SETTINGS = "settings"
+
+    fun rate(code: String) = "rate/$code"
+    fun account(id: Long) = "account/$id"
+    fun accountEdit(id: Long = 0) = "account/edit/$id"
+    fun typeEdit(id: Long = 0) = "type/edit/$id"
+    /** [kind] = předvolený typ, [tpl] = šablona (rychlá platba), [start] = „scan“ / „qr“ hned otevře skenování. */
+    fun txEdit(id: Long = 0, accountId: Long = 0, kind: String = "", tpl: Long = 0, start: String = "") =
+        "tx/edit/$id?account=$accountId&kind=$kind&tpl=$tpl&start=$start"
+    const val QUICK_ACTIONS = "settings/quick"
+    fun planned(id: Long) = "planned/$id"
+    fun plannedEdit(id: Long = 0, follow: Long = 0) = "planned/edit/$id" + if (follow > 0) "?follow=$follow" else ""
+    fun person(id: Long) = "person/$id"
+    fun personImport(id: Long) = "person/$id/import"
+    fun personImports(id: Long) = "person/$id/imports"
+    fun debtExport(personId: Long = 0) = "debts/export?person=$personId"
+    fun personEdit(id: Long = 0) = "person/edit/$id"
+    fun debt(id: Long) = "debt/$id"
+    fun debtEdit(
+        id: Long = 0, personId: Long = 0, direction: DebtDirection = DebtDirection.OWED_TO_ME,
+        repayment: Boolean = false, relatedId: Long = 0,
+    ) = "debt/edit/$id?person=$personId&dir=${direction.name}&repay=$repayment&related=$relatedId"
+    fun history(personId: Long = 0, itemId: Long = 0) = "history?person=$personId&item=$itemId"
+    fun categoryEdit(id: Long = 0, income: Boolean = false) = "category/edit/$id?income=$income"
+}
+
+private data class Tab(val route: String, val label: String, val icon: ImageVector)
+
+private val tabs = listOf(
+    Tab(Routes.HOME, "Přehled", Icons.Default.Dashboard),
+    Tab(Routes.ACCOUNTS, "Účty", Icons.Default.AccountBalanceWallet),
+    Tab(Routes.TXS, "Pohyby", Icons.AutoMirrored.Filled.ReceiptLong),
+    Tab(Routes.CALENDAR, "Kalendář", Icons.Default.CalendarMonth),
+    Tab(Routes.PEOPLE, "Lidé", Icons.Default.People),
+)
+
+@Composable
+fun AppRoot() {
+    val nav = rememberNavController()
+    val entry by nav.currentBackStackEntryAsState()
+    val route = entry?.destination?.route
+    val isTab = tabs.any { it.route == route }
+
+    Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        bottomBar = {
+            if (isTab) NavigationBar {
+                tabs.forEach { t ->
+                    NavigationBarItem(
+                        selected = route == t.route,
+                        onClick = { nav.switchTab(t.route) },
+                        icon = { Icon(t.icon, null) },
+                        label = { Text(t.label) },
+                    )
+                }
+            }
+        },
+    ) { padding ->
+        NavHost(nav, startDestination = Routes.HOME, modifier = Modifier.padding(padding)) {
+            composable(Routes.HOME) { HomeScreen(nav) }
+            composable(Routes.ACCOUNTS) { AccountsScreen(nav) }
+            composable(Routes.TXS) { TransactionsScreen(nav) }
+            composable(Routes.MORE) { MoreScreen(nav) }
+            composable(Routes.PEOPLE) { PeopleScreen(nav) }
+            composable(Routes.CALENDAR) { CalendarScreen(nav) }
+            composable(Routes.PLANNED) { PlannedListScreen(nav) }
+            composable(Routes.RECEIPT_SEARCH) { cz.natsu.accountant.ui.screens.ReceiptSearchScreen(nav) }
+            composable(Routes.BACKUP) { BackupScreen(nav) }
+            composable(Routes.NOTES) { NotesScreen(nav) }
+            composable("note/{id}", listOf(navArgument("id") { type = NavType.LongType })) {
+                NoteEditScreen(nav, it.arguments!!.getLong("id"))
+            }
+            composable("planned/{id}", listOf(navArgument("id") { type = NavType.LongType })) {
+                PlannedDetailScreen(nav, it.arguments!!.getLong("id"))
+            }
+            composable("planned/edit/{id}?follow={follow}", listOf(navArgument("id") { type = NavType.LongType },
+                navArgument("follow") { type = NavType.LongType; defaultValue = 0L })) {
+                PlannedEditScreen(nav, it.arguments!!.getLong("id"), it.arguments!!.getLong("follow"))
+            }
+            composable("person/{id}", listOf(navArgument("id") { type = NavType.LongType })) {
+                PersonScreen(nav, it.arguments!!.getLong("id"))
+            }
+            composable("debts/export?person={person}", listOf(navArgument("person") { type = NavType.LongType; defaultValue = 0L })) {
+                cz.natsu.accountant.ui.screens.DebtExportScreen(nav, it.arguments!!.getLong("person"))
+            }
+            composable("person/{id}/import", listOf(navArgument("id") { type = NavType.LongType })) {
+                cz.natsu.accountant.ui.screens.DebtImportScreen(nav, it.arguments!!.getLong("id"))
+            }
+            composable("person/{id}/imports", listOf(navArgument("id") { type = NavType.LongType })) {
+                cz.natsu.accountant.ui.screens.DebtImportsScreen(nav, it.arguments!!.getLong("id"))
+            }
+            composable("person/edit/{id}", listOf(navArgument("id") { type = NavType.LongType })) {
+                PersonEditScreen(nav, it.arguments!!.getLong("id"))
+            }
+            composable("debt/{id}", listOf(navArgument("id") { type = NavType.LongType })) {
+                DebtItemScreen(nav, it.arguments!!.getLong("id"))
+            }
+            composable(
+                "debt/edit/{id}?person={person}&dir={dir}&repay={repay}&related={related}",
+                listOf(
+                    navArgument("id") { type = NavType.LongType },
+                    navArgument("person") { type = NavType.LongType; defaultValue = 0L },
+                    navArgument("dir") { type = NavType.StringType; defaultValue = DebtDirection.OWED_TO_ME.name },
+                    navArgument("repay") { type = NavType.BoolType; defaultValue = false },
+                    navArgument("related") { type = NavType.LongType; defaultValue = 0L },
+                ),
+            ) {
+                val a = it.arguments!!
+                DebtItemEditScreen(
+                    nav, a.getLong("id"), a.getLong("person"), DebtDirection.valueOf(a.getString("dir")!!),
+                    a.getBoolean("repay"), a.getLong("related"),
+                )
+            }
+            composable(
+                "history?person={person}&item={item}",
+                listOf(
+                    navArgument("person") { type = NavType.LongType; defaultValue = 0L },
+                    navArgument("item") { type = NavType.LongType; defaultValue = 0L },
+                ),
+            ) {
+                HistoryScreen(nav, it.arguments!!.getLong("person"), it.arguments!!.getLong("item"))
+            }
+            composable(Routes.TYPES) { AccountTypesScreen(nav) }
+            composable(Routes.CATEGORIES) { CategoriesScreen(nav) }
+            composable(Routes.BUDGETS) { BudgetsScreen(nav) }
+            composable(Routes.PRICES) { cz.natsu.accountant.ui.screens.PriceSearchScreen(nav) }
+            composable("prices/detail?q={q}&exact={exact}", listOf(
+                navArgument("q") { type = NavType.StringType; defaultValue = "" },
+                navArgument("exact") { type = NavType.BoolType; defaultValue = false },
+            )) { cz.natsu.accountant.ui.screens.PriceDetailScreen(nav, it.arguments!!.getString("q")!!, it.arguments!!.getBoolean("exact")) }
+            composable(Routes.REPORT) { cz.natsu.accountant.ui.screens.ReportScreen(nav) }
+            composable(Routes.FLOW) { cz.natsu.accountant.ui.screens.FlowScreen(nav) }
+            composable(Routes.RECURRING) { cz.natsu.accountant.ui.screens.RecurringScreen(nav) }
+            composable(Routes.GOALS) { cz.natsu.accountant.ui.screens.GoalsScreen(nav) }
+            composable("goal/edit/{id}", listOf(navArgument("id") { type = NavType.LongType })) {
+                cz.natsu.accountant.ui.screens.GoalEditScreen(nav, it.arguments!!.getLong("id"))
+            }
+            composable(
+                "forecast?scope={scope}&days={days}&spend={spend}",
+                listOf(
+                    navArgument("scope") { type = NavType.StringType; defaultValue = "overview" },
+                    navArgument("days") { type = NavType.IntType; defaultValue = 90 },
+                    navArgument("spend") { type = NavType.StringType; defaultValue = "NONE" },
+                ),
+            ) {
+                val a = it.arguments!!
+                cz.natsu.accountant.ui.screens.ForecastScreen(nav, a.getString("scope")!!, a.getInt("days"), a.getString("spend")!!)
+            }
+            composable("bank/import?account={account}", listOf(navArgument("account") { type = NavType.LongType; defaultValue = 0L })) {
+                cz.natsu.accountant.ui.screens.BankImportScreen(nav, it.arguments!!.getLong("account"))
+            }
+            composable(Routes.RATES) { RatesScreen(nav) }
+            composable("rate/{code}") { RateDetailScreen(nav, it.arguments!!.getString("code")!!) }
+            composable(Routes.SETTINGS) { SettingsScreen(nav) }
+            composable("account/{id}", listOf(navArgument("id") { type = NavType.LongType })) {
+                AccountDetailScreen(nav, it.arguments!!.getLong("id"))
+            }
+            composable("account/edit/{id}", listOf(navArgument("id") { type = NavType.LongType })) {
+                AccountEditScreen(nav, it.arguments!!.getLong("id"))
+            }
+            composable("type/edit/{id}", listOf(navArgument("id") { type = NavType.LongType })) {
+                AccountTypeEditScreen(nav, it.arguments!!.getLong("id"))
+            }
+            composable(
+                "tx/edit/{id}?account={account}&kind={kind}&tpl={tpl}&start={start}",
+                listOf(
+                    navArgument("id") { type = NavType.LongType },
+                    navArgument("account") { type = NavType.LongType; defaultValue = 0L },
+                    navArgument("kind") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("tpl") { type = NavType.LongType; defaultValue = 0L },
+                    navArgument("start") { type = NavType.StringType; defaultValue = "" },
+                ),
+            ) {
+                val a = it.arguments!!
+                TransactionEditScreen(nav, a.getLong("id"), a.getLong("account"),
+                    a.getString("kind").orEmpty(), a.getLong("tpl"), a.getString("start").orEmpty())
+            }
+            composable(Routes.QUICK_ACTIONS) { cz.natsu.accountant.ui.screens.QuickActionsScreen(nav) }
+            composable(
+                "category/edit/{id}?income={income}",
+                listOf(
+                    navArgument("id") { type = NavType.LongType },
+                    navArgument("income") { type = NavType.BoolType; defaultValue = false },
+                ),
+            ) {
+                CategoryEditScreen(nav, it.arguments!!.getLong("id"), it.arguments!!.getBoolean("income"))
+            }
+        }
+    }
+}
+
+private fun NavController.switchTab(route: String) = navigate(route) {
+    popUpTo(graph.findStartDestination().id) { saveState = true }
+    launchSingleTop = true
+    restoreState = true
+}
