@@ -91,33 +91,40 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun MoreScreen(nav: NavController) {
     AppScaffold(title = "Více", onBack = { nav.popBackStack() }) { padding ->
-        Column(Modifier.padding(padding)) {
-            MoreItem("Poznámky", "Poznámky s výpočty, proměnnými a převody měn", Icons.Default.Calculate) {
-                nav.navigate(Routes.NOTES)
-            }
+        Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+            SectionTitle("Plánování")
             MoreItem("Plánované pohyby", "Platby, příjmy a převody – opakované i jednorázové, výjimky, potvrzování", Icons.Default.EventRepeat) {
                 nav.navigate(Routes.PLANNED)
             }
-            MoreItem("Import výpisu z banky", "PDF výpis Air Bank: spárování, kontrola zůstatku", Icons.Default.UploadFile) {
-                nav.navigate(Routes.bankImport())
-            }
+            MoreItem("Rozpočty", "Měsíční limity výdajů podle kategorií", Icons.Default.Savings) { nav.navigate(Routes.BUDGETS) }
+            MoreItem("Spořicí cíle", "Na co šetříš, kolik měsíčně a kdy to bude", Icons.Default.Flag) { nav.navigate(Routes.GOALS) }
+            MoreItem("Najít opakované platby", "Pravidelné pohyby z historie, ze kterých jde udělat plán", Icons.Default.EventRepeat) { nav.navigate(Routes.RECURRING) }
+
+            SectionTitle("Přehledy")
             MoreItem("Výhled zůstatku", "Kolik budeš mít za měsíc až rok, nejnižší bod", Icons.AutoMirrored.Filled.ShowChart) {
                 nav.navigate(Routes.forecast())
             }
-            MoreItem("Ceny z účtenek", "Najdi položku a porovnej ceny mezi obchody a v čase", Icons.Default.ShoppingCart) { nav.navigate(Routes.PRICES) }
             MoreItem("Tok peněz", "Odkud peníze přišly, přes které účty a kam odešly (graf)", Icons.Default.AccountTree) { nav.navigate(Routes.FLOW) }
             MoreItem("Měsíční přehled", "Report za měsíc jako HTML – náhled, uložení, sdílení", Icons.Default.Assessment) { nav.navigate(Routes.REPORT) }
-            MoreItem("Rozpočty", "Měsíční limity výdajů podle kategorií", Icons.Default.Savings) { nav.navigate(Routes.BUDGETS) }
-            MoreItem("Najít opakované platby", "Pravidelné pohyby z historie, ze kterých jde udělat plán", Icons.Default.EventRepeat) { nav.navigate(Routes.RECURRING) }
-            MoreItem("Spořicí cíle", "Na co šetříš, kolik měsíčně a kdy to bude", Icons.Default.Flag) { nav.navigate(Routes.GOALS) }
-            MoreItem("Kategorie", "Výdaje a příjmy, barvy, podkategorie", Icons.Default.Category) { nav.navigate(Routes.CATEGORIES) }
-            MoreItem("Typy účtů", "Šablony účtů a jejich vlastní pole", Icons.Default.Tune) { nav.navigate(Routes.TYPES) }
+            MoreItem("Ceny z účtenek", "Najdi položku a porovnej ceny mezi obchody a v čase", Icons.Default.ShoppingCart) { nav.navigate(Routes.PRICES) }
+
+            SectionTitle("Nástroje")
+            MoreItem("Poznámky", "Poznámky s výpočty, proměnnými a převody měn", Icons.Default.Calculate) {
+                nav.navigate(Routes.NOTES)
+            }
+            MoreItem("Import výpisu z banky", "PDF Air Bank nebo CSV: spárování, kontrola zůstatku", Icons.Default.UploadFile) {
+                nav.navigate(Routes.bankImport())
+            }
             MoreItem("Kurzy měn", "Kurzovní lístek ČNB a jeho stažení", Icons.Default.CurrencyExchange) { nav.navigate(Routes.RATES) }
+            MoreItem("Export a import", "Všechna data do souboru a zpět", Icons.Default.ImportExport) { nav.navigate(Routes.BACKUP) }
+
+            SectionTitle("Nastavení")
             MoreItem("Nastavení", "Měna, oddělovač, upozornění, barvy kalendáře", Icons.Default.Settings) { nav.navigate(Routes.SETTINGS) }
             MoreItem("Lišta přehledu a rychlé akce", "Tlačítka nahoře na přehledu, pořadí, šablony pohybů", Icons.Default.Bolt) {
                 nav.navigate(Routes.QUICK_ACTIONS)
             }
-            MoreItem("Export a import", "Všechna data do souboru a zpět", Icons.Default.ImportExport) { nav.navigate(Routes.BACKUP) }
+            MoreItem("Kategorie", "Výdaje a příjmy, barvy, podkategorie", Icons.Default.Category) { nav.navigate(Routes.CATEGORIES) }
+            MoreItem("Typy účtů", "Šablony účtů a jejich vlastní pole", Icons.Default.Tune) { nav.navigate(Routes.TYPES) }
         }
     }
 }
