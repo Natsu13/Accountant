@@ -356,6 +356,9 @@ class FinanceRepository(
 
     /** Smaže plán; potvrzené pohyby zůstanou jako běžné pohyby. */
     suspend fun deletePlanned(p: PlannedPayment) = db.withTransaction {
+        // navázané plány (převody po výplatě) poběží dál samy, se stejným opakováním
+        val today = java.time.LocalDate.now()
+        state.value.planned.filter { it.followsPlanId == p.id }.forEach { plannedDao.update(Schedule.detach(it, p, today)) }
         plannedDao.unlinkTransactions(p.id)
         plannedDao.delete(p.id)
     }

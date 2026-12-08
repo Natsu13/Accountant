@@ -140,4 +140,19 @@ class ScheduleTest {
         assertEquals(0, o.signIn(setOf(1L, 2L)))
         assertFalse(o.touches(setOf(3L)))
     }
+    @Test fun followerStopsWithSalaryAndDetaches() {
+        val salary = PlannedPayment(id = 1, alias = "v", title = "Výplata", kind = TxKind.INCOME, accountId = 1, amount = 40_000_00,
+            startDate = d(2026, 1, 10).toEpochDay(), recurrence = Recurrence.MONTHLY, workdayOnly = true, windowDays = 2)
+        val tr = PlannedPayment(id = 2, alias = "t", title = "Na spoření", kind = TxKind.TRANSFER, accountId = 1, toAccountId = 2,
+            amount = 300_00, startDate = d(2026, 1, 1).toEpochDay(), followsPlanId = 1, followDays = 1)
+        // vypnutá výplata → převod taky neběží
+        assertTrue(Occurrences.build(listOf(salary.copy(active = false), tr), emptyList(), emptyList(), d(2026, 1, 1), d(2026, 3, 31)) { _, _ -> null to null }.isEmpty())
+        // smazaná výplata → převod dostane vlastní měsíční opakování od dalšího termínu (10. 3. + 1 den)
+        val own = Schedule.detach(tr, salary, d(2026, 2, 20))
+        assertNull(own.followsPlanId)
+        assertEquals(Recurrence.MONTHLY, own.recurrence)
+        assertEquals(d(2026, 3, 11).toEpochDay(), own.startDate)
+        assertEquals(2, own.windowDays)
+        assertTrue(own.active)
+    }
 }

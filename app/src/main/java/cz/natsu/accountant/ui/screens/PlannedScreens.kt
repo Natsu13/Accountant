@@ -500,7 +500,8 @@ fun PlannedDetailScreen(nav: NavController, id: Long) {
                         }
                         else MoneyText(p.amount, cur, s.decimalComma, style = MaterialTheme.typography.headlineSmall)
                         val src = p.followsPlanId?.let { fin.plannedById[it] }
-                        Text(if (src != null) (if (p.followDays > 0) "${czDays(p.followDays)} po" else "V den") + " „${src.title}“ (${Schedule.describe(src)})"
+                        Text(if (src != null) (if (p.followDays > 0) "${czDays(p.followDays)} po" else "V den") + " „${src.title}“ (${Schedule.describe(src)})" +
+                            if (!src.active) " – „${src.title}“ je vypnutý, proto neběží ani tohle" else ""
                             else Schedule.describe(p))
                         Text("Upozornění ${p.reminderDays ?: s.reminderDays} dní předem" +
                             if (p.reminderDays == null) " (výchozí)" else "")
@@ -960,7 +961,9 @@ private fun PlannedEditor(nav: NavController, fin: FinanceState, existing: Plann
     }
 
     if (confirmDelete && existing != null) {
-        ConfirmDialog("Smazat plán?", "„${existing.title}“ se smaže i s výjimkami. Už potvrzené pohyby zůstanou.", "Smazat", {
+        val followers = fin.planned.count { it.followsPlanId == existing.id }
+        ConfirmDialog("Smazat plán?", "„${existing.title}“ se smaže i s výjimkami. Už potvrzené pohyby zůstanou." +
+            (if (followers > 0) " Navázané plány ($followers) poběží dál samy se stejným opakováním." else ""), "Smazat", {
             scope.launch {
                 repo.deletePlanned(existing)
                 if (!nav.popBackStack(Routes.PLANNED, inclusive = false)) nav.popBackStack()

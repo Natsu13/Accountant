@@ -95,6 +95,22 @@ object Schedule {
     }
 
     /** Popis pravidla česky, např. „každý měsíc, 10.–15.“. */
+    /**
+     * Odpojí navázaný plán od zdroje (zdroj se maže): dostane vlastní opakování podle zdroje
+     * a začne prvním termínem zdroje od [today] (nebo od svého „platí od“), posunutým o followDays.
+     */
+    fun detach(follower: PlannedPayment, src: PlannedPayment, today: LocalDate): PlannedPayment {
+        val from = maxOf(LocalDate.ofEpochDay(follower.startDate), today.minusDays(follower.followDays.toLong()))
+        val first = dates(src, from, from.plusYears(5)).firstOrNull()
+        return follower.copy(
+            followsPlanId = null, followDays = 0,
+            startDate = (first ?: from).plusDays(follower.followDays.toLong()).toEpochDay(),
+            recurrence = if (first == null) Recurrence.NONE else src.recurrence, interval = src.interval,
+            windowDays = src.windowDays, workdayOnly = src.workdayOnly && follower.followDays == 0,
+            active = follower.active && first != null,
+        )
+    }
+
     fun describe(p: PlannedPayment): String {
         val start = LocalDate.ofEpochDay(p.startDate)
         val window = if (p.windowDays > 0) " (rozmezí ${p.windowDays + 1} dní)" else ""
@@ -194,7 +210,9 @@ object Occurrences {
         val out = mutableListOf<Occurrence>()
         for (p in plans) {
             if (!p.active) continue
-            val src = p.followsPlanId?.let { sources[it] }?.takeIf { it.active && it.followsPlanId == null }
+            val src = p.followsPlanId?.let { sources[it] }?.takeIf { it.followsPlanId == null }
+            // vypnutá výplata = ani navázané převody neběží
+            if (src != null && !src.active) continue
             val window = src?.windowDays ?: p.windowDays
             // Rezerva kvůli posunutým výskytům a rozmezí.
             val origs = if (src == null) Schedule.dates(p, from.minusDays(window + 400L), to.plusDays(400))
