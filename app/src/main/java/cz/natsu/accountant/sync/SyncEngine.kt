@@ -1,5 +1,7 @@
 package cz.natsu.accountant.sync
 
+import cz.natsu.accountant.data.SyncMeta
+
 import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
 import cz.natsu.accountant.data.AppDatabase
@@ -28,6 +30,10 @@ class SyncEngine(
     /** Smí se teď nahrávat a stahovat účtenky (pravidlo „jen přes Wi-Fi“). */
     private val mediaAllowed: () -> Boolean = { true },
 ) {
+    init {
+        require(SyncSchema.TABLES.toSet() == SyncMeta.TABLES.toSet()) { "SyncSchema.TABLES ≠ SyncMeta.TABLES" }
+    }
+
     /** Právě běží synchronizace (pro ikonu v liště a obrazovku stavu). */
     val running = kotlinx.coroutines.flow.MutableStateFlow(false)
 

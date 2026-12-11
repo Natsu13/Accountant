@@ -1,21 +1,8 @@
-@file:OptIn(ExperimentalUnsignedTypes::class)
-
 package cz.natsu.accountant.sync.crypto
 
-import com.ionspin.kotlin.crypto.LibsodiumInitializer
-import com.ionspin.kotlin.crypto.aead.AuthenticatedEncryptionWithAssociatedData as Aead
-import com.ionspin.kotlin.crypto.generichash.GenericHash
-import com.ionspin.kotlin.crypto.kdf.Kdf
-import com.sun.jna.Library
-import com.sun.jna.Native
-import com.sun.jna.NativeLong
-import com.ionspin.kotlin.crypto.secretstream.SecretStream
+import kotlin.concurrent.Volatile
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.io.ByteArrayOutputStream
-import java.security.MessageDigest
-import java.security.SecureRandom
-import java.text.Normalizer
 
 class CryptoException(msg: String, cause: Throwable? = null) : Exception(msg, cause)
 
@@ -34,8 +21,8 @@ object CryptoV1 {
     const val HEADER = 2 + NONCE
     const val CHUNK = 65536
     private const val SS_ABYTES = 17
-    private const val SS_TAG_MESSAGE: UByte = 0u
-    private const val SS_TAG_FINAL: UByte = 3u
+    private const val SS_TAG_MESSAGE = 0
+    private const val SS_TAG_FINAL = 3
 
     private const val KDF_CTX = "acctkey1"
     const val SUBKEY_RECORD = 1
@@ -44,23 +31,21 @@ object CryptoV1 {
 
     const val OPS_DEFAULT = 3L
     const val MEM_DEFAULT = 64 * 1024 * 1024
-    private const val ALG_ARGON2ID13 = 2
 
     private const val CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
     const val RK_PREFIX = "ACCTRK1:"
 
-    private val random = SecureRandom()
     private val initLock = Mutex()
     @Volatile private var ready = false
 
     suspend fun init() {
         if (ready) return
         initLock.withLock {
-            if (!ready) { LibsodiumInitializer.initialize(); ready = true }
+            if (!ready) { Sodium.init(); ready = true }
         }
     }
 
-    fun randomBytes(n: Int): ByteArray = ByteArray(n).also { random.nextBytes(it) }
+    fun randomBytes(n: Int): ByteArray = Sodium.randomBytes(n)
 
     // ---------- pomocné ----------
 
@@ -80,59 +65,41 @@ object CryptoV1 {
         return data.copyOf(i)
     }
 
-    private fun ByteArray.u() = asUByteArray()
-    private fun UByteArray.b() = asByteArray()
-
     // ---------- klíče ----------
 
     class PasswordKeys(val authKey: ByteArray, val kek: ByteArray)
 
     /** Argon2id → (authKey, kek). Pomalé (záměrně), volat mimo hlavní vlákno. */
     fun derivePassword(password: String, salt: ByteArray, ops: Long = OPS_DEFAULT, mem: Int = MEM_DEFAULT): PasswordKeys {
-        val pw = Normalizer.normalize(password, Normalizer.Form.NFC).encodeToByteArray()
-        val out = ByteArray(64)
-        val rc = RawSodium.lib.crypto_pwhash(out, 64, pw, pw.size.toLong(), salt, ops, NativeLong(mem.toLong()), ALG_ARGON2ID13)
+        val pw = Sodium.nfc(password).encodeToByteArray()
+        val out = Sodium.pwhash(64, pw, salt, ops, mem)
         pw.fill(0)
-        if (rc != 0) throw CryptoException("pwhash failed (out of memory?)")
+        if (out == null) throw CryptoException("pwhash failed (out of memory?)")
         return PasswordKeys(out.copyOfRange(0, 32), out.copyOfRange(32, 64))
     }
 
-    /**
-     * PasswordHash.pwhash z ionspin (0.9.6) předává jako délku hesla počet znaků, ne bajtů UTF-8 →
-     * heslo s diakritikou by se ořízlo a nesedělo s ostatními klienty. Proto přímé volání libsodium.
-     */
-    private interface RawSodium : Library {
-        // out, outlen (ull), passwd, passwdlen (ull), salt, opslimit (ull), memlimit (size_t), alg
-        fun crypto_pwhash(out: ByteArray, outlen: Long, passwd: ByteArray, passwdlen: Long, salt: ByteArray,
-                          opslimit: Long, memlimit: NativeLong, alg: Int): Int
-
-        companion object {
-            val lib: RawSodium by lazy { Native.load("sodium", RawSodium::class.java) }
-        }
-    }
-
-    fun authHash(authKey: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").digest(authKey)
+    fun authHash(authKey: ByteArray): ByteArray = Sodium.sha256(authKey)
 
     fun subkey(mk: ByteArray, id: Int): ByteArray =
-        Kdf.deriveFromKey(id.toUInt(), 32, KDF_CTX, mk.u()).b()
+        Sodium.kdfDerive(id, 32, KDF_CTX, mk)
 
     // ---------- obálky ----------
 
     private fun seal(kind: Byte, key: ByteArray, plaintext: ByteArray, context: String, nonce: ByteArray?): ByteArray {
         val n = nonce ?: randomBytes(NONCE)
         val head = byteArrayOf(VERSION, kind)
-        val ct = Aead.xChaCha20Poly1305IetfEncrypt(plaintext.u(), (head + context.encodeToByteArray()).u(), n.u(), key.u()).b()
+        val ct = Sodium.aeadEncrypt(plaintext, head + context.encodeToByteArray(), n, key)
         return head + n + ct
     }
 
     private fun open(kind: Byte, key: ByteArray, env: ByteArray, context: String): ByteArray {
         if (env.size < HEADER + TAG || env[0] != VERSION || env[1] != kind) throw CryptoException("bad envelope")
         return try {
-            Aead.xChaCha20Poly1305IetfDecrypt(
-                env.copyOfRange(HEADER, env.size).u(),
-                (env.copyOfRange(0, 2) + context.encodeToByteArray()).u(),
-                env.copyOfRange(2, HEADER).u(), key.u(),
-            ).b()
+            Sodium.aeadDecrypt(
+                env.copyOfRange(HEADER, env.size),
+                env.copyOfRange(0, 2) + context.encodeToByteArray(),
+                env.copyOfRange(2, HEADER), key,
+            )
         } catch (e: Exception) {
             throw CryptoException("decrypt failed", e)
         }
@@ -158,39 +125,39 @@ object CryptoV1 {
     // ---------- soubory ----------
 
     fun fileId(mk: ByteArray, data: ByteArray): String =
-        GenericHash.genericHash(data.u(), 32, subkey(mk, SUBKEY_FILE_ID).u()).b().toHex()
+        Sodium.genericHash(data, 32, subkey(mk, SUBKEY_FILE_ID)).toHex()
 
     fun sealFile(mk: ByteArray, data: ByteArray): Pair<String, ByteArray> {
         val fid = fileId(mk, data)
-        val ad = "file:$fid".encodeToByteArray().u()
-        val sh = SecretStream.xChaCha20Poly1305InitPush(subkey(mk, SUBKEY_FILE).u())
-        val out = ByteArrayOutputStream(data.size + HEADER + (data.size / CHUNK + 2) * SS_ABYTES)
+        val ad = "file:$fid".encodeToByteArray()
+        val (state, header) = Sodium.streamInitPush(subkey(mk, SUBKEY_FILE))
+        val out = Bytes(data.size + HEADER + (data.size / CHUNK + 2) * SS_ABYTES)
         out.write(byteArrayOf(VERSION, KIND_FILE))
-        out.write(sh.header.b())
+        out.write(header)
         val chunks = (data.indices step CHUNK).map { data.copyOfRange(it, minOf(it + CHUNK, data.size)) }.toMutableList()
         if (chunks.isEmpty() || chunks.last().size == CHUNK) chunks.add(ByteArray(0))
         chunks.forEachIndexed { i, c ->
             val tag = if (i == chunks.lastIndex) SS_TAG_FINAL else SS_TAG_MESSAGE
-            out.write(SecretStream.xChaCha20Poly1305Push(sh.state, c.u(), ad, tag).b())
+            out.write(Sodium.streamPush(state, c, ad, tag))
         }
         return fid to out.toByteArray()
     }
 
     fun openFile(mk: ByteArray, fid: String, blob: ByteArray): ByteArray {
         if (blob.size < HEADER + SS_ABYTES || blob[0] != VERSION || blob[1] != KIND_FILE) throw CryptoException("bad file envelope")
-        val ad = "file:$fid".encodeToByteArray().u()
-        val out = ByteArrayOutputStream(blob.size)
+        val ad = "file:$fid".encodeToByteArray()
+        val out = Bytes(blob.size)
         try {
-            val st = SecretStream.xChaCha20Poly1305InitPull(subkey(mk, SUBKEY_FILE).u(), blob.copyOfRange(2, HEADER).u()).state
+            val st = Sodium.streamInitPull(subkey(mk, SUBKEY_FILE), blob.copyOfRange(2, HEADER))
             var pos = HEADER
             var final = false
             while (pos < blob.size) {
                 if (final) throw CryptoException("data after final chunk")
                 val end = minOf(pos + CHUNK + SS_ABYTES, blob.size)
-                val r = SecretStream.xChaCha20Poly1305Pull(st, blob.copyOfRange(pos, end).u(), ad)
+                val (plain, tag) = Sodium.streamPull(st, blob.copyOfRange(pos, end), ad)
                 pos = end
-                out.write(r.decryptedData.b())
-                final = r.tag == SS_TAG_FINAL
+                out.write(plain)
+                final = tag == SS_TAG_FINAL
             }
             if (!final) throw CryptoException("truncated file")
         } catch (e: CryptoException) {
@@ -205,7 +172,7 @@ object CryptoV1 {
 
     // ---------- klíč pro obnovení ----------
 
-    private fun checksum(rk: ByteArray) = GenericHash.genericHash(rk.u(), 32).b().copyOf(2)
+    private fun checksum(rk: ByteArray) = Sodium.genericHash(rk, 32, null).copyOf(2)
 
     /** 55 znaků Crockford Base32 ve skupinách po 5, oddělených pomlčkou. */
     fun recoveryEncode(rk: ByteArray): String {
@@ -229,11 +196,11 @@ object CryptoV1 {
 
     /** Důkaz znalosti klíče pro obnovení (docs/crypto-format.md). */
     fun recoveryAuth(rk: ByteArray): ByteArray =
-        GenericHash.genericHash("acct-recovery-auth".encodeToByteArray().u(), 32, rk.u()).b()
+        Sodium.genericHash("acct-recovery-auth".encodeToByteArray(), 32, rk)
 
     /** Otisk hlavního klíče: stejný na všech zařízeních jednoho účtu, z klíče se z něj nic nezjistí. */
     fun fingerprint(mk: ByteArray): String =
-        GenericHash.genericHash("acct-key-fingerprint".encodeToByteArray().u(), 16, mk.u()).b().toHex()
+        Sodium.genericHash("acct-key-fingerprint".encodeToByteArray(), 16, mk).toHex()
             .uppercase().chunked(4).joinToString(" ")
 
     fun recoveryQr(rk: ByteArray) = RK_PREFIX + recoveryEncode(rk).replace("-", "")
@@ -262,5 +229,19 @@ object CryptoV1 {
         return rk
     }
 
-    fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
+    private const val HEX = "0123456789abcdef"
+    fun ByteArray.toHex(): String = buildString(size * 2) {
+        for (b in this@toHex) { val v = b.toInt() and 0xff; append(HEX[v shr 4]); append(HEX[v and 15]) }
+    }
+
+    /** Jednoduchý rostoucí buffer (ByteArrayOutputStream není na webu). */
+    private class Bytes(capacity: Int) {
+        private var buf = ByteArray(maxOf(capacity, 16))
+        private var size = 0
+        fun write(b: ByteArray) {
+            if (size + b.size > buf.size) buf = buf.copyOf(maxOf(buf.size * 2, size + b.size))
+            b.copyInto(buf, size); size += b.size
+        }
+        fun toByteArray() = buf.copyOf(size)
+    }
 }

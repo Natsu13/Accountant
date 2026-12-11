@@ -2,9 +2,9 @@ package cz.natsu.accountant.sync
 
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.Test
 
 class MergeTest {
     private fun m(vararg kv: Pair<String, Any?>) = kv.associate { (k, v) ->

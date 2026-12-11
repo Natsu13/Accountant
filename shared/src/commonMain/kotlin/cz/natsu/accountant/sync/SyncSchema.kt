@@ -1,7 +1,5 @@
 package cz.natsu.accountant.sync
 
-import cz.natsu.accountant.data.SyncMeta
-
 /**
  * Co se v řádcích převádí při synchronizaci: odkazy na jiné řádky (lokální id ↔ uid) a cesty k souborům
  * (absolutní cesta ↔ jen název souboru). Ostatní sloupce jdou beze změny.
@@ -14,7 +12,7 @@ object SyncSchema {
         "debt_imports", "debt_items", "debt_sub_items", "debt_history",
         "planned_sub_items", "planned_exceptions", "planned_price_changes",
         "goals", "dashboard_widgets",
-    ).also { require(it.toSet() == SyncMeta.TABLES.toSet()) { "SyncSchema.TABLES ≠ SyncMeta.TABLES" } }
+    ) // shodu s SyncMeta.TABLES (triggery v aplikaci) hlídá SyncEngine
 
     /** tabulka → (sloupec → cílová tabulka) */
     val REFS: Map<String, Map<String, String>> = mapOf(
