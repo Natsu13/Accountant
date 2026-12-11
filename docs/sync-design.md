@@ -1,0 +1,192 @@
+# Server, synchronizace a web — návrh
+
+Stav: návrh schválený k rozpracování (2026-12-11). Implementace po etapách níže.
+
+## Cíle
+
+- Vlastní nebo oficiální server, režim pro jednoho i více lidí.
+- Synchronizace **všech** dat z mobilu včetně účtenek a příloh.
+- End-to-end šifrování: server ani jeho správce data nepřečte. Přenos jen přes HTTPS.
+- Web s plnou editací jako na mobilu, rozložení pro velké obrazovky.
+- Server nenáročný (Python teď, PHP později), bez vlastní logiky nad daty.
+
+## Architektura v kostce
+
+```
+Android (Room, klíče)  ─┐                    ┌─ Web (Compose Wasm, IndexedDB)
+                        ├─ HTTPS ─ Server ───┤
+Tablet / další telefon ─┘   (jen šifrované   └─ (lehký TS web, volitelně)
+                              balíčky + auth)
+```
+
+Server je hloupý sklad: ukládá zašifrované záznamy a soubory, hlídá přihlášení, kvóty a pořadí změn.
+Veškeré dešifrování, výpočty a editace běží v klientech.
+
+## 1. Změny v aplikaci (příprava DB)
+
+- Ke každé synchronizované tabulce přidat sloupce:
+  - `uid TEXT NOT NULL UNIQUE` (UUID v4, vygenerovat i pro existující řádky v migraci),
+  - `updatedAt INTEGER` (hybridní logické hodiny — HLC, odolné vůči špatnému času v zařízení),
+  - `deletedAt INTEGER NULL` (měkké mazání; fyzicky se maže až po potvrzené synchronizaci a lhůtě 90 dní).
+- Lokální `id: Long` zůstává kvůli stávajícímu kódu a cizím klíčům. V synchronizačním formátu se odkazy
+  (`accountId`, `categoryId`, `parentId`, …) překládají na `uid`.
+- Účtenky a přílohy: v DB ukládat jen název souboru, ne absolutní cestu (`ReceiptStore`). Migrace převede
+  stávající cesty.
+- Synchronizace se týká všech tabulek, které zálohuje `Backup.kt` (účty, typy, kategorie, pohyby a položky,
+  osoby, dluhy a jejich historie a importy, plány a jejich výjimky a změny cen, kurzy, cíle, poznámky,
+  widgety dashboardu, aliasy).
+
+### Nastavení: sdílená vs. jen pro zařízení
+
+| Sdílená (synchronizují se) | Jen pro zařízení |
+|---|---|
+| `defaultCurrency`, `budgetStartDay`, `decimalMode` | `appIcon`, `appLock`, `theme`, `dynamicColor` |
+| `accountGroup`, `accountSort`, `autoRates` | `floatingCalc`, `notifications` |
+| `totalGreen`, `totalRed`, `thresholdsSet`, `optimistic`, `overview` | `autoBackup`, `backupFolder` |
+| `reminderDays`, `calendarAccounts` | `widgetAccounts`, `quickActions`, nastavení synchronizace |
+
+Sdílená nastavení se synchronizují jako jeden záznam `settings` se slučováním po polích.
+Dashboard má dvě rozložení: **telefon** a **velká obrazovka** (web, tablet). Každé se synchronizuje mezi
+zařízeními stejného typu.
+
+## 2. Šifrování
+
+### Přenos
+- Povinné HTTPS. Výjimka jen pro `localhost` a privátní adresy (192.168.x, 10.x, …) s viditelným varováním.
+- Oficiální servery: volitelný pinning veřejného klíče certifikátu (uvedený v podepsaném seznamu serverů).
+
+### Data (E2E)
+- Knihovna: libsodium (Android: lazysodium / Kotlin MP binding; web: libsodium.js / WASM).
+- **Hlavní klíč (MK):** náhodných 256 bitů, šifruje všechna data. Nikdy neopustí klienta nezašifrovaný.
+- **Z hesla:** `Argon2id(heslo, salt)` → 64 B → rozdělit na
+  - `authKey` — posílá se serveru jako „heslo“ (server ho ještě jednou hashuje Argon2id),
+  - `kek` — šifruje MK; server dostane jen `wrap(MK, kek)`.
+- **Záznamy:** XChaCha20-Poly1305, nonce náhodný, AAD = `tabulka|uid|verze formátu` (nejde prohodit balíčky).
+- **Soubory (účtenky):** secretstream XChaCha20-Poly1305 po blocích; ID souboru = HMAC(MK, SHA-256 obsahu)
+  → deduplikace bez prozrazení obsahu serveru.
+- **Klíč pro obnovení:** druhý obal `wrap(MK, recoveryKey)`. Zobrazení jako text (skupiny znaků
+  s kontrolním součtem) i QR, tisk (systémový tisk / PDF), uložení do souboru, kopírování.
+  Před dokončením si aplikace nechá opsat několik znaků jako potvrzení.
+- **Změna hesla:** jen nový obal MK, data se nepřešifrovávají.
+- **Přidání zařízení:** QR z přihlášeného zařízení (jednorázový kanál, X25519) — přenese MK bez zadání hesla.
+- **Formát je jazykově nezávislý a verzovaný** (`v1`), s testovacími vektory v repozitáři — aby ho šlo
+  implementovat v Kotlinu, TypeScriptu, Pythonu (nástroj `verify`) i PHP.
+
+### Kontrola šifrování
+- Obrazovka **Stav zabezpečení:** HTTPS + certifikát, E2E zapnuto, otisk klíče, počet nešifrovaných položek
+  (musí být 0), tlačítko „Ukaž, co vidí server“ (stáhne surový záznam a zobrazí ho).
+- Serverový příkaz `accountant-server verify`: projde DB a soubory a ověří, že vše je ve formátu šifrovaného
+  balíčku (hlavička, délky, žádný čitelný JSON).
+
+## 3. Synchronizace
+
+### Protokol
+- Záznam na serveru: `(user/vault, collection, uid, seq, deleted, ciphertext)`.
+  `seq` je serverový čítač změn rostoucí v rámci trezoru.
+- `POST /sync/push` — dávka změněných záznamů od posledního úspěšného pushe (s `baseSeq`).
+- `GET /sync/pull?since=<seq>` — změny od daného čísla, stránkovaně.
+- Konflikty: HLC, vyhrává novější úprava **po polích** (klient porovná dešifrovaná pole). Přepsané hodnoty
+  jdou do lokální **historie konfliktů** viditelné v aplikaci.
+- Soubory: `PUT/GET /blobs/{id}`, nahrávají se zvlášť a znovu se nahrávají po částech při přerušení.
+  Na webu se stahují až při otevření.
+
+### Kdy se synchronizuje
+- Zapnuto/vypnuto, **jen přes Wi-Fi**, jen při nabíjení, interval (15 min / 1 h / jen ručně).
+- Zvlášť volba **účtenky jen přes Wi-Fi** (data i přes mobilní data, fotky ne).
+- Po lokální změně krátké zpoždění (debounce) a odeslání, pokud to podmínky dovolí (WorkManager).
+- **Tlačítko Synchronizovat** v menu Více a jako rychlá akce v liště dashboardu (rozšíření `QuickActions`).
+- Ikonka stavu: synchronizováno / čeká / chyba.
+
+### Obrazovka Stav synchronizace (menu Více)
+- Poslední úspěšná synchronizace, co čeká na odeslání (záznamy, účtenky, velikost).
+- Chyby a konflikty (s detailem), server a jeho verze, využité místo / kvóta.
+- Seznam zařízení a relací (odhlášení na dálku).
+- Odkaz na Stav zabezpečení, tlačítko Synchronizovat teď.
+
+## 4. Server (Python)
+
+- FastAPI + uvicorn, SQLite (výchozí) nebo PostgreSQL, soubory na disku (nebo S3 kompatibilní úložiště).
+  Cíl: desítky MB RAM v klidu.
+- Instalace: Docker image a `pip install accountant-server`, konfigurace jedním souborem (TOML/env).
+- Týž proces servíruje statický web.
+- **Režim:**
+  - `single` — první registrovaný účet je vlastník, pak se registrace zavře.
+  - `multi` — otevřená registrace nebo pozvánky, kvóty, správcovský panel (účty, místo, blokace).
+    Správce data nevidí.
+- `GET /.well-known/accountant` → název, verze, režim, otevřená registrace, schopnosti
+  (`webClients`, `minAppVersion`, `maxUpload`, …).
+- Bezpečnost: rate limit přihlášení, 2FA (TOTP), záznam přihlášení, rotace tokenů (krátký access +
+  refresh token vázaný na zařízení), smazání účtu se všemi daty.
+- Zálohy serveru: návod / příkaz pro snapshot (data jsou šifrovaná, zálohy jsou bezpečné kopírovat kamkoliv).
+- API popsané v OpenAPI. PHP verze = stejné API a stejné testy.
+
+## 5. Volba serveru v aplikaci
+
+- Seznam oficiálních serverů: podepsaný JSON (Ed25519, veřejný klíč zabudovaný v aplikaci), stahovaný
+  z repozitáře; obsahuje název, URL, region, pinning, poznámku.
+- Pole pro vlastní URL. Před připojením se ukáže info z `/.well-known/accountant` (režim, verze, HTTPS).
+- **Přepnutí serveru:** data jsou vždy lokálně → nahrají se na nový server; ze starého volitelně smazat účet.
+
+## 6. Web
+
+### Technologie
+- Výchozí: **Compose Multiplatform (Wasm)**. Doménová logika (zůstatky, plány, dluhy, kurzy, CSV)
+  a šifrovací formát v **sdíleném KMP modulu**, obrazovky co nejvíc sdílené s aplikací.
+- Úložiště na webu: data v paměti + šifrovaná kopie v IndexedDB (offline, rychlý start). Room se na webu
+  nepoužije; sdílený modul pracuje přes rozhraní repozitářů.
+- Známé mínusy: první stažení jednotky MB, text kreslený na plátno (horší Ctrl+F a označování),
+  vyžaduje WasmGC (Chrome/Edge/Firefox ~2023+, Safari 18.2+). Stabilitu Compose pro web ověřit před etapou W.
+
+### Přepínač na TypeScript web (volitelná varianta)
+- Protože API i šifrovací formát jsou jazykově nezávislé a mají testovací vektory, jde přidat **lehký web
+  v TypeScriptu** jako druhého klienta.
+- Přepínač:
+  - na serveru `web.clients = ["compose", "lite"]` a `web.default = "compose"`,
+  - ve webu odkaz „Přepnout na lehkou verzi“ / zpět, volba se pamatuje v prohlížeči.
+- Rozsah lehké verze: rychlý přehled, seznamy, přidání a úprava pohybů, nahrání účtenky. Složité editory
+  (plány, dluhy, nastavení) jen v Compose verzi — jinak by se logika udržovala dvakrát.
+- Pravidlo: lehká verze nesmí zapisovat pole, kterým nerozumí → zachovává neznámá pole záznamu beze změny.
+
+### Rozložení pro velké obrazovky
+- Postranní menu místo spodní lišty, dashboard jako mřížka widgetů ve více sloupcích.
+- Seznam + detail vedle sebe (pohyby, dluhy, plány, účtenky).
+- Tabulky s řazením, filtrem, hromadnými úpravami; klávesové zkratky; přetažení účtenky myší.
+- Stejná rozložení použije Android tablet (window size classes).
+- OCR účtenek zůstává na telefonu: web účtenku přijme a označí „čeká na zpracování“, zpracuje ji první
+  synchronizovaný telefon.
+- Automatické zamčení po nečinnosti, po odhlášení se smaže IndexedDB.
+- PWA (instalace webu jako aplikace).
+
+### Import zálohy na webu
+- Přetažení ZIP zálohy z aplikace do prohlížeče → rozbalení, převod na záznamy, **zašifrování v prohlížeči**,
+  nahrání. Server nešifrovaná data nevidí.
+- Volba **nahradit vše** / **sloučit** (slučuje podle `uid`; staré zálohy bez `uid` → nové `uid`).
+- Upozornění, že ZIP sám šifrovaný není a je vhodné ho smazat.
+- Totéž v aplikaci: první nahrání na server ze stávajících dat.
+
+## 7. Další funkce
+
+- Historie verzí a obnovení stavu k datu (klient drží posledních N verzí záznamu, server drží smazané 90 dní).
+- **Sdílený rozpočet domácnosti:** víc uživatelů nad jedním trezorem; MK trezoru zašifrovaný pro každého člena
+  (X25519). Implementace později, ale formát s trezory (`vault`) počítá od začátku.
+- Kontrola kompatibility: `minAppVersion` ze serveru, verze formátu v každém balíčku; starší klient
+  neznámou verzi needituje.
+- Export a smazání všech dat (GDPR).
+
+## Etapy
+
+| # | Etapa | Obsah | Hotovo když |
+|---|---|---|---|
+| D | Příprava DB | `uid`, `updatedAt` (HLC), `deletedAt`, relativní cesty účtenek, rozdělení nastavení | migrace prošla na reálné DB, záloha/obnova funguje |
+| K | Šifrovací formát | knihovna formátu v KMP modulu, testovací vektory, klíč pro obnovení (text/QR/tisk/soubor) | testy vektorů zelené |
+| S | Server Python | API, auth + 2FA, režimy single/multi, blobs, `/.well-known`, `verify`, Docker | integrační testy, běží na malém VPS |
+| A | Sync v aplikaci | push/pull, konflikty, WorkManager, nastavení, tlačítko + rychlá akce, Stav synchronizace, Stav zabezpečení, volba serveru | dva emulátory se shodnou na datech včetně účtenek |
+| L | Sdílená logika | přesun doménové logiky do KMP modulu | aplikace funguje beze změny chování |
+| W | Web Compose | rozložení pro velké obrazovky, plná editace, import zálohy, PWA | stejné úpravy z webu i mobilu |
+| T | Lehký TS web (volitelně) | přepínač, základní editace | prochází testovací vektory, nemaže neznámá pole |
+| P | PHP server (později) | stejné API | prochází stejné integrační testy |
+
+## Otevřené otázky
+
+- Oficiální servery: kdo je provozuje, kde se hostuje seznam.
+- Limity (velikost účtenky, kvóta na uživatele) pro režim `multi`.
