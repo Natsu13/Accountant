@@ -185,7 +185,7 @@ zařízeními stejného typu.
 | D ✅ | Příprava DB | `sync_meta` + triggery, migrace 20→21 | migrace prošla na emulátoru, triggery ověřené |
 | K ✅ | Šifrovací formát | `docs/crypto-format.md`, Python reference + vektory, `CryptoV1.kt` (Android, libsodium); UI klíče pro obnovení (QR, tisk, soubor) až v etapě A, do KMP modulu v etapě L | testy vektorů zelené (Python 6, Android 7) |
 | S ✅ | Server Python | `server/`: API v1, auth + 2FA + obnova klíčem, režimy single/multi + pozvánky, záznamy s konflikty (baseSeq), soubory, kvóty, `/.well-known`, CLI (verify, users, invite, purge), Docker + Caddy | 13 testů API, ~50 MB RAM; Docker obraz zatím neověřen |
-| A | Sync v aplikaci | rozdělení nastavení, cesty účtenek, push/pull, konflikty, WorkManager, nastavení, tlačítko + rychlá akce, Stav synchronizace, Stav zabezpečení, volba serveru | dva emulátory se shodnou na datech včetně účtenek |
+| A ✅ | Sync v aplikaci | rozdělení nastavení, cesty účtenek, push/pull, konflikty, WorkManager, nastavení, tlačítko + rychlá akce, Stav synchronizace, Stav zabezpečení, volba serveru; soubory jako bloby podle obsahu + kolekce `files` (uid z názvu klíčem), na Wi-Fi stáhne vše, jinak až při otevření | SyncE2ETest (2 testy: data, soubory) proti skutečnému serveru, `verify` OK |
 | L | Sdílená logika | přesun doménové logiky do KMP modulu | aplikace funguje beze změny chování |
 | W | Web Compose | rozložení pro velké obrazovky, plná editace, import zálohy, PWA | stejné úpravy z webu i mobilu |
 | T | Lehký TS web (volitelně) | přepínač, základní editace | prochází testovací vektory, nemaže neznámá pole |

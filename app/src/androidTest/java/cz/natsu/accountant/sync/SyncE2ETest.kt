@@ -34,7 +34,7 @@ class SyncE2ETest {
                 override fun onCreate(db: SupportSQLiteDatabase) = SyncMeta.install(db)
             }).build()
         val account = SyncAccount(ctx, "sync_test_$name").also { it.clear() }
-        val dir = File(ctx.cacheDir, "sync_test_$name").apply { mkdirs() }
+        val dir = File(ctx.cacheDir, "sync_test_$name").apply { deleteRecursively(); mkdirs() }
         val engine = SyncEngine(db, account, dir)
         val auth = SyncAuth(account)
         val sql get() = db.openHelper.writableDatabase
@@ -138,5 +138,44 @@ class SyncE2ETest {
         assertNull(a.str("SELECT uid FROM sync_meta WHERE tbl = 'transactions' AND deletedAt IS NULL"))
         assertEquals(0, a.long("SELECT COUNT(*) FROM sync_meta WHERE dirty = 1"))
         assertEquals(0, b.long("SELECT COUNT(*) FROM sync_meta WHERE dirty = 1"))
+    }
+
+    @Test fun filesUploadDownloadChangeDelete() = runBlocking {
+        val email = "e2e-files-${UUID.randomUUID()}@test.cz"
+        val password = "heslo-pro-soubory"
+        a.auth.register(server!!, email, password, "A")
+        val photo = ByteArray(200_000) { (it * 31 % 251).toByte() } // víc bloků secretstreamu
+        File(a.dir, "r1.jpg").writeBytes(photo)
+        File(a.dir, "r1.json").writeText("""{"store":"Albert"}""")
+        val ra = a.sync()
+        assertEquals(2, ra.filesUp)
+
+        b.auth.login(server, email, password, "B")
+        val rb = b.sync()
+        assertEquals(2, rb.filesDown)
+        assertEquals(photo.toList(), File(b.dir, "r1.jpg").readBytes().toList())
+        assertEquals("""{"store":"Albert"}""", File(b.dir, "r1.json").readText())
+        assertEquals(0, b.engine.pendingCount())
+
+        // změna doprovodného souboru na B → A dostane novou verzi
+        Thread.sleep(1100) // jiný čas změny souboru
+        File(b.dir, "r1.json").writeText("""{"store":"Billa"}""")
+        assertEquals(1, b.sync().filesUp)
+        assertEquals(1, a.sync().filesDown)
+        assertEquals("""{"store":"Billa"}""", File(a.dir, "r1.json").readText())
+
+        // stejný obsah pod jiným názvem se nahraje jen jednou (blob podle obsahu)
+        File(a.dir, "r2.jpg").writeBytes(photo)
+        assertEquals(0, a.sync().filesUp)
+        b.sync()
+        assertEquals(photo.toList(), File(b.dir, "r2.jpg").readBytes().toList())
+
+        // smazání na A → smaže se i na B
+        File(a.dir, "r1.jpg").delete()
+        a.sync(); b.sync()
+        assertEquals(false, File(b.dir, "r1.jpg").exists())
+        assertEquals(true, File(b.dir, "r2.jpg").exists())
+        assertEquals(0, a.engine.pendingCount())
+        assertEquals(0, b.engine.pendingCount())
     }
 }

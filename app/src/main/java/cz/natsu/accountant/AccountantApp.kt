@@ -32,7 +32,11 @@ class AppContainer(private val context: Context) {
     val syncAuth = cz.natsu.accountant.sync.SyncAuth(syncAccount)
     val syncPrefs = cz.natsu.accountant.sync.SyncPrefs(context)
     val sharedSync = cz.natsu.accountant.sync.SharedSync(context, settings)
-    val sync = cz.natsu.accountant.sync.SyncEngine(db, syncAccount, java.io.File(context.filesDir, "receipts"), shared = sharedSync)
+    val sync = cz.natsu.accountant.sync.SyncEngine(db, syncAccount, java.io.File(context.filesDir, "receipts"), shared = sharedSync,
+        mediaAllowed = {
+            val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+            !syncPrefs.settings.value.receiptsWifiOnly || !cm.isActiveNetworkMetered
+        })
 
     /** Po přihlášení, odhlášení nebo změně nastavení synchronizace: přeplánovat práci na pozadí. */
     fun syncScheduleChanged() =

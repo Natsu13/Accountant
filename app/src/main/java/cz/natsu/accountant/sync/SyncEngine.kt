@@ -25,13 +25,15 @@ class SyncEngine(
     private val receiptsDir: File,
     private val apiFactory: (String, () -> String?) -> SyncApi = { url, tok -> SyncApi(url, tok) },
     private val shared: SharedSync? = null,
+    /** Smí se teď nahrávat a stahovat účtenky (pravidlo „jen přes Wi-Fi“). */
+    private val mediaAllowed: () -> Boolean = { true },
 ) {
     /** Právě běží synchronizace (pro ikonu v liště a obrazovku stavu). */
     val running = kotlinx.coroutines.flow.MutableStateFlow(false)
 
     /** Počet lokálních změn, které ještě nejsou na serveru. */
     fun pendingCount(): Int = sql.query("SELECT COUNT(*) FROM sync_meta WHERE dirty = 1").use { it.moveToFirst(); it.getInt(0) } +
-        (shared?.let { s -> SharedSync.UIDS.count { s.isDirty(it) } } ?: 0)
+        (shared?.let { s -> SharedSync.UIDS.count { s.isDirty(it) } } ?: 0) + files.pendingCount()
 
     class Conflict(val ts: Long, val table: String, val uid: String, val fields: String, val kept: String, val lost: String)
 
@@ -55,6 +57,7 @@ class SyncEngine(
 
     private val sql: SupportSQLiteDatabase get() = db.openHelper.writableDatabase
     private val codec by lazy { RecordCodec(sql, receiptsDir) }
+    private val files by lazy { FileSync(sql, receiptsDir).also { FileSync.install(sql) } }
     private lateinit var api: SyncApi
     private lateinit var vault: String
     private lateinit var mk: ByteArray
@@ -117,6 +120,8 @@ class SyncEngine(
                 ensureToken(st.server)
                 authed { pull(account.state()!!.cursor) }
                 authed { push() }
+                authed { pushFiles() }
+                if (mediaAllowed()) authed { downloadFiles() }
                 account.markSynced(null)
             } catch (e: Exception) {
                 account.markSynced(e.message ?: e.javaClass.simpleName)
@@ -135,6 +140,7 @@ class SyncEngine(
             sql.execSQL("UPDATE sync_meta SET dirty = 1, serverSeq = 0, base = NULL")
         }
         shared?.reset()
+        files.reset()
         account.setCursor(0)
         account.syncedVault = vault
     }
@@ -190,7 +196,7 @@ class SyncEngine(
             account.setCursor(since)
             if (!page.hasMore) break
         }
-        if (fullResync) dropUnseen(seen)
+        if (fullResync) { dropUnseen(seen); files.dropUnseen(seen) }
     }
 
     /** Zapíše stránku změn ze serveru v jedné transakci; rodiče před dětmi, odkazy dopočítá druhým průchodem. */
@@ -212,6 +218,7 @@ class SyncEngine(
         }
         // až po tabulkách: výběr účtů v nastavení odkazuje na uid účtů
         applyShared(changes.filter { it.collection == SharedSync.COLLECTION })
+        applyFiles(changes.filter { it.collection == FileSync.COLLECTION }, seen)
     }
 
     private fun applyShared(changes: List<SyncApi.Change>) {
@@ -233,6 +240,84 @@ class SyncEngine(
                 report = report.copy(errors = report.errors + 1)
             }
         }
+    }
+
+    private fun applyFiles(changes: List<SyncApi.Change>, seen: MutableSet<String>?) {
+        for (ch in changes.sortedBy { it.seq }) {
+            seen?.add(ch.uid)
+            try {
+                val fields = if (ch.deleted || ch.data == null) null else decrypt(ch).fields
+                files.applyRemote(ch.uid, ch.seq, fields) { name ->
+                    logConflict(FileSync.COLLECTION, ch.uid, setOf(name), "verze z jiného zařízení", "verze z tohoto zařízení")
+                    report = report.copy(conflicts = report.conflicts + 1)
+                }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                report = report.copy(errors = report.errors + 1)
+            }
+        }
+    }
+
+    // ---------- soubory ----------
+
+    private fun downloadFiles() {
+        val n = files.download(api, vault, mk)
+        report = report.copy(filesDown = report.filesDown + n)
+    }
+
+    /** Nahraje nové a změněné soubory (šifrovaný blob + záznam v „files“) a odešle smazání. */
+    private suspend fun pushFiles() {
+        if (!mediaAllowed()) return
+        val (uploads, removals) = files.scan(mk)
+        if (uploads.isEmpty() && removals.isEmpty()) return
+        val onServer = if (uploads.isEmpty()) emptySet() else api.listBlobs(vault).toMutableSet()
+        class Sent(val item: SyncApi.PushItem, val done: (Long) -> Unit)
+        val sent = ArrayList<Sent>()
+        for (u in uploads) {
+            val data = runCatching { u.file.readBytes() }.getOrNull() ?: continue
+            val mtime = u.file.lastModified()
+            val (fid, blob) = CryptoV1.sealFile(mk, data)
+            if (fid !in onServer) {
+                try {
+                    api.putBlob(vault, fid, blob)
+                } catch (e: ApiException) {
+                    // příliš velký soubor nebo plná kvóta: ostatní soubory i data pokračují
+                    if (e.status != 413) throw e
+                    report = report.copy(errors = report.errors + 1)
+                    continue
+                }
+                (onServer as MutableSet).add(fid)
+                report = report.copy(filesUp = report.filesUp + 1)
+            }
+            val plain = codec.encode(RecordCodec.Record(FileSync.COLLECTION, u.uid, mtime, files.fields(u.file.name, fid, data.size.toLong())))
+            sent += Sent(SyncApi.PushItem(FileSync.COLLECTION, u.uid, u.baseSeq, false,
+                CryptoV1.sealRecord(mk, vault, FileSync.COLLECTION, u.uid, plain))) { seq ->
+                files.uploaded(u, fid, seq, data.size.toLong(), mtime)
+                if (u.oldFid != fid && files.orphan(u.oldFid)) runCatching { api.deleteBlob(vault, u.oldFid!!) }
+            }
+        }
+        for (r in removals) {
+            sent += Sent(SyncApi.PushItem(FileSync.COLLECTION, r.row.uid, r.row.seq, true, null)) {
+                files.removed(r.row)
+                if (files.orphan(r.row.fid)) runCatching { api.deleteBlob(vault, r.row.fid!!) }
+            }
+        }
+        for (batch in sent.chunked(PUSH_BATCH)) {
+            val res = api.push(vault, batch.map { it.item })
+            for (s in batch) res.accepted[api.key(s.item.collection, s.item.uid)]?.let(s.done)
+            report = report.copy(pushed = report.pushed + res.accepted.size)
+            for (gone in res.conflicts.filter { it.seq == 0L }) files.resetSeq(gone.uid)
+            applyFiles(res.conflicts.filter { it.seq > 0 }, null)
+        }
+    }
+
+    /** Stáhne jeden soubor hned (otevření účtenky, která ještě není v telefonu). */
+    suspend fun fetchFile(path: String): Boolean {
+        val f = File(path)
+        if (f.isFile) return true
+        if (!account.isLoggedIn || f.parentFile?.canonicalPath != receiptsDir.canonicalPath) return false
+        val row = files.row(f.name) ?: return false
+        return runCatching { serverCall { api -> files.fetch(api, vault, mk, row) } }.getOrDefault(false)
     }
 
     private fun decrypt(ch: SyncApi.Change): RecordCodec.Record {

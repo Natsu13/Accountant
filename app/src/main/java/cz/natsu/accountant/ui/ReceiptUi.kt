@@ -929,14 +929,32 @@ fun AttachmentsSection(list: MutableList<String>, modifier: Modifier = Modifier)
 /** Fotka účtenky v detailu: zvýrazněné položky a vedle nich jejich text, nad ní kód z účtenky. Klepnutím se zvětší. */
 @Composable
 fun ReceiptPreview(path: String, items: List<Triple<String, String, Box?>>, color: Color, modifier: Modifier = Modifier) {
-    val store = LocalContainer.current.receipts
+    val container = LocalContainer.current
+    val store = container.receipts
     var bmp by remember(path) { mutableStateOf<Bitmap?>(null) }
     var code by remember(path) { mutableStateOf<ReceiptCode?>(null) }
+    var downloading by remember(path) { mutableStateOf(false) }
     LaunchedEffect(path) {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            // účtenka z jiného zařízení se stahuje až při otevření (šetří data a místo)
+            if (!java.io.File(path).isFile && container.syncAccount.isLoggedIn) {
+                downloading = true
+                if (container.sync.fetchFile(path)) {
+                    container.sync.fetchFile(ReceiptMetaFile.fileFor(path).path)
+                    container.sync.fetchFile(ReceiptMetaFile.codeImageFor(path).path)
+                }
+                downloading = false
+            }
             bmp = store.load(path)
             code = ReceiptMetaFile.read(path)?.code
         }
+    }
+    if (downloading) {
+        Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            Text("  Stahuji účtenku ze serveru…", style = MaterialTheme.typography.bodySmall)
+        }
+        return
     }
     val b = bmp ?: return
     var full by remember { mutableStateOf(false) }
