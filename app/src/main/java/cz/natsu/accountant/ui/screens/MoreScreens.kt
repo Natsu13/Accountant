@@ -119,6 +119,7 @@ fun MoreScreen(nav: NavController) {
             MoreItem("Export a import", "Všechna data do souboru a zpět", Icons.Default.ImportExport) { nav.navigate(Routes.BACKUP) }
 
             SectionTitle("Nastavení")
+            MoreItem("Synchronizace", "Účet na serveru, šifrování, klíč pro obnovení", Icons.Default.Sync) { nav.navigate(Routes.SYNC) }
             MoreItem("Nastavení", "Měna, oddělovač, upozornění, barvy kalendáře", Icons.Default.Settings) { nav.navigate(Routes.SETTINGS) }
             MoreItem("Lišta přehledu a rychlé akce", "Tlačítka nahoře na přehledu, pořadí, šablony pohybů", Icons.Default.Bolt) {
                 nav.navigate(Routes.QUICK_ACTIONS)

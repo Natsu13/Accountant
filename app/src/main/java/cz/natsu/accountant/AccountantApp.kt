@@ -27,6 +27,9 @@ class AppContainer(private val context: Context) {
     val backup = BackupManager(db, java.io.File(context.filesDir, "receipts"))
     val receipts = ReceiptStore(context)
     val autoBackup = cz.natsu.accountant.backup.AutoBackup(context)
+    val syncAccount = cz.natsu.accountant.sync.SyncAccount(context)
+    val syncAuth = cz.natsu.accountant.sync.SyncAuth(syncAccount)
+    val sync = cz.natsu.accountant.sync.SyncEngine(db, syncAccount, java.io.File(context.filesDir, "receipts"))
 
     init {
         scope.launch {

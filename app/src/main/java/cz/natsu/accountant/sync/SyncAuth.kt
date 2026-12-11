@@ -4,7 +4,10 @@ import cz.natsu.accountant.sync.crypto.CryptoV1
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -63,6 +66,37 @@ class SyncAuth(private val account: SyncAccount, private val apiFactory: (String
             val vault = v.s("id")
             val mk = CryptoV1.unwrapKey(keys.kek, SyncApi.unb64(v.s("wrapPassword")), "password", vault)
             saveSession(server, email, device, vault, mk, res)
+        }
+
+    /**
+     * Zapomenuté heslo: klíčem pro obnovení se odemkne hlavní klíč, nastaví se nové heslo
+     * a hned se přihlásí. Data na serveru zůstanou, protože hlavní klíč se nemění.
+     */
+    suspend fun recover(server: String, email: String, recoveryKey: String, newPassword: String, device: String) =
+        withContext(Dispatchers.Default) {
+            CryptoV1.init()
+            val rk = CryptoV1.recoveryDecode(recoveryKey)
+            val res = withContext(Dispatchers.IO) { apiFactory(server).recover(email.trim(), CryptoV1.recoveryAuth(rk), device) }
+            val token = res.s("accessToken")
+            val salt = CryptoV1.randomBytes(16)
+            val keys = CryptoV1.derivePassword(newPassword, salt)
+            val wraps = buildJsonArray {
+                for (v in res.getValue("vaults") as JsonArray) {
+                    val o = v.jsonObject
+                    val id = o.s("id")
+                    val w = o["wrapRecovery"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.content
+                        ?: throw ApiException(400, "no_recovery", "trezor nemá klíč pro obnovení")
+                    val mk = CryptoV1.unwrapKey(rk, SyncApi.unb64(w), "recovery", id)
+                    add(buildJsonObject { put("vaultId", id); put("wrap", SyncApi.b64(CryptoV1.wrapKey(keys.kek, mk, "password", id))) })
+                }
+            }
+            val body = buildJsonObject {
+                put("authKey", SyncApi.b64(keys.authKey))
+                put("kdf", kdfJson(salt, CryptoV1.OPS_DEFAULT, CryptoV1.MEM_DEFAULT))
+                put("wraps", wraps)
+            }
+            withContext(Dispatchers.IO) { SyncApi(server.trimEnd('/')) { token }.changePassword(body) }
+            login(server, email, newPassword, device)
         }
 
     private fun JsonObject.s(k: String) = getValue(k).jsonPrimitive.content

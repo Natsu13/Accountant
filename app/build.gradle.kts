@@ -134,6 +134,8 @@ dependencies {
     // Šifrování pro synchronizaci (docs/crypto-format.md) – libsodium
     implementation("com.ionspin.kotlin:multiplatform-crypto-libsodium-bindings:0.9.6")
     implementation("net.java.dev.jna:jna:5.18.1@aar") // přímé volání crypto_pwhash (viz CryptoV1)
+    // QR kód klíče pro obnovení (jen vytvoření obrázku, bez kamery)
+    implementation("com.google.zxing:core:3.5.3")
 
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
