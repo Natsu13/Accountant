@@ -12,6 +12,7 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
 import androidx.room.Update
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.Json
 
@@ -110,7 +111,7 @@ interface CategoryDao {
         Person::class, DebtItem::class, DebtSubItem::class, DebtHistory::class, DebtImport::class,
         PlannedPayment::class, PlannedSubItem::class, PlannedException::class, PlannedPriceChange::class, cz.natsu.accountant.rates.RatePoint::class, Note::class, DashboardWidget::class, Goal::class,
     ],
-    version = 20,
+    version = 21,
     autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5),
         AutoMigration(from = 5, to = 6),
@@ -146,6 +147,13 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         fun create(context: Context): AppDatabase =
-            Room.databaseBuilder(context, AppDatabase::class.java, "accountant.db").build()
+            Room.databaseBuilder(context, AppDatabase::class.java, "accountant.db")
+                .addMigrations(SyncMeta.MIGRATION_20_21) // 20→21: sync_meta + triggery (mimo entity Room)
+                .addCallback(object : Callback() {
+                    override fun onCreate(db: SupportSQLiteDatabase) = SyncMeta.install(db)
+                    // pojistka: kdyby tabulku nebo trigger něco smazalo (např. obnova ze souboru DB)
+                    override fun onOpen(db: SupportSQLiteDatabase) = SyncMeta.install(db)
+                })
+                .build()
     }
 }

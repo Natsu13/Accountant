@@ -24,14 +24,19 @@ Veškeré dešifrování, výpočty a editace běží v klientech.
 
 ## 1. Změny v aplikaci (příprava DB)
 
-- Ke každé synchronizované tabulce přidat sloupce:
-  - `uid TEXT NOT NULL UNIQUE` (UUID v4, vygenerovat i pro existující řádky v migraci),
-  - `updatedAt INTEGER` (hybridní logické hodiny — HLC, odolné vůči špatnému času v zařízení),
-  - `deletedAt INTEGER NULL` (měkké mazání; fyzicky se maže až po potvrzené synchronizaci a lhůtě 90 dní).
+- **Hotovo (DB v21, `data/SyncMeta.kt`):** entity a DAO zůstaly beze změny. Vedle nich je tabulka
+  `sync_meta(tbl, localId, uid, updatedAt, deletedAt, dirty)`, kterou udržují SQLite triggery
+  (AFTER INSERT/UPDATE/DELETE na každé synchronizované tabulce, zachytí i kaskádové mazání):
+  - `uid` — UUID v4, vygenerované i pro existující řádky v migraci; REPLACE a obnova zálohy se stejnými
+    `id` ho zachovají,
+  - `updatedAt` — čas změny v ms (HLC se dopočítá v synchronizační vrstvě),
+  - `deletedAt` — tombstone smazaného řádku (fyzicky se metadata smažou až po potvrzené synchronizaci
+    a lhůtě 90 dní),
+  - `dirty` — změna čeká na odeslání; synchronizace ho nuluje i po zapsání změn ze serveru.
 - Lokální `id: Long` zůstává kvůli stávajícímu kódu a cizím klíčům. V synchronizačním formátu se odkazy
   (`accountId`, `categoryId`, `parentId`, …) překládají na `uid`.
-- Účtenky a přílohy: v DB ukládat jen název souboru, ne absolutní cestu (`ReceiptStore`). Migrace převede
-  stávající cesty.
+- Účtenky a přílohy: v DB zůstávají absolutní cesty (používá je ~45 míst v kódu). Synchronizační vrstva
+  posílá jen název souboru a při zápisu ze serveru ho převede na cestu v `filesDir/receipts` daného zařízení.
 - Synchronizace se týká všech tabulek, které zálohuje `Backup.kt` (účty, typy, kategorie, pohyby a položky,
   osoby, dluhy a jejich historie a importy, plány a jejich výjimky a změny cen, kurzy, cíle, poznámky,
   widgety dashboardu, aliasy).
@@ -177,10 +182,10 @@ zařízeními stejného typu.
 
 | # | Etapa | Obsah | Hotovo když |
 |---|---|---|---|
-| D | Příprava DB | `uid`, `updatedAt` (HLC), `deletedAt`, relativní cesty účtenek, rozdělení nastavení | migrace prošla na reálné DB, záloha/obnova funguje |
+| D ✅ | Příprava DB | `sync_meta` + triggery, migrace 20→21 | migrace prošla na emulátoru, triggery ověřené |
 | K | Šifrovací formát | knihovna formátu v KMP modulu, testovací vektory, klíč pro obnovení (text/QR/tisk/soubor) | testy vektorů zelené |
 | S | Server Python | API, auth + 2FA, režimy single/multi, blobs, `/.well-known`, `verify`, Docker | integrační testy, běží na malém VPS |
-| A | Sync v aplikaci | push/pull, konflikty, WorkManager, nastavení, tlačítko + rychlá akce, Stav synchronizace, Stav zabezpečení, volba serveru | dva emulátory se shodnou na datech včetně účtenek |
+| A | Sync v aplikaci | rozdělení nastavení, cesty účtenek, push/pull, konflikty, WorkManager, nastavení, tlačítko + rychlá akce, Stav synchronizace, Stav zabezpečení, volba serveru | dva emulátory se shodnou na datech včetně účtenek |
 | L | Sdílená logika | přesun doménové logiky do KMP modulu | aplikace funguje beze změny chování |
 | W | Web Compose | rozložení pro velké obrazovky, plná editace, import zálohy, PWA | stejné úpravy z webu i mobilu |
 | T | Lehký TS web (volitelně) | přepínač, základní editace | prochází testovací vektory, nemaže neznámá pole |
