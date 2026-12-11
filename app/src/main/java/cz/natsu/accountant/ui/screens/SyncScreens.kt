@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -123,7 +124,7 @@ fun SyncAccountScreen(nav: NavController) {
     // klíč se zobrazí jen jednou: zpět ho nesmí omylem zavřít
     androidx.activity.compose.BackHandler(enabled = recovery != null) {}
     AppScaffold(title = "Synchronizace", onBack = { if (recovery == null) nav.popBackStack() }) { padding ->
-        Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
+        Column(Modifier.padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val r = recovery
             when {
@@ -204,9 +205,11 @@ private fun ColumnScope.SignInView(onRegistered: (RecoveryInfo) -> Unit, onLogge
     val c = LocalContainer.current
     val scope = rememberCoroutineScope()
     val official = SyncServers.OFFICIAL
-    var custom by remember { mutableStateOf(official.isEmpty()) }
-    var pick by remember { mutableStateOf(official.firstOrNull()?.url ?: "") }
-    var customUrl by remember { mutableStateOf("") }
+    val last = c.syncAccount.lastServer
+    val lastOfficial = official.any { it.url == last }
+    var custom by remember { mutableStateOf(official.isEmpty() || (last != null && !lastOfficial)) }
+    var pick by remember { mutableStateOf(if (lastOfficial) last!! else official.firstOrNull()?.url ?: "") }
+    var customUrl by remember { mutableStateOf(if (lastOfficial) "" else last ?: "") }
     val server = if (custom) SyncServers.normalize(customUrl) else pick
     var info by remember { mutableStateOf<JsonObject?>(null) }
     var infoError by remember { mutableStateOf<String?>(null) }
@@ -240,17 +243,18 @@ private fun ColumnScope.SignInView(onRegistered: (RecoveryInfo) -> Unit, onLogge
         "Bez HTTPS jde jen server v domácí síti (localhost, 192.168.x.x, 10.x.x.x).",
         color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
     )
+    suspend fun check() {
+        checking = true; infoError = null
+        runCatching { withContext(Dispatchers.IO) { SyncApi(server).info() } }
+            .onSuccess { if (it["app"]?.jsonPrimitive?.content == "accountant") info = it else infoError = "Na adrese neběží server pro Accountant." }
+            .onFailure { infoError = errorText(it) }
+        checking = false
+    }
+    // naposledy použitý server rovnou ověřit
+    LaunchedEffect(Unit) { if (last != null && server == last && allowed) check() }
     OutlinedButton(
         enabled = allowed && !checking,
-        onClick = {
-            checking = true; infoError = null
-            scope.launch {
-                runCatching { withContext(Dispatchers.IO) { SyncApi(server).info() } }
-                    .onSuccess { if (it["app"]?.jsonPrimitive?.content == "accountant") info = it else infoError = "Na adrese neběží server pro Accountant." }
-                    .onFailure { infoError = errorText(it) }
-                checking = false
-            }
-        },
+        onClick = { scope.launch { check() } },
     ) { Text(if (checking) "Ověřuji…" else "Ověřit server") }
     infoError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     val i = info ?: return
@@ -267,9 +271,9 @@ private fun ColumnScope.SignInView(onRegistered: (RecoveryInfo) -> Unit, onLogge
         tabs.forEachIndexed { n, t -> Tab(tab == n, onClick = { tab = n }, text = { Text(t) }) }
     }
     when (tabs[tab.coerceAtMost(tabs.lastIndex)]) {
-        "Přihlásit" -> LoginForm(c.syncAuth, server, onLoggedIn)
+        "Přihlásit" -> LoginForm(c.syncAuth, server, c.syncAccount.lastEmail, onLoggedIn)
         "Nový účet" -> RegisterForm(c.syncAuth, server, registration == "invite", onRegistered)
-        else -> RecoverForm(c.syncAuth, server, onLoggedIn)
+        else -> RecoverForm(c.syncAuth, server, c.syncAccount.lastEmail, onLoggedIn)
     }
 }
 
@@ -286,11 +290,25 @@ private fun ServerInfoCard(i: JsonObject, url: String) {
                 "invite" -> "Registrace jen s pozvánkou"
                 else -> "Registrace zavřená"
             })
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(if (tls) Icons.Default.Lock else Icons.Default.Warning, null,
-                    tint = if (tls) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size(16.dp))
-                Text(if (tls) "  Přenos šifrovaný (HTTPS)" else "  Přenos bez HTTPS – jen domácí síť. Data jsou i tak zašifrovaná.",
+            if (tls) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Default.Lock, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                Text("Přenos šifrovaný (HTTPS)", style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+    if (!tls) Card(
+        Modifier.fillMaxWidth(),
+        colors = androidx.compose.material3.CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        ),
+    ) {
+        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(Icons.Default.Warning, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(24.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Spojení bez HTTPS", style = MaterialTheme.typography.titleSmall)
+                Text("Přenos není šifrovaný, proto to jde jen v domácí síti. Data i heslo jsou šifrovaná v telefonu, " +
+                    "ale kdo vidí do sítě, pozná třeba e-mail a kdy synchronizuješ. Pro server z internetu použij HTTPS.",
                     style = MaterialTheme.typography.bodySmall)
             }
         }
@@ -320,9 +338,9 @@ private fun SubmitButton(text: String, busy: Boolean, enabled: Boolean, error: S
 }
 
 @Composable
-private fun LoginForm(auth: SyncAuth, server: String, onDone: () -> Unit) {
+private fun LoginForm(auth: SyncAuth, server: String, lastEmail: String?, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
-    var email by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf(lastEmail ?: "") }
     var password by remember { mutableStateOf("") }
     var totp by remember { mutableStateOf("") }
     var needTotp by remember { mutableStateOf(false) }
@@ -378,9 +396,9 @@ private fun RegisterForm(auth: SyncAuth, server: String, needInvite: Boolean, on
 }
 
 @Composable
-private fun RecoverForm(auth: SyncAuth, server: String, onDone: () -> Unit) {
+private fun RecoverForm(auth: SyncAuth, server: String, lastEmail: String?, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
-    var email by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf(lastEmail ?: "") }
     var key by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var password2 by remember { mutableStateOf("") }
@@ -477,6 +495,8 @@ private fun ColumnScope.RecoveryKeyView(r: RecoveryInfo, onDone: () -> Unit) {
     val ask = remember(r.text) { groups.indices.shuffled().take(2).sorted() }
     val answers = remember(r.text) { mutableStateOf(List(2) { "" }) }
     var saved by remember { mutableStateOf<String?>(null) }
+    // 0 = ukázat klíč, 1 = kontrola bez klíče na obrazovce (ověří, že si ho opravdu uložil)
+    var step by remember { mutableIntStateOf(0) }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
         if (uri != null) saved = runCatching {
             context.contentResolver.openOutputStream(uri)!!.use { recoverySheet(r).compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -484,6 +504,10 @@ private fun ColumnScope.RecoveryKeyView(r: RecoveryInfo, onDone: () -> Unit) {
         }.getOrElse { "Uložení selhalo: ${it.message}" }
     }
 
+    if (step == 1) {
+        RecoveryCheck(groups, ask, answers, onBack = { step = 0 }, onDone = onDone)
+        return
+    }
     Text("Klíč pro obnovení", style = MaterialTheme.typography.headlineSmall)
     Text("Když zapomeneš heslo, jen tímto klíčem se dostaneš k datům. Server ho nezná a nikdo ho nedokáže obnovit. " +
         "Vytiskni si ho nebo ulož na bezpečné místo.", style = MaterialTheme.typography.bodyMedium)
@@ -505,19 +529,31 @@ private fun ColumnScope.RecoveryKeyView(r: RecoveryInfo, onDone: () -> Unit) {
     }
     saved?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
 
-    SectionTitle("Kontrola", Modifier.padding(top = 8.dp))
-    Text("Opiš ze svého uloženého klíče skupiny č. ${ask[0] + 1} a ${ask[1] + 1}.", style = MaterialTheme.typography.bodyMedium)
+    Button(onClick = { step = 1 }, modifier = Modifier.fillMaxWidth()) { Text("Klíč mám uložený, pokračovat") }
+}
+
+@Composable
+private fun ColumnScope.RecoveryCheck(
+    groups: List<String>, ask: List<Int>, answers: androidx.compose.runtime.MutableState<List<String>>,
+    onBack: () -> Unit, onDone: () -> Unit,
+) {
+    fun norm(s: String) = s.uppercase().replace('I', '1').replace('L', '1').replace('O', '0')
+    Text("Kontrola klíče", style = MaterialTheme.typography.headlineSmall)
+    Text("Vezmi uložený nebo vytištěný klíč a opiš z něj skupiny č. ${ask[0] + 1} a ${ask[1] + 1} " +
+        "(skupiny se počítají zleva, oddělují je pomlčky).", style = MaterialTheme.typography.bodyMedium)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ask.forEachIndexed { n, g ->
             OutlinedTextField(
-                answers.value[n], { v -> answers.value = answers.value.toMutableList().also { it[n] = v.uppercase().take(5) } },
+                answers.value[n], { v -> answers.value = answers.value.toMutableList().also { it[n] = v.uppercase().filter(Char::isLetterOrDigit).take(5) } },
                 label = { Text("Skupina ${g + 1}") }, singleLine = true,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
                 modifier = Modifier.weight(1f),
             )
         }
     }
-    fun norm(s: String) = s.uppercase().replace('I', '1').replace('L', '1').replace('O', '0')
+    val filled = answers.value.all { it.length == 5 }
     val ok = ask.indices.all { norm(answers.value[it]) == groups[ask[it]] }
-    Button(onClick = onDone, enabled = ok, modifier = Modifier.fillMaxWidth()) { Text("Mám klíč uložený, pokračovat") }
+    if (filled && !ok) Text("Nesedí. Zkontroluj, že máš klíč uložený správně.", color = MaterialTheme.colorScheme.error)
+    Button(onClick = onDone, enabled = ok, modifier = Modifier.fillMaxWidth()) { Text("Hotovo") }
+    TextButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Ukázat klíč znovu") }
 }

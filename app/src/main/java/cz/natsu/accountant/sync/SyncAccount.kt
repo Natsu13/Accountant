@@ -73,7 +73,14 @@ class SyncAccount(context: Context, prefsName: String = PREFS) {
         }.apply()
     }
 
-    fun clear() = prefs.edit().clear().apply()
+    /** Odhlášení: smaže klíče a tokeny, server a e-mail zůstanou pro příští přihlášení. */
+    fun clear() {
+        val server = lastServer; val email = lastEmail
+        prefs.edit().clear().putString("server", server).putString("email", email).apply()
+    }
+
+    val lastServer: String? get() = prefs.getString("server", null)?.takeIf { it.isNotEmpty() }
+    val lastEmail: String? get() = prefs.getString("email", null)?.takeIf { it.isNotEmpty() }
 
     // ---------- Keystore ----------
 
