@@ -1,25 +1,26 @@
 package cz.natsu.accountant.data
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
-import java.time.LocalDate
-import java.time.ZoneId
+import cz.natsu.accountant.time.*
+import cz.natsu.accountant.num.*
+
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlin.test.Test
 
 /** Hledání položek z účtenek a srovnání cen. */
 class PricesTest {
-    private fun ts(d: LocalDate) = d.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    private fun ts(d: LocalDate) = (startOfDayMillis(d) + 12 * 3_600_000L)
     private val acc = Account(id = 1, alias = "b", name = "Běžný", typeId = 1, currency = "CZK", color = 0)
     private fun tx(id: Long, title: String, d: LocalDate, kind: TxKind = TxKind.EXPENSE) =
         Transaction(id = id, alias = "t$id", kind = kind, accountId = 1, amount = 1, timestamp = ts(d), title = title)
     private fun item(tx: Long, name: String, amount: Long) = TransactionItem(transactionId = tx, name = name, amount = amount)
 
     private val fin = FinanceState(loaded = true, accounts = listOf(acc), transactions = listOf(
-        tx(1, "LIDL Praha 5", LocalDate.of(2026, 10, 1)),
-        tx(2, "Kaufland Brno", LocalDate.of(2026, 11, 1)),
-        tx(3, "Lidl Praha 9", LocalDate.of(2026, 12, 1)),
-        tx(4, "Vratka", LocalDate.of(2026, 12, 2), TxKind.INCOME),
+        tx(1, "LIDL Praha 5", localDate(2026, 10, 1)),
+        tx(2, "Kaufland Brno", localDate(2026, 11, 1)),
+        tx(3, "Lidl Praha 9", localDate(2026, 12, 1)),
+        tx(4, "Vratka", localDate(2026, 12, 2), TxKind.INCOME),
     ))
     private val items = listOf(
         item(1, "Mléko polotučné 1l", 2490), item(1, "Rohlík", 290),
@@ -43,7 +44,7 @@ class PricesTest {
         val p = Prices.products(milk).single()
         assertEquals("Mléko polotučné 1l", p.name)
         assertEquals(2290L, p.min); assertEquals(2690L, p.max)
-        assertEquals(LocalDate.of(2026, 12, 1), p.last.date)
+        assertEquals(localDate(2026, 12, 1), p.last.date)
         val shops = Prices.byShop(milk)
         assertEquals(listOf("Kaufland", "Lidl"), shops.map { it.shop })
         assertEquals(2, shops[1].count)
@@ -83,9 +84,9 @@ class ItemNamesTest {
     @Test fun unitPrice() {
         val tx = Transaction(id = 1, alias = "t", kind = TxKind.EXPENSE, accountId = 1, amount = 1, timestamp = 0, title = "Lidl")
         val p = PricePoint(TransactionItem(transactionId = 1, name = "Banány", amount = 2790, quantity = 930.0, unit = "g"),
-            tx, LocalDate.of(2026, 1, 1), "Lidl", 2790, "CZK")
+            tx, localDate(2026, 1, 1), "Lidl", 2790, "CZK")
         assertEquals("kg", p.unit); assertEquals(3000L, p.price)
-        val q = PricePoint(TransactionItem(transactionId = 1, name = "Rohlík", amount = 870, quantity = 3.0), tx, LocalDate.of(2026, 1, 1), "Lidl", 870, "CZK")
+        val q = PricePoint(TransactionItem(transactionId = 1, name = "Rohlík", amount = 870, quantity = 3.0), tx, localDate(2026, 1, 1), "Lidl", 870, "CZK")
         assertEquals("ks", q.unit); assertEquals(290L, q.price)
     }
 }

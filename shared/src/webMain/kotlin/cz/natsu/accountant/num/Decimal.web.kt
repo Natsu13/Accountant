@@ -131,3 +131,18 @@ actual fun Decimal.dPlain(): String {
     val d = u.abs().toString().padStart(s + 1, '0')
     return (if (neg) "-" else "") + d.substring(0, d.length - s) + "." + d.substring(d.length - s)
 }
+
+actual fun decimalExact(d: Double): Decimal {
+    if (d.isNaN() || d.isInfinite()) throw NumberFormatException("$d")
+    if (d == 0.0) return Decimal(BigInteger.ZERO, 0)
+    val bits = d.toRawBits()
+    val neg = bits < 0
+    val exp = ((bits ushr 52) and 0x7FF).toInt()
+    val frac = bits and 0xFFFFFFFFFFFFFL
+    var m = if (exp == 0) frac else frac or (1L shl 52)
+    var e = (if (exp == 0) 1 else exp) - 1075
+    while (m != 0L && m and 1L == 0L && e < 0) { m = m shr 1; e++ }
+    val mm = BigInteger.fromLong(if (neg) -m else m)
+    return if (e >= 0) Decimal(mm * BigInteger.TWO.pow(e.toLong()), 0)
+    else Decimal(mm * BigInteger.fromInt(5).pow((-e).toLong()), -e)
+}

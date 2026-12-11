@@ -1,7 +1,6 @@
 package cz.natsu.accountant.data
 
-import java.time.LocalDate
-import java.time.temporal.ChronoUnit
+import cz.natsu.accountant.time.*
 
 /** Splatnost dluhů: které dluhy mají očekávanou splátku, kolik z nich zbývá a jestli jsou po splatnosti. */
 object DebtDue {
@@ -21,18 +20,18 @@ object DebtDue {
     }
 
     /** Info o splatnosti jedné položky, nebo null (bez data, splátka, zaplaceno nebo splaceno). */
-    fun entry(item: DebtItem, all: List<DebtItem>, today: LocalDate = LocalDate.now()): Entry? {
+    fun entry(item: DebtItem, all: List<DebtItem>, today: LocalDate = todayDate()): Entry? {
         val dueDay = item.dueDate ?: return null
         if (item.isRepayment || item.paid) return null
         val left = remaining(item, all)
         if (left <= 0) return null
-        val due = LocalDate.ofEpochDay(dueDay)
-        return Entry(item, left, due, stateOf(due, today), ChronoUnit.DAYS.between(today, due))
+        val due = dateOfEpochDay(dueDay)
+        return Entry(item, left, due, stateOf(due, today), (due.toEpochDay() - today.toEpochDay()))
     }
 
     /** Otevřené dluhy s očekávanou splátkou, nejdřív ty po splatnosti / nejbližší. */
-    fun entries(items: List<DebtItem>, all: List<DebtItem> = items, today: LocalDate = LocalDate.now()): List<Entry> =
-        items.mapNotNull { entry(it, all, today) }.sortedBy { it.due }
+    fun entries(items: List<DebtItem>, all: List<DebtItem> = items, today: LocalDate = todayDate()): List<Entry> =
+        items.mapNotNull { entry(it, all, today) }.sortedBy { it.due.toEpochDay() }
 
     /** Popisek pro seznam: „po splatnosti 3 dny“, „splatné dnes“, „splatné za 5 dní (12. 12.)“. */
     fun label(e: Entry): String = when (e.state) {

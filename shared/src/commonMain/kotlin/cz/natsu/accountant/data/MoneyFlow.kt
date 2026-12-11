@@ -1,7 +1,7 @@
 package cz.natsu.accountant.data
 
+import cz.natsu.accountant.time.*
 import cz.natsu.accountant.calc.RateProvider
-import java.time.LocalDate
 
 /** Uzel grafu toku peněz. [column] = sloupec zleva, [value] = kolik jím proteče (v měně přehledu). */
 data class FlowNode(val id: String, val label: String, val color: Int, val column: Int, val value: Long)
@@ -35,7 +35,7 @@ object MoneyFlow {
         val transfers = LinkedHashMap<Pair<Long, Long>, Long>()
     }
 
-    fun sums(fin: FinanceState, range: ClosedRange<LocalDate>, rates: RateProvider, currency: String): Sums {
+    fun sums(fin: FinanceState, range: DateRange, rates: RateProvider, currency: String): Sums {
         val ids = MonthlyReport.accountIds(fin)
         val s = Sums()
         fun add(m: MutableMap<Pair<Long, Long?>, Long>, k: Pair<Long, Long?>, v: Long) { if (v > 0) m[k] = (m[k] ?: 0L) + v }
@@ -64,7 +64,7 @@ object MoneyFlow {
         return s
     }
 
-    fun build(fin: FinanceState, range: ClosedRange<LocalDate>, rates: RateProvider, currency: String, mode: FlowMode): FlowGraph =
+    fun build(fin: FinanceState, range: DateRange, rates: RateProvider, currency: String, mode: FlowMode): FlowGraph =
         build(fin, sums(fin, range, rates, currency), mode)
 
     fun build(fin: FinanceState, s: Sums, mode: FlowMode): FlowGraph {

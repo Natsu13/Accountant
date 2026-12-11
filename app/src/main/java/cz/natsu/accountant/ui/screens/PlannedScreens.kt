@@ -726,8 +726,8 @@ private fun PriceHistoryCard(p: PlannedPayment, changes: List<PlannedPriceChange
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (c.oldAmount != null && c.newAmount != null && c.oldAmount != 0L) {
-                        val diff = c.newAmount - c.oldAmount
-                        val pct = Math.round(diff * 1000.0 / c.oldAmount) / 10.0
+                        val diff = c.newAmount!! - c.oldAmount!!
+                        val pct = Math.round(diff * 1000.0 / c.oldAmount!!) / 10.0
                         Text((if (diff > 0) "+" else "") + Money.format(diff, cur, dc) + "\n" + (if (diff > 0) "+" else "") + "$pct %",
                             style = MaterialTheme.typography.labelLarge, textAlign = androidx.compose.ui.text.style.TextAlign.End)
                     }

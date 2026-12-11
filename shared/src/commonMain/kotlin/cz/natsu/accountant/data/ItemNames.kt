@@ -1,5 +1,6 @@
 package cz.natsu.accountant.data
 
+import cz.natsu.accountant.num.*
 import kotlin.math.max
 
 /**
@@ -64,8 +65,8 @@ object ItemNames {
     /** Množství pro zobrazení: „2“, „0,931 kg“. */
     fun formatQty(q: Double?, unit: String?, decimalComma: Boolean = true): String {
         if (q == null) return ""
-        val num = if (q == Math.floor(q)) q.toLong().toString()
-        else java.math.BigDecimal(q).setScale(3, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+        val num = if (q == kotlin.math.floor(q)) q.toLong().toString()
+        else decimalExact(q).dSetScale(3, Rounding.HALF_UP).dStripZeros().dPlain()
             .let { if (decimalComma) it.replace('.', ',') else it }
         return if (unit.isNullOrBlank() || unit == "ks") num else "$num $unit"
     }

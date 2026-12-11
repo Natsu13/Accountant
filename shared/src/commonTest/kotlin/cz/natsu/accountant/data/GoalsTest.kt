@@ -1,16 +1,17 @@
 package cz.natsu.accountant.data
 
+import cz.natsu.accountant.time.*
+import cz.natsu.accountant.num.*
+
 import cz.natsu.accountant.calc.NoRates
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Test
-import java.time.LocalDate
-import java.time.ZoneId
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.Test
 
 /** Pokrok spořicích cílů na vymyšlených datech. */
 class GoalsTest {
-    private val today = LocalDate.of(2026, 12, 1)
-    private fun ts(d: LocalDate) = d.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    private val today = localDate(2026, 12, 1)
+    private fun ts(d: LocalDate) = (startOfDayMillis(d) + 12 * 3_600_000L)
     private val acc = Account(id = 1, alias = "sporeni", name = "Spoření", typeId = 1, currency = "CZK", color = 0)
 
     private fun fin(balance: Long) = FinanceState(
@@ -29,7 +30,7 @@ class GoalsTest {
         assertEquals(3_000_000L, p.remaining)
         assertEquals(GoalState.ON_TRACK, p.state)
         assertEquals(1_014_666L, p.pacePerMonth)   // 30 000 / (90 / 30,44)
-        assertEquals(LocalDate.of(2027, 3, 2), p.eta)
+        assertEquals(localDate(2027, 3, 2), p.eta)
     }
 
     @Test fun accountBehind() {

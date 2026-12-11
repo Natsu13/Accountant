@@ -1,7 +1,10 @@
 package cz.natsu.accountant.data
 
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import cz.natsu.accountant.time.*
+import cz.natsu.accountant.num.*
+
+import kotlin.test.assertEquals
+import kotlin.test.Test
 
 class LogicTest {
     @Test fun slug() {

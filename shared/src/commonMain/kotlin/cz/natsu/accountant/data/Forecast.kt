@@ -1,13 +1,10 @@
 package cz.natsu.accountant.data
 
+import cz.natsu.accountant.time.*
 import cz.natsu.accountant.calc.CalcException
 import cz.natsu.accountant.calc.RateProvider
 import cz.natsu.accountant.calc.convert
 import cz.natsu.accountant.money.Money
-import java.time.Instant
-import java.time.LocalDate
-import java.time.YearMonth
-import java.time.ZoneId
 
 /** S čím výhled počítá kromě plánovaných pohybů. */
 enum class SpendingMode(val label: String, val short: String) {
@@ -17,7 +14,7 @@ enum class SpendingMode(val label: String, val short: String) {
 }
 
 object Forecast {
-    private fun day(ts: Long) = Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault()).toLocalDate()
+    private fun day(ts: Long) = dateOfMillis(ts)
 
     private fun toCur(minor: Long, from: String, to: String, rates: RateProvider): Long? =
         if (from == to) minor else try {

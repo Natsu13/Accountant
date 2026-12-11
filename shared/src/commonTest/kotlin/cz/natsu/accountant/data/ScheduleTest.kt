@@ -1,18 +1,18 @@
 package cz.natsu.accountant.data
 
+import cz.natsu.accountant.time.*
+import cz.natsu.accountant.num.*
+
 import cz.natsu.accountant.calc.Calc
 import cz.natsu.accountant.calc.CalcContext
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
-import java.math.BigDecimal
-import java.time.LocalDate
-import java.time.YearMonth
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.Test
 
 class ScheduleTest {
-    private fun d(y: Int, m: Int, day: Int) = LocalDate.of(y, m, day)
+    private fun d(y: Int, m: Int, day: Int) = localDate(y, m, day)
     private fun plan(start: LocalDate, rec: Recurrence, window: Int = 0, kind: TxKind = TxKind.EXPENSE,
                      endType: EndType = EndType.NEVER, endCount: Int? = null) =
         PlannedPayment(id = 1, alias = "p", title = "P", kind = kind, accountId = 1, amount = 1000,
@@ -28,7 +28,7 @@ class ScheduleTest {
         assertEquals("Den české státnosti", CzechHolidays.name(d(2026, 9, 28)))
         assertNull(CzechHolidays.name(d(2026, 4, 5)))
         // Prosinec 2026: 23 dní po–pá, minus 24., 25. (čt, pá) = 21
-        assertEquals(21, CzechHolidays.workingDays(YearMonth.of(2026, 12)))
+        assertEquals(21, CzechHolidays.workingDays(yearMonth(2026, 12)))
     }
 
     @Test fun pausedOccurrencesSkipped() {
@@ -109,10 +109,10 @@ class ScheduleTest {
 
     @Test fun formulaFunctions() {
         val ctx = CalcContext(date = d(2026, 12, 15))
-        assertEquals(0, BigDecimal(21 * 1200).compareTo(Calc.evaluateExpression("pracovni_dny() * 1200", ctx)!!.amount))
-        assertEquals(0, BigDecimal(31).compareTo(Calc.evaluateExpression("dny_v_mesici()", ctx)!!.amount))
+        assertEquals(0, decimal((21 * 1200).toLong()).dCmp(Calc.evaluateExpression("pracovni_dny() * 1200", ctx)!!.amount))
+        assertEquals(0, decimal((31).toLong()).dCmp(Calc.evaluateExpression("dny_v_mesici()", ctx)!!.amount))
         // Listopad 2026: 21 dní po–pá, minus 17. 11. (út) = 20
-        assertEquals(0, BigDecimal(20).compareTo(Calc.evaluateExpression("pracovni_dny(1)", ctx)!!.amount))
+        assertEquals(0, decimal((20).toLong()).dCmp(Calc.evaluateExpression("pracovni_dny(1)", ctx)!!.amount))
     }
     @Test fun transferFollowsSalary() {
         val salary = PlannedPayment(id = 1, alias = "v", title = "Výplata", kind = TxKind.INCOME, accountId = 1, amount = 40_000_00,

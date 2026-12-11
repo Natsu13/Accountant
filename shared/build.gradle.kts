@@ -11,6 +11,8 @@ kotlin {
         namespace = "cz.natsu.accountant.shared"
         compileSdk = 37
         minSdk = 26
+        // commonTest i na JVM (logika aplikace)
+        withHostTestBuilder {}
     }
     @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
     wasmJs {
@@ -30,6 +32,8 @@ kotlin {
         commonMain.dependencies {
             implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+            // jen anotace entit (Room 2.8 má i cíle js a wasmJs); databáze sama zůstává v aplikaci
+            implementation("androidx.room:room-common:2.8.5")
         }
         androidMain.dependencies {
             // libsodium (stejné jako dřív v aplikaci)
@@ -45,6 +49,9 @@ kotlin {
         }
         jsMain.dependencies {
             implementation(npm("libsodium-wrappers-sumo", "0.7.15"))
+        }
+        getByName("androidHostTest").dependencies {
+            implementation(kotlin("test-junit"))
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
@@ -74,3 +81,8 @@ val genVectors by tasks.registering {
     }
 }
 kotlin.sourceSets.commonTest { kotlin.srcDir(genVectors) }
+
+// Šifrování potřebuje nativní libsodium pro Android; na JVM hostiteli ho ověřují testy v emulátoru (app androidTest).
+tasks.withType<Test>().configureEach {
+    filter { excludeTestsMatching("cz.natsu.accountant.sync.crypto.*") }
+}

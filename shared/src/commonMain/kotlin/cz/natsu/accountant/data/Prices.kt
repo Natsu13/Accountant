@@ -1,9 +1,10 @@
 package cz.natsu.accountant.data
 
-import java.text.Normalizer
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
+import kotlin.math.roundToLong
+
+import cz.natsu.accountant.text.stripDiacritics
+
+import cz.natsu.accountant.time.*
 
 /**
  * Jedna koupě položky z účtenky. [lineAmount] = částka řádku účtenky, [price] = cena za jednotku
@@ -22,13 +23,13 @@ data class PricePoint(
     }
     /** Jednotka ceny: „kg“, „l“, „ks“ (kusy s uvedeným množstvím), null = za řádek. */
     val unit: String? = when (item.unit) { "g", "kg" -> "kg"; "ml", "l" -> "l"; else -> if (qty != null) "ks" else null }
-    val price: Long = qty?.let { Math.round(lineAmount / it) } ?: lineAmount
+    val price: Long = qty?.let { (lineAmount / it).roundToLong() } ?: lineAmount
 }
 
 /** Souhrn jednoho výrobku (stejný normalizovaný název). */
 data class ProductSummary(val key: String, val name: String, val points: List<PricePoint>) {
     val count get() = points.size
-    val last get() = points.maxBy { it.date }
+    val last get() = points.maxBy { it.date.toEpochDay() }
     val min get() = points.minOf { it.price }
     val max get() = points.maxOf { it.price }
     val shops get() = points.distinctBy { it.shop.lowercase() }.map { it.shop }
@@ -38,11 +39,11 @@ data class ProductSummary(val key: String, val name: String, val points: List<Pr
 data class ShopPrice(val shop: String, val last: PricePoint, val min: Long, val avg: Long, val count: Int)
 
 object Prices {
-    private fun day(ts: Long) = Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault()).toLocalDate()
+    private fun day(ts: Long) = dateOfMillis(ts)
 
     /** Bez diakritiky, malými písmeny, jen písmena a číslice oddělené mezerou. */
     fun normalize(s: String): String =
-        Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").lowercase()
+        stripDiacritics(s).lowercase()
             .replace(Regex("[^a-z0-9]+"), " ").trim()
 
     /** Obchod = první slovo názvu pohybu („LIDL Praha 5“ → „LIDL“), aby se pobočky jednoho řetězce sešly. */
@@ -56,7 +57,7 @@ object Prices {
             val tx = txById[i.transactionId] ?: return@mapNotNull null
             if (tx.kind != TxKind.EXPENSE || i.amount <= 0 || i.name.isBlank()) return@mapNotNull null
             PricePoint(i, tx, day(tx.timestamp), shopOf(tx), i.amount, fin.currencyOf(tx))
-        }.sortedByDescending { it.date }
+        }.sortedByDescending { it.date.toEpochDay() }
     }
 
     /** Všechna slova dotazu musí být v názvu položky (na pořadí nezáleží, stačí začátek slova). */
@@ -78,11 +79,11 @@ object Prices {
                     .first().key
                 ProductSummary(k, name, l)
             }
-            .sortedWith(compareByDescending<ProductSummary> { it.count }.thenByDescending { it.last.date })
+            .sortedWith(compareByDescending<ProductSummary> { it.count }.thenByDescending { it.last.date.toEpochDay() })
 
     /** Srovnání obchodů: nejlevnější poslední cena první. */
     fun byShop(points: List<PricePoint>): List<ShopPrice> =
         points.groupBy { it.shop.lowercase() }.map { (_, l) ->
-            ShopPrice(l.maxBy { it.date }.shop, l.maxBy { it.date }, l.minOf { it.price }, l.sumOf { it.price } / l.size, l.size)
+            ShopPrice(l.maxBy { it.date.toEpochDay() }.shop, l.maxBy { it.date.toEpochDay() }, l.minOf { it.price }, l.sumOf { it.price } / l.size, l.size)
         }.sortedBy { it.last.price }
 }

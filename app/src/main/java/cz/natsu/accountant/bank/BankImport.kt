@@ -2,6 +2,7 @@ package cz.natsu.accountant.bank
 
 import cz.natsu.accountant.data.Account
 import cz.natsu.accountant.data.FinanceState
+import cz.natsu.accountant.data.Ledger
 import cz.natsu.accountant.data.Occurrence
 import cz.natsu.accountant.data.Transaction
 import cz.natsu.accountant.data.TxKind
@@ -61,12 +62,7 @@ object BankImport {
     }
 
     /** O kolik pohyb změnil zůstatek účtu [accountId] (null = účtu se netýká). */
-    fun effect(t: Transaction, accountId: Long): Long? = when {
-        t.kind == TxKind.TRANSFER && t.toAccountId == accountId && t.accountId != accountId -> t.toAmount ?: t.amount
-        t.accountId != accountId -> null
-        t.kind == TxKind.EXPENSE || t.kind == TxKind.TRANSFER -> -t.amount
-        else -> t.amount
-    }
+    fun effect(t: Transaction, accountId: Long): Long? = Ledger.effect(t, accountId)
 
     private fun day(ts: Long) = Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault()).toLocalDate()
 
@@ -74,9 +70,7 @@ object BankImport {
         abs(d.toEpochDay() - r.booked.toEpochDay()) <= days || abs(d.toEpochDay() - r.executed.toEpochDay()) <= days
 
     /** Klíč obchodníka pro učení kategorií: první dvě slova bez diakritiky. */
-    fun key(title: String): String =
-        Normalizer.normalize(title, Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").lowercase()
-            .split(Regex("[^a-z0-9*]+")).filter { it.isNotBlank() }.take(2).joinToString(" ")
+    fun key(title: String): String = Ledger.key(title)
 
     /**
      * Připraví import: už importované, spárované s existujícím pohybem, potvrzení plánované platby a nové.
@@ -87,7 +81,7 @@ object BankImport {
         val free = fin.transactions.filter { it.externalId == null && effect(it, accountId) != null }.toMutableList()
         val prefix = st.rows.firstOrNull()?.source?.let { "$it:" }
         val importedOther = fin.transactions.filter { t ->
-            t.externalId != null && prefix != null && !t.externalId.startsWith(prefix) && effect(t, accountId) != null
+            t.externalId != null && prefix != null && !t.externalId!!.startsWith(prefix) && effect(t, accountId) != null
         }.toMutableList()
         val freeOcc = occurrences.filter {
             it.touches(listOf(accountId)) && it.confirmedTx == null && !it.skipped && it.amount != null
@@ -97,8 +91,8 @@ object BankImport {
         val learnedFirst = HashMap<Pair<TxKind, String>, Long>()
         fin.transactions.sortedBy { it.timestamp }.forEach { t ->
             if (t.categoryId != null) {
-                learned[t.kind to key(t.title)] = t.categoryId
-                learnedFirst[t.kind to key(t.title).substringBefore(' ')] = t.categoryId
+                learned[t.kind to key(t.title)] = t.categoryId!!
+                learnedFirst[t.kind to key(t.title).substringBefore(' ')] = t.categoryId!!
             }
         }
         fun category(kind: TxKind, title: String) =
@@ -147,10 +141,7 @@ object BankImport {
     }
 
     /** Zůstatek účtu v aplikaci na konci dne [date] (bez importu). */
-    fun appBalance(fin: FinanceState, accountId: Long, date: LocalDate): Long {
-        val a = fin.accountById[accountId] ?: return 0
-        return a.initialBalance + fin.transactions.filter { day(it.timestamp) <= date }.sumOf { effect(it, accountId) ?: 0 }
-    }
+    fun appBalance(fin: FinanceState, accountId: Long, date: LocalDate): Long = Ledger.appBalance(fin, accountId, date)
 
     /** Kolik vybrané nové řádky změní zůstatek do [date] včetně. */
     fun importedEffect(rows: List<ImportRow>, date: LocalDate): Long =

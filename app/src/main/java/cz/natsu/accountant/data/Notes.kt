@@ -2,25 +2,10 @@ package cz.natsu.accountant.data
 
 import androidx.room.Dao
 import androidx.room.Delete
-import androidx.room.Entity
 import androidx.room.Insert
-import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
-import kotlinx.serialization.Serializable
-
-/** Poznámka s výpočty: každý řádek se vyhodnotí (proměnné, měny, @id). */
-@Serializable
-@Entity(tableName = "notes")
-data class Note(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val title: String,
-    val content: String = "",
-    val pinned: Boolean = false,
-    val createdAt: Long = System.currentTimeMillis(),
-    val updatedAt: Long = System.currentTimeMillis(),
-)
 
 @Dao
 interface NoteDao {

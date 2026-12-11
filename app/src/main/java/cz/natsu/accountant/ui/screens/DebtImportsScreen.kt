@@ -96,7 +96,7 @@ fun DebtImportsScreen(nav: NavController, personId: Long) {
                             "${nItems(imp.itemCount)}", style = MaterialTheme.typography.bodySmall)
                         Text(
                             when {
-                                imp.undoneAt != null -> "Vráceno ${formatDate(imp.undoneAt)} – smazáno ${nItems(imp.undoneCount)}"
+                                imp.undoneAt != null -> "Vráceno ${formatDate(imp.undoneAt!!)} – smazáno ${nItems(imp.undoneCount)}"
                                 items.size == imp.itemCount -> "Platí – všechny položky jsou v aplikaci"
                                 else -> "Platí – v aplikaci zbývá ${items.size} z ${imp.itemCount} (zbytek jsi smazal)"
                             },

@@ -36,3 +36,5 @@ actual fun Decimal.dIntExactOrNull(): Int? = runCatching { intValueExact() }.get
 actual fun Decimal.dToInt(): Int = toInt()
 actual fun Decimal.dToDouble(): Double = toDouble()
 actual fun Decimal.dPlain(): String = toPlainString()
+
+actual fun decimalExact(d: Double): Decimal = BigDecimal(d)

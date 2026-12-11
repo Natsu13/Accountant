@@ -1,8 +1,6 @@
 package cz.natsu.accountant.data
 
-import java.time.DayOfWeek
-import java.time.LocalDate
-import java.time.YearMonth
+import cz.natsu.accountant.time.*
 
 /** Pracovní dny v měsíci (CzechHolidays je ve sdíleném modulu, tady pohodlná varianta s YearMonth). */
 fun CzechHolidays.workingDays(month: YearMonth): Int = workingDays(month.year, month.monthValue)
@@ -12,7 +10,7 @@ object Schedule {
 
     /** Původní data výskytů v intervalu [from, to] (včetně), bez výjimek. */
     fun dates(p: PlannedPayment, from: LocalDate, to: LocalDate): List<LocalDate> {
-        val start = LocalDate.ofEpochDay(p.startDate)
+        val start = dateOfEpochDay(p.startDate)
         val out = mutableListOf<LocalDate>()
         val step = p.interval.coerceAtLeast(1).toLong()
         var n = 0L
@@ -39,7 +37,7 @@ object Schedule {
      * a začne prvním termínem zdroje od [today] (nebo od svého „platí od“), posunutým o followDays.
      */
     fun detach(follower: PlannedPayment, src: PlannedPayment, today: LocalDate): PlannedPayment {
-        val from = maxOf(LocalDate.ofEpochDay(follower.startDate), today.minusDays(follower.followDays.toLong()))
+        val from = maxOf(dateOfEpochDay(follower.startDate), today.minusDays(follower.followDays.toLong()))
         val first = dates(src, from, from.plusYears(5)).firstOrNull()
         return follower.copy(
             followsPlanId = null, followDays = 0,
@@ -51,7 +49,7 @@ object Schedule {
     }
 
     fun describe(p: PlannedPayment): String {
-        val start = LocalDate.ofEpochDay(p.startDate)
+        val start = dateOfEpochDay(p.startDate)
         val window = if (p.windowDays > 0) " (rozmezí ${p.windowDays + 1} dní)" else ""
         val base = when (p.recurrence) {
             Recurrence.NONE -> "jednorázově ${start.dayOfMonth}. ${start.monthValue}. ${start.year}"
@@ -64,22 +62,15 @@ object Schedule {
         }
         val end = when (p.endType) {
             EndType.NEVER -> ""
-            EndType.DATE -> p.endDate?.let { LocalDate.ofEpochDay(it) }?.let { ", do ${it.dayOfMonth}. ${it.monthValue}. ${it.year}" } ?: ""
+            EndType.DATE -> p.endDate?.let { dateOfEpochDay(it) }?.let { ", do ${it.dayOfMonth}. ${it.monthValue}. ${it.year}" } ?: ""
             EndType.COUNT -> ", ${p.endCount ?: 1}×"
         }
         return base + (if (p.recurrence == Recurrence.MONTHLY) "" else window) + end +
             if (p.workdayOnly) ", jen pracovní den" else ""
     }
 
-    private fun czDay(d: DayOfWeek) = when (d) {
-        DayOfWeek.MONDAY -> "pondělí"
-        DayOfWeek.TUESDAY -> "úterý"
-        DayOfWeek.WEDNESDAY -> "středa"
-        DayOfWeek.THURSDAY -> "čtvrtek"
-        DayOfWeek.FRIDAY -> "pátek"
-        DayOfWeek.SATURDAY -> "sobota"
-        DayOfWeek.SUNDAY -> "neděle"
-    }
+    private val CZ_DAYS = listOf("pondělí", "úterý", "středa", "čtvrtek", "pátek", "sobota", "neděle")
+    private fun czDay(d: DayOfWeek) = CZ_DAYS[d.ordinal]
 }
 
 enum class OccStatus(val label: String) {
@@ -163,8 +154,8 @@ object Occurrences {
                 val ex = exByKey[key]
                 // navázaný plán: den výskytu zdroje (i s jeho posunem) + followDays; vynechaný zdroj = vynechat i tohle
                 val srcEx = src?.let { exByKey[it.id to orig.toEpochDay()] }
-                val date = ex?.movedTo?.let { LocalDate.ofEpochDay(it) }
-                    ?: if (src != null) (srcEx?.movedTo?.let { LocalDate.ofEpochDay(it) }
+                val date = ex?.movedTo?.let { dateOfEpochDay(it) }
+                    ?: if (src != null) (srcEx?.movedTo?.let { dateOfEpochDay(it) }
                         ?: if (src.workdayOnly) CzechHolidays.adjustToWorkday(orig) else orig).plusDays(p.followDays.toLong())
                     else if (p.workdayOnly) CzechHolidays.adjustToWorkday(orig) else orig
                 val end = date.plusDays(window.toLong())
@@ -180,7 +171,7 @@ object Occurrences {
                 out += Occurrence(p, orig, date, end, amount, err, skip, confirmed[key], ex)
             }
         }
-        return out.sortedWith(compareBy({ it.date }, { it.planned.title }))
+        return out.sortedWith(compareBy({ it.date.toEpochDay() }, { it.planned.title }))
     }
 }
 

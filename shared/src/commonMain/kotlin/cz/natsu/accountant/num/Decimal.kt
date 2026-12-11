@@ -40,3 +40,6 @@ expect fun Decimal.dPlain(): String
 
 val DECIMAL_ZERO: Decimal get() = decimal(0L)
 val DECIMAL_ONE: Decimal get() = decimal(1L)
+
+/** Přesná hodnota doublu (jako new BigDecimal(double)). */
+expect fun decimalExact(d: Double): Decimal

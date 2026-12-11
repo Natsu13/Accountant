@@ -1,23 +1,23 @@
 package cz.natsu.accountant.data
 
+import cz.natsu.accountant.time.*
+import cz.natsu.accountant.num.*
+
 import cz.natsu.accountant.calc.Calc
 import cz.natsu.accountant.calc.CalcContext
 import cz.natsu.accountant.calc.CalcException
 import cz.natsu.accountant.calc.RateProvider
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
-import org.junit.Test
-import java.math.BigDecimal
-import java.time.LocalDate
-import java.time.ZoneId
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.fail
+import kotlin.test.Test
 
 class NoteRefsTest {
     private val rates = object : RateProvider {
-        override fun czkPerUnit(code: String): BigDecimal? = when (code) { "CZK" -> BigDecimal.ONE; "EUR" -> BigDecimal("25"); "USD" -> BigDecimal("20"); else -> null }
+        override fun czkPerUnit(code: String): Decimal? = when (code) { "CZK" -> DECIMAL_ONE; "EUR" -> decimal("25"); "USD" -> decimal("20"); else -> null }
     }
-    private val today = LocalDate.now()
-    private fun ms(d: LocalDate) = d.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    private val today = todayDate()
+    private fun ms(d: LocalDate) = (startOfDayMillis(d) + 12 * 3_600_000L)
     private val fin = FinanceState(
         loaded = true,
         types = listOf(AccountType(id = 1, name = "Spoření"), AccountType(id = 2, name = "Běžný")),
@@ -38,14 +38,14 @@ class NoteRefsTest {
     private fun calc(s: String) = Calc.evaluateExpression(s, ctx)!!
 
     @Test fun groups() {
-        assertEquals(BigDecimal("370"), calc("$").amount.stripTrailingZeros().let { BigDecimal(it.toPlainString()) }) // 120 + 10 EUR × 25
-        assertEquals(0, BigDecimal("1370").compareTo(calc("\$vse").amount)) // bez archivovaného
+        assertEquals("370", calc("$").amount.dStripZeros().dPlain()) // 120 + 10 EUR × 25
+        assertEquals(0, decimal("1370").dCmp(calc("\$vse").amount)) // bez archivovaného
         assertEquals("EUR", calc("\$eur").currency)
-        assertEquals(0, BigDecimal("1000").compareTo(calc("\$rezerva").amount))
-        assertEquals(0, BigDecimal("1000").compareTo(calc("\$sporeni").amount)) // typ „Spoření“ bez diakritiky
-        assertEquals(0, BigDecimal("30").compareTo(calc("\$vydaje").amount))
-        assertEquals(0, BigDecimal("50").compareTo(calc("\$prijmy").amount))
-        assertEquals(0, BigDecimal("270").compareTo(calc("\$ - 100").amount))
+        assertEquals(0, decimal("1000").dCmp(calc("\$rezerva").amount))
+        assertEquals(0, decimal("1000").dCmp(calc("\$sporeni").amount)) // typ „Spoření“ bez diakritiky
+        assertEquals(0, decimal("30").dCmp(calc("\$vydaje").amount))
+        assertEquals(0, decimal("50").dCmp(calc("\$prijmy").amount))
+        assertEquals(0, decimal("270").dCmp(calc("\$ - 100").amount))
     }
 
     @Test fun dollarStillCurrency() {
@@ -55,8 +55,8 @@ class NoteRefsTest {
     }
 
     @Test fun aliasCaseInsensitiveAndHint() {
-        assertEquals(0, BigDecimal("120").compareTo(calc("@Hotovost").amount))
-        try { calc("@hotov"); fail() } catch (e: CalcException) { assertTrue(e.message, e.message!!.contains("@hotovost")) }
-        try { calc("\$nic"); fail() } catch (e: CalcException) { assertTrue(e.message, e.message!!.contains("Neznámý součet")) }
+        assertEquals(0, decimal("120").dCmp(calc("@Hotovost").amount))
+        try { calc("@hotov"); fail() } catch (e: CalcException) { assertTrue(e.message!!.contains("@hotovost"), e.message) }
+        try { calc("\$nic"); fail() } catch (e: CalcException) { assertTrue(e.message!!.contains("Neznámý součet"), e.message) }
     }
 }

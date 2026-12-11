@@ -1,18 +1,19 @@
 package cz.natsu.accountant.data
 
-import cz.natsu.accountant.bank.BankImport
+import cz.natsu.accountant.time.*
+import cz.natsu.accountant.num.*
+
 import cz.natsu.accountant.calc.CalcException
 import cz.natsu.accountant.calc.RateProvider
 import cz.natsu.accountant.calc.convert
 import cz.natsu.accountant.money.Money
-import java.time.Instant
-import java.time.LocalDate
-import java.time.YearMonth
-import java.time.ZoneId
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Měsíční přehled jako samostatná HTML stránka (bez skriptů a externích zdrojů). */
+/** Jako String.format(Locale.ROOT, "%.1f", v): HALF_UP na nejkratším desetinném zápisu. */
+private fun fmt1(v: Double): String = decimal(v.toString()).dSetScale(1, Rounding.HALF_UP).dPlain()
+
 object MonthlyReport {
     private val MONTHS = listOf("leden", "únor", "březen", "duben", "květen", "červen", "červenec", "srpen", "září",
         "říjen", "listopad", "prosinec")
@@ -29,7 +30,7 @@ object MonthlyReport {
         val goals: List<Goal> = emptyList(),
         /** Plánované pohyby (pro „co přijde“), stačí výskyty kolem příštího období. */
         val occurrences: List<Occurrence> = emptyList(),
-        val today: LocalDate = LocalDate.now(),
+        val today: LocalDate = todayDate(),
     )
 
     /** Čísla za jedno období (v měně přehledu). */
@@ -37,7 +38,7 @@ object MonthlyReport {
         val net get() = income - expense
     }
 
-    internal fun day(ts: Long) = Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault()).toLocalDate()
+    internal fun day(ts: Long) = dateOfMillis(ts)
 
     internal fun toCur(minor: Long, from: String, to: String, rates: RateProvider): Long =
         if (from == to) minor else try {
@@ -54,7 +55,7 @@ object MonthlyReport {
 
     internal fun accountIds(fin: FinanceState) = fin.accounts.filter { it.inOverview && !it.archived }.map { it.id }.toSet()
 
-    fun totals(fin: FinanceState, range: ClosedRange<LocalDate>, rates: RateProvider, currency: String): Totals {
+    fun totals(fin: FinanceState, range: DateRange, rates: RateProvider, currency: String): Totals {
         val ids = accountIds(fin)
         val txs = fin.transactions.filter { it.accountId in ids && day(it.timestamp) in range }
         fun sum(kind: TxKind) = txs.filter { it.kind == kind }
@@ -66,7 +67,7 @@ object MonthlyReport {
     }
 
     private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
-    private fun hex(color: Int) = String.format("#%06X", color and 0xFFFFFF)
+    private fun hex(color: Int) = "#" + (color and 0xFFFFFF).toString(16).uppercase().padStart(6, '0')
     private fun d(date: LocalDate) = "${date.dayOfMonth}. ${date.monthValue}."
     private fun dy(date: LocalDate) = "${date.dayOfMonth}. ${date.monthValue}. ${date.year}"
 
@@ -131,8 +132,8 @@ svg text{fill:var(--mut);font-size:10px}td:first-child{white-space:nowrap}td .su
             sb.append("<div class=\"card\"><h2>Zůstatky účtů</h2><table><tr><th>Účet</th><th class=\"n\">${d(range.start.minusDays(1))}</th><th class=\"n\">${d(end)}</th><th class=\"n\">Změna</th></tr>")
             var sumA = 0L; var sumB = 0L
             for (a in accs) {
-                val b0 = BankImport.appBalance(fin, a.id, range.start.minusDays(1))
-                val b1 = BankImport.appBalance(fin, a.id, end)
+                val b0 = Ledger.appBalance(fin, a.id, range.start.minusDays(1))
+                val b1 = Ledger.appBalance(fin, a.id, end)
                 sumA += toCur(b0, a.currency, cur, inp.rates); sumB += toCur(b1, a.currency, cur, inp.rates)
                 val ch = b1 - b0
                 sb.append("<tr><td><span class=\"dot\" style=\"background:${hex(a.color)}\"></span>${esc(a.name)}</td><td class=\"n\">${m(b0, a.currency)}</td>" +
@@ -146,7 +147,7 @@ svg text{fill:var(--mut);font-size:10px}td:first-child{white-space:nowrap}td .su
         // --- Tok peněz (Sankey) ---
         val flow = MoneyFlow.build(fin, range, inp.rates, cur, FlowMode.ACCOUNTS)
         if (flow.links.isNotEmpty()) {
-            fun f(v: Float) = String.format(java.util.Locale.US, "%.1f", v)
+            fun f(v: Float) = fmt1(v.toDouble())
             val fw = 480f
             val fh = maxOf(220f, flow.nodes.groupBy { it.column }.values.maxOf { it.size } * 36f)
             val lay = MoneyFlow.layout(flow, fw, fh, 8f, 8f)
@@ -210,11 +211,11 @@ svg text{fill:var(--mut);font-size:10px}td:first-child{white-space:nowrap}td .su
             days.forEachIndexed { i, dd ->
                 val v = perDay[dd] ?: 0L
                 val bh = (v.toDouble() / maxD * h)
-                val weekend = dd.dayOfWeek.value >= 6
-                if (v > 0) sb.append("<rect x=\"${"%.1f".format(java.util.Locale.ROOT, i * bw + 1)}\" y=\"${"%.1f".format(java.util.Locale.ROOT, h - bh)}\" " +
-                    "width=\"${"%.1f".format(java.util.Locale.ROOT, bw - 2)}\" height=\"${"%.1f".format(java.util.Locale.ROOT, bh)}\" rx=\"2\" " +
+                val weekend = dd.isoDow >= 6
+                if (v > 0) sb.append("<rect x=\"${fmt1((i * bw + 1).toDouble())}\" y=\"${fmt1((h - bh).toDouble())}\" " +
+                    "width=\"${fmt1((bw - 2).toDouble())}\" height=\"${fmt1((bh).toDouble())}\" rx=\"2\" " +
                     "fill=\"var(--acc)\" opacity=\"${if (weekend) "0.65" else "1"}\"><title>${d(dd)}: ${m(v)}</title></rect>")
-                if (dd.dayOfMonth == 1 || dd.dayOfMonth % 5 == 0) sb.append("<text x=\"${"%.1f".format(java.util.Locale.ROOT, i * bw + bw / 2)}\" y=\"${h + 14}\" text-anchor=\"middle\">${dd.dayOfMonth}.</text>")
+                if (dd.dayOfMonth == 1 || dd.dayOfMonth % 5 == 0) sb.append("<text x=\"${fmt1((i * bw + bw / 2).toDouble())}\" y=\"${h + 14}\" text-anchor=\"middle\">${dd.dayOfMonth}.</text>")
             }
             val top = perDay.maxByOrNull { it.value }!!
             sb.append("</svg><div class=\"sub\">Nejvíc ${d(top.key)}: ${m(top.value)} · průměr ${m(t.expense / ((end.toEpochDay() - range.start.toEpochDay() + 1).coerceAtLeast(1)))} denně</div></div>")
@@ -264,7 +265,7 @@ svg text{fill:var(--mut);font-size:10px}td:first-child{white-space:nowrap}td .su
         // --- Co přijde ---
         val next = Budgets.period(inp.month.plusMonths(1), inp.startDay)
         val upcoming = inp.occurrences.filter { it.date in next && it.touches(ids) && it.signIn(ids) != 0 && it.confirmedTx == null && !it.skipped }
-            .sortedBy { it.date }
+            .sortedBy { it.date.toEpochDay() }
         if (upcoming.isNotEmpty()) {
             var inc = 0L; var exp = 0L
             sb.append("<div class=\"card\"><h2>Plánováno na další měsíc (${d(next.start)} – ${d(next.endInclusive)})</h2><table>")

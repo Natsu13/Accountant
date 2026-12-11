@@ -1,8 +1,11 @@
 package cz.natsu.accountant.data
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Test
+import cz.natsu.accountant.time.*
+import cz.natsu.accountant.num.*
+
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.Test
 
 class MoneyFlowTest {
     private fun sums(): MoneyFlow.Sums = MoneyFlow.Sums().apply {
@@ -17,7 +20,7 @@ class MoneyFlowTest {
         for (n in g.nodes) {
             val inn = g.links.filter { it.to == n.id }.sumOf { it.value }
             val out = g.links.filter { it.from == n.id }.sumOf { it.value }
-            if (inn > 0 && out > 0) assertEquals(n.id, inn, out)
+            if (inn > 0 && out > 0) assertEquals(inn, out, n.id)
         }
     }
 

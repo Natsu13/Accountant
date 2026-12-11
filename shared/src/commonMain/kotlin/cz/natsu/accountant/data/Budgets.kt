@@ -1,13 +1,10 @@
 package cz.natsu.accountant.data
 
+import cz.natsu.accountant.time.*
 import cz.natsu.accountant.calc.CalcException
 import cz.natsu.accountant.calc.RateProvider
 import cz.natsu.accountant.calc.convert
 import cz.natsu.accountant.money.Money
-import java.time.Instant
-import java.time.LocalDate
-import java.time.YearMonth
-import java.time.ZoneId
 
 /** Čerpání rozpočtu kategorie za měsíc. Částky jsou v nejmenší jednotce [currency]. */
 data class BudgetStatus(
@@ -24,16 +21,16 @@ data class BudgetStatus(
 
 object Budgets {
     /** Rozpočtové období pojmenované měsícem [month]: od [startDay]. dne tohoto měsíce do dne před [startDay]. dalšího. */
-    fun period(month: YearMonth, startDay: Int): ClosedRange<LocalDate> {
+    fun period(month: YearMonth, startDay: Int): DateRange {
         val next = month.plusMonths(1)
         val start = month.atDay(startDay.coerceAtMost(month.lengthOfMonth()))
         val end = next.atDay(startDay.coerceAtMost(next.lengthOfMonth())).minusDays(1)
-        return start..end
+        return DateRange(start, end)
     }
 
     /** Měsíc, jehož období obsahuje [day]. */
     fun monthOf(day: LocalDate, startDay: Int): YearMonth {
-        val ym = YearMonth.from(day)
+        val ym = yearMonthOf(day)
         return if (day >= period(ym, startDay).start) ym else ym.minusMonths(1)
     }
 
@@ -42,15 +39,14 @@ object Budgets {
      * Pohyby v jiné měně se přepočtou kurzem; bez kurzu se vynechají.
      */
     fun compute(
-        fin: FinanceState, month: YearMonth, rates: RateProvider, startDay: Int = 1, today: LocalDate = LocalDate.now(),
+        fin: FinanceState, month: YearMonth, rates: RateProvider, startDay: Int = 1, today: LocalDate = todayDate(),
     ): List<BudgetStatus> {
         val budgeted = fin.categories.filter { it.kind == CategoryKind.EXPENSE && (it.budget ?: 0) > 0 }
         if (budgeted.isEmpty()) return emptyList()
-        val zone = ZoneId.systemDefault()
         val range = period(month, startDay)
         val inMonth = fin.transactions.filter {
             it.kind == TxKind.EXPENSE && it.categoryId != null &&
-                Instant.ofEpochMilli(it.timestamp).atZone(zone).toLocalDate() in range
+                dateOfMillis(it.timestamp) in range
         }
         val days = range.endInclusive.toEpochDay() - range.start.toEpochDay() + 1
         val dayIndex = today.toEpochDay() - range.start.toEpochDay() + 1

@@ -1,9 +1,6 @@
 package cz.natsu.accountant.data
 
-import cz.natsu.accountant.bank.BankImport
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
+import cz.natsu.accountant.time.*
 import kotlin.math.abs
 
 /** Návrh plánované platby nalezený v historii pohybů. */
@@ -51,7 +48,7 @@ object Recurring {
         Shape(Recurrence.YEARLY, 1, 350..380, 2),
     )
 
-    private fun day(ts: Long) = Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault()).toLocalDate()
+    private fun day(ts: Long) = dateOfMillis(ts)
 
     fun step(d: LocalDate, rec: Recurrence, interval: Int): LocalDate = when (rec) {
         Recurrence.DAILY -> d.plusDays(interval.toLong())
@@ -61,17 +58,17 @@ object Recurring {
         Recurrence.NONE -> d
     }
 
-    fun groupKey(accountId: Long, kind: TxKind, title: String) = "$accountId:${kind.name}:${BankImport.key(title)}"
+    fun groupKey(accountId: Long, kind: TxKind, title: String) = "$accountId:${kind.name}:${Ledger.key(title)}"
 
     /**
      * Najde pravidelné příjmy a výdaje bez plánu: stejný účet, druh a začátek názvu, pravidelný rozestup
      * a poslední výskyt nedávno. Vynechá skupiny, které už pokrývá aktivní plán, a klíče v [dismissed].
      */
-    fun detect(fin: FinanceState, today: LocalDate = LocalDate.now(), dismissed: Set<String> = emptySet()): List<RecurringCandidate> {
+    fun detect(fin: FinanceState, today: LocalDate = todayDate(), dismissed: Set<String> = emptySet()): List<RecurringCandidate> {
         val from = today.minusDays(800)
         val groups = fin.transactions
             .filter { (it.kind == TxKind.EXPENSE || it.kind == TxKind.INCOME) && it.plannedId == null && it.amount > 0 }
-            .filter { BankImport.key(it.title).isNotBlank() && day(it.timestamp) >= from }
+            .filter { Ledger.key(it.title).isNotBlank() && day(it.timestamp) >= from }
             .groupBy { groupKey(it.accountId, it.kind, it.title) }
         val plans = fin.planned.filter { it.active && it.recurrence != Recurrence.NONE }
 
@@ -95,10 +92,10 @@ object Recurring {
             val first = sorted.first()
             val kind = first.kind
             val accountId = first.accountId
-            val k = BankImport.key(first.title)
+            val k = Ledger.key(first.title)
             val covered = plans.any { p ->
                 p.accountId == accountId && p.kind == kind &&
-                    (BankImport.key(p.title) == k || (p.recurrence == shape.rec && abs(p.amount - amount) * 10 <= amount))
+                    (Ledger.key(p.title) == k || (p.recurrence == shape.rec && abs(p.amount - amount) * 10 <= amount))
             }
             if (covered) return@mapNotNull null
 

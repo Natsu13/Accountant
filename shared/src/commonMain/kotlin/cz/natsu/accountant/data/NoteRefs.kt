@@ -1,12 +1,12 @@
 package cz.natsu.accountant.data
 
+import cz.natsu.accountant.num.*
+
+import cz.natsu.accountant.time.*
 import cz.natsu.accountant.calc.RateProvider
 import cz.natsu.accountant.calc.Value
 import cz.natsu.accountant.calc.convert
 import cz.natsu.accountant.money.Money
-import java.math.BigDecimal
-import java.time.LocalDate
-import java.time.ZoneId
 
 /** Nabídka pro vložení do poznámky: [token] („@fio“, „$vse“), popis a skupina pro seznam. */
 data class RefOption(val token: String, val label: String, val section: String)
@@ -20,24 +20,23 @@ internal fun sameAlias(a: String, b: String) = a.equals(b, ignoreCase = true) ||
  * `$<skupina>` / `$<typ účtu>` podle vlastní skupiny nebo typu, `$prijmy` / `$vydaje` tento měsíc (účty v přehledu).
  * Částky ve výchozí měně (kromě `$měna`). null = neznámá skupina.
  */
-fun FinanceState.resolveGroup(key: String, rates: RateProvider, defaultCurrency: String, today: LocalDate = LocalDate.now()): Value? {
+fun FinanceState.resolveGroup(key: String, rates: RateProvider, defaultCurrency: String, today: LocalDate = todayDate()): Value? {
     val k = Aliases.slug(key.removePrefix("$")).let { if (key.removePrefix("$").isBlank()) "" else it }
     val active = accounts.filter { !it.archived }
     val overview = active.filter { it.inOverview }
     fun sum(list: List<Account>, cur: String): Value {
-        var s = BigDecimal.ZERO
-        list.forEach { a -> s = s.add(convert(Money.fromMinor(balance(a.id), a.currency), a.currency, cur, rates)) }
+        var s = DECIMAL_ZERO
+        list.forEach { a -> s = s.dPlus(convert(Money.fromMinor(balance(a.id), a.currency), a.currency, cur, rates)) }
         return Value(s, cur)
     }
     fun flow(kind: TxKind): Value {
         val ids = overview.map { it.id }.toSet()
-        val zone = ZoneId.systemDefault()
-        val from = today.withDayOfMonth(1).atStartOfDay(zone).toInstant().toEpochMilli()
-        val to = today.withDayOfMonth(1).plusMonths(1).atStartOfDay(zone).toInstant().toEpochMilli()
-        var s = BigDecimal.ZERO
+        val from = startOfDayMillis(today.withDayOfMonth(1))
+        val to = startOfDayMillis(today.withDayOfMonth(1).plusMonths(1))
+        var s = DECIMAL_ZERO
         transactions.filter { it.kind == kind && it.accountId in ids && it.timestamp in from until to }.forEach { t ->
             val cur = currencyOf(t)
-            s = s.add(convert(Money.fromMinor(t.amount, cur), cur, defaultCurrency, rates))
+            s = s.dPlus(convert(Money.fromMinor(t.amount, cur), cur, defaultCurrency, rates))
         }
         return Value(s, defaultCurrency)
     }

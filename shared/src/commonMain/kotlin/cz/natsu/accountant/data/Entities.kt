@@ -1,5 +1,6 @@
 package cz.natsu.accountant.data
 
+import cz.natsu.accountant.time.*
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -57,7 +58,7 @@ data class Account(
     val note: String = "",
     val archived: Boolean = false,
     val sortOrder: Int = 0,
-    val createdAt: Long = System.currentTimeMillis(),
+    val createdAt: Long = nowMillis(),
     /** Vlastní skupina v seznamu účtů (např. „Spoření“, „Rodina“); prázdné = bez skupiny. */
     @androidx.room.ColumnInfo(defaultValue = "") val groupName: String = "",
 )
