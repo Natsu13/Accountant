@@ -1,0 +1,12 @@
+[project]
+name = "accountant-server"
+version = "0.1.0"
+description = "Synchronizační server pro Accountant (šifrovaný sklad, E2E)"
+requires-python = ">=3.10"
+dependencies = ["pynacl>=1.5"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

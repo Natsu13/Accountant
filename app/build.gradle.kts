@@ -34,12 +34,15 @@ val appVersionCode: Int = appVersion.substringBefore('-').split('.').map { it.to
     .let { (it.getOrElse(0) { 0 } * 10_000) + (it.getOrElse(1) { 0 } * 100) + it.getOrElse(2) { 0 } }.coerceAtLeast(1)
 
 android {
+    // testovací vektory šifrování (docs/crypto-vectors-v1.json) pro instrumentované testy
+    sourceSets.getByName("androidTest").assets.srcDir("$rootDir/docs")
     namespace = "cz.natsu.accountant"
     compileSdk = 37
 
     defaultConfig {
         applicationId = "cz.natsu.accountant"
         minSdk = 26
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         targetSdk = 37
         versionCode = appVersionCode
         versionName = appVersion
@@ -128,6 +131,12 @@ dependencies {
 
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
 
+    // Šifrování pro synchronizaci (docs/crypto-format.md) – libsodium
+    implementation("com.ionspin.kotlin:multiplatform-crypto-libsodium-bindings:0.9.6")
+    implementation("net.java.dev.jna:jna:5.18.1@aar") // přímé volání crypto_pwhash (viz CryptoV1)
+
     testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.test:runner:1.7.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
