@@ -28,7 +28,8 @@
   "recoveryKey": {
     "rk": "c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7",
     "text": "S34WN-JYCSQ-7CZM6-HTB9X-9NEPT-ZCDKP-PVVKE-XXQZ0-W7HE7-S75WV-KR6X0",
-    "qr": "ACCTRK1:S34WNJYCSQ7CZM6HTB9X9NEPTZCDKPPVVKEXXQZ0W7HE7S75WVKR6X0"
+    "qr": "ACCTRK1:S34WNJYCSQ7CZM6HTB9X9NEPTZCDKPPVVKEXXQZ0W7HE7S75WVKR6X0",
+    "recoveryAuth": "6ab43f62334cde0291231938d53f62074b3bd409b563b608ae59519cc82515ce"
   },
   "record": {
     "collection": "transactions",
@@ -55,13 +56,13 @@
     {
       "plaintext": "c3bac48d74656e6b61c3bac48d74656e6b61c3bac48d74656e6b61",
       "fileId": "7d38f14f55161e5add8993e97f7b1109a4d53f17de51d163657bbd0f71f6d6cf",
-      "blob": "0103c53f260db27c9584c97a4730d924658ef49420b1d52476592b693dd9768f82b160a6c1f38d3f9eceffe20be09da4e39775f9b7ec3651e73633a2e8e252502205f69ba45d"
+      "blob": "0103530d235b406bc594cfca0394d51fbd273ff21224771a6423d273f606edf72845a15895df66ff6c40b5c6c9055bcacd29e9041b9e9200cff9aca25e8cc0addaa3e383b2f0"
     },
     {
       "plaintextPattern": "i % 251",
       "length": 132072,
       "fileId": "50b0000db42bf24948f892da35fc5471439bf4f6491d7e90326f3d493e72e284",
-      "blobSha256": "54295000f82a9dd99c728e92f144eb812a5893d0be0f5d148f4798e445c01310"
+      "blobSha256": "3bd76916d12aeaa924c76f5974fcb7b11f690bcabe474d919ad4174890350366"
     }
   ]
 }

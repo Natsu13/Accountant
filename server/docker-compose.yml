@@ -1,0 +1,21 @@
+# Accountant server + Caddy (automatické HTTPS přes Let's Encrypt).
+# Uprav doménu v Caddyfile, pak: docker compose up -d
+services:
+  accountant:
+    build: .
+    restart: unless-stopped
+    environment:
+      ACCOUNTANT_MODE: single          # nebo multi
+      ACCOUNTANT_REGISTRATION: invite  # pro multi: open / invite / closed
+      ACCOUNTANT_TRUST_PROXY: "true"
+    volumes:
+      - ./data:/data
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+volumes:
+  caddy_data:

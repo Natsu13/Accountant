@@ -227,6 +227,10 @@ object CryptoV1 {
         return sb.chunked(5).joinToString("-")
     }
 
+    /** Důkaz znalosti klíče pro obnovení (docs/crypto-format.md). */
+    fun recoveryAuth(rk: ByteArray): ByteArray =
+        GenericHash.genericHash("acct-recovery-auth".encodeToByteArray().u(), 32, rk.u()).b()
+
     fun recoveryQr(rk: ByteArray) = RK_PREFIX + recoveryEncode(rk).replace("-", "")
 
     fun recoveryDecode(text: String): ByteArray {

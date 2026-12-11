@@ -104,6 +104,7 @@ class CryptoV1VectorsTest {
         assertEquals(r.s("qr"), CryptoV1.recoveryQr(rk))
         assertArrayEquals(rk, CryptoV1.recoveryDecode(r.s("text").lowercase().replace('1', 'l').replace('0', 'o')))
         assertArrayEquals(rk, CryptoV1.recoveryDecode(r.s("qr")))
+        assertEquals(r.s("recoveryAuth"), CryptoV1.recoveryAuth(rk).toHex())
         val wrong = r.s("text").let { (if (it[0] == 'Z') "Y" else "Z") + it.drop(1) }
         assertThrows(CryptoException::class.java) { CryptoV1.recoveryDecode(wrong) }
     }

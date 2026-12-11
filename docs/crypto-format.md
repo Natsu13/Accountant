@@ -72,6 +72,9 @@ Stejný obsah = stejné ID (deduplikace), server z ID nic nezjistí.
 - Čtení: velká písmena, ignorovat `-` a mezery, `I`/`L` → `1`, `O` → `0`; jiný znak, jiná délka
   nebo špatný kontrolní součet = chyba.
 - QR: `ACCTRK1:` + 55 znaků bez pomlček (vejde se do alfanumerického režimu QR).
+- **Ověření při obnově:** `recoveryAuth = crypto_generichash(32, "acct-recovery-auth", key = RK)`.
+  Server ukládá `SHA-256(recoveryAuth)`; kdo ho předloží, dostane `wrap:recovery` obal a smí nastavit
+  nové heslo. Z `recoveryAuth` nejde zpětně získat `RK`.
 
 ## Kódování v API
 Binární data (obálky, soli, `authKey`) se v JSON přenášejí jako base64url bez `=`.

@@ -189,6 +189,11 @@ def recovery_encode(rk: bytes) -> str:
     return "-".join(s[i:i + 5] for i in range(0, len(s), 5))
 
 
+def recovery_auth(rk: bytes) -> bytes:
+    """Důkaz znalosti klíče pro obnovení (server ukládá jen auth_hash z něj)."""
+    return hashlib.blake2b(b"acct-recovery-auth", digest_size=32, key=rk).digest()
+
+
 def recovery_qr(rk: bytes) -> str:
     return RK_PREFIX + recovery_encode(rk).replace("-", "")
 

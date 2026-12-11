@@ -58,6 +58,7 @@ def test_recovery_key():
     assert c.recovery_encode(rk) == r["text"] and c.recovery_qr(rk) == r["qr"]
     assert c.recovery_decode(r["text"].lower().replace("1", "l").replace("0", "o")) == rk
     assert c.recovery_decode(r["qr"]) == rk
+    assert c.recovery_auth(rk).hex() == r["recoveryAuth"]
     wrong = list(r["text"]); wrong[0] = "Z" if wrong[0] != "Z" else "Y"
     with pytest.raises(c.CryptoError):
         c.recovery_decode("".join(wrong))

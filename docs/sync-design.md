@@ -184,7 +184,7 @@ zařízeními stejného typu.
 |---|---|---|---|
 | D ✅ | Příprava DB | `sync_meta` + triggery, migrace 20→21 | migrace prošla na emulátoru, triggery ověřené |
 | K ✅ | Šifrovací formát | `docs/crypto-format.md`, Python reference + vektory, `CryptoV1.kt` (Android, libsodium); UI klíče pro obnovení (QR, tisk, soubor) až v etapě A, do KMP modulu v etapě L | testy vektorů zelené (Python 6, Android 7) |
-| S | Server Python | API, auth + 2FA, režimy single/multi, blobs, `/.well-known`, `verify`, Docker | integrační testy, běží na malém VPS |
+| S ✅ | Server Python | `server/`: API v1, auth + 2FA + obnova klíčem, režimy single/multi + pozvánky, záznamy s konflikty (baseSeq), soubory, kvóty, `/.well-known`, CLI (verify, users, invite, purge), Docker + Caddy | 13 testů API, ~50 MB RAM; Docker obraz zatím neověřen |
 | A | Sync v aplikaci | rozdělení nastavení, cesty účtenek, push/pull, konflikty, WorkManager, nastavení, tlačítko + rychlá akce, Stav synchronizace, Stav zabezpečení, volba serveru | dva emulátory se shodnou na datech včetně účtenek |
 | L | Sdílená logika | přesun doménové logiky do KMP modulu | aplikace funguje beze změny chování |
 | W | Web Compose | rozložení pro velké obrazovky, plná editace, import zálohy, PWA | stejné úpravy z webu i mobilu |
