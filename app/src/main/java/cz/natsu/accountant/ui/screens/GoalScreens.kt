@@ -248,7 +248,7 @@ fun GoalEditScreen(nav: NavController, id: Long) {
                 }
             }
             if (linked) {
-                Dropdown("Účet", accounts, accounts.firstOrNull { it.id == accountId }, { it.name }, { accountId = it.id }, Modifier.fillMaxWidth())
+                AccountDropdown("Účet", accounts, accounts.firstOrNull { it.id == accountId }, { accountId = it.id }, Modifier.fillMaxWidth())
                 TextButton(onClick = {
                     val accName = name.trim().ifBlank { "Spoření" }
                     val type = fin.types.firstOrNull { it.icon == "savings" } ?: fin.types.firstOrNull()

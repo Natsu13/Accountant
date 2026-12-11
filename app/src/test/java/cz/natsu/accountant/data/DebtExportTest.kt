@@ -43,6 +43,16 @@ class DebtExportTest {
         assertFalse(csv.contains("Eva"))
     }
 
+    @Test fun csvCustomColumns() {
+        val cols = listOf(DebtExport.CsvColumn("Kdy", "{datum_iso}"), DebtExport.CsvColumn("Co", "{nazev} ({castka_abs} {mena})"),
+            DebtExport.CsvColumn("X", "{neznamy}"))
+        val d = DebtExport.prepare(listOf(petr, eva), all, sub, DebtExport.Options(personId = 1, csvColumns = cols), today)
+        val lines = DebtExport.csv(d).removePrefix("﻿").trimEnd().lines()
+        assertEquals("Kdy;Co;X", lines[0])
+        assertTrue(lines.any { it.contains("Vrátil (100,00 CZK);{neznamy}") })
+        assertTrue(lines.drop(1).all { Regex("""\d{4}-\d{2}-\d{2};.*""").matches(it) || it.startsWith("\"") })
+    }
+
     @Test fun jsonAndHtml() {
         val d = DebtExport.prepare(listOf(petr, eva), all, sub, DebtExport.Options(), today)
         val json = DebtExport.json(d)

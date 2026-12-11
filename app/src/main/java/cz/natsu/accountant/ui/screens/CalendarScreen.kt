@@ -3,6 +3,8 @@ package cz.natsu.accountant.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -185,7 +187,18 @@ fun CalendarScreen(nav: NavController) {
             IconButton(onClick = { nav.navigate(Routes.PLANNED) }) { Icon(Icons.Default.EventRepeat, "Plánované pohyby") }
         },
     ) { padding ->
-        LazyColumn(contentPadding = PaddingValues(bottom = 24.dp), modifier = Modifier.padding(padding)) {
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        // Po klepnutí na den posunout seznam, ať je vidět jeho výpis pod mřížkou
+        var scrollTick by remember { mutableStateOf(0) }
+        LaunchedEffect(scrollTick) {
+            if (scrollTick == 0) return@LaunchedEffect
+            val info = listState.layoutInfo
+            val grid = info.visibleItemsInfo.firstOrNull { it.index == 0 } ?: return@LaunchedEffect
+            val headerTop = grid.offset + grid.size
+            val target = (info.viewportEndOffset * 0.45f).toInt()
+            if (headerTop > target) listState.animateScrollBy((headerTop - target).toFloat())
+        }
+        LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 24.dp), modifier = Modifier.padding(padding)) {
             item {
                 Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AccountScopePicker(scope, { sc -> container.settings.update { it.copy(calendarAccounts = sc.encode()) } },
@@ -231,7 +244,12 @@ fun CalendarScreen(nav: NavController) {
                                     hasEvents = occ.any { it.date == day || it.windowEnd == day },
                                     tall = s.optimistic,
                                     modifier = Modifier.weight(1f),
-                                ) { selected = day.toString() }
+                                ) {
+                                    selected = day.toString()
+                                    // den z jiného měsíce přepne i měsíc
+                                    if (day.month != ym.month) month = YearMonth.from(day).toString()
+                                    scrollTick++
+                                }
                             }
                         }
                     }

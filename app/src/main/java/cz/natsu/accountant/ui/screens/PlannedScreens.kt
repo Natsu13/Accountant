@@ -10,6 +10,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.EventRepeat
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -160,12 +165,10 @@ fun OccurrenceRow(o: Occurrence, fin: FinanceState, decimalComma: Boolean, onOpe
     var move by remember { mutableStateOf(false) }
     var changeAmount by remember { mutableStateOf(false) }
 
-    ListItem(
-        colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = Color.Transparent),
+    cz.natsu.accountant.ui.CenteredListItem(
         modifier = if (onOpen != null) Modifier.clickable(onClick = onOpen) else Modifier,
         leadingContent = {
-            ColorDot(o.planned.categoryId?.let { fin.categoryById[it]?.color }
-                ?: if (o.planned.isTransfer) 0xFF1E88E5.toInt() else if (o.planned.kind == TxKind.INCOME) 0xFF43A047.toInt() else 0xFFE53935.toInt())
+            ColorDot(planColor(o.planned, fin))
         },
         headlineContent = { Text(o.planned.title) },
         supportingContent = {
@@ -328,6 +331,93 @@ private fun AmountDialog(o: Occurrence, currency: String, onDismiss: () -> Unit)
 
 // ---------------- Seznam plánů ----------------
 
+/** Barva plánu: kategorie, jinak podle typu (převod modrá, příjem zelená, výdaj červená). */
+fun planColor(p: PlannedPayment, fin: FinanceState): Int =
+    p.categoryId?.let { fin.categoryById[it]?.color }
+        ?: if (p.isTransfer) 0xFF1E88E5.toInt() else if (p.kind == TxKind.INCOME) 0xFF43A047.toInt() else 0xFFE53935.toInt()
+
+/**
+ * Pole pro výběr plánu, podle jehož termínů se řídit. Otevře okno s hledáním,
+ * barvami a částkami – přehledné i při velkém počtu plánů.
+ */
+@Composable
+private fun PlanPickerField(
+    label: String, none: PlannedPayment, plans: List<PlannedPayment>, selected: PlannedPayment, fin: FinanceState,
+    decimalComma: Boolean, onSelect: (PlannedPayment) -> Unit, modifier: Modifier = Modifier,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        OutlinedTextField(
+            value = if (selected.id < 0) selected.title else "Po: ${selected.title} (${Schedule.describe(selected)})",
+            onValueChange = {}, readOnly = true, label = { Text(label) }, modifier = Modifier.fillMaxWidth(),
+            leadingIcon = { if (selected.id < 0) cz.natsu.accountant.ui.LeadSlot(icon = Icons.Default.EventRepeat)
+                else cz.natsu.accountant.ui.LeadSlot(planColor(selected, fin)) },
+            trailingIcon = { Icon(Icons.Default.Search, null) },
+        )
+        Box(Modifier.matchParentSize().clickable { open = true })
+    }
+    if (!open) return
+    var query by remember { mutableStateOf("") }
+    val shown = plans.filter { p ->
+        matchesQuery(query, p.title, p.alias, p.note, p.tags, Schedule.describe(p), fin.accountById[p.accountId]?.name,
+            p.categoryId?.let { fin.categoryById[it]?.name }, p.expression)
+    }.sortedWith(compareBy({ it.kind != TxKind.INCOME }, { it.title.lowercase() }))
+    // Hustý seznam: malé okraje, na řádku název + částka, pod tím přes celou šířku opakování a účet
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = { open = false },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        androidx.compose.material3.Surface(
+            shape = MaterialTheme.shapes.large, tonalElevation = 6.dp,
+            modifier = Modifier.fillMaxWidth(0.94f).heightIn(max = 640.dp),
+        ) {
+            Column(Modifier.padding(horizontal = 8.dp, vertical = 10.dp)) {
+                androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Řídit se termíny plánu", Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleMedium)
+                    IconButton(onClick = { open = false }) { Icon(Icons.Default.Close, "Zavřít") }
+                }
+                OutlinedTextField(query, { query = it }, placeholder = { Text("Hledat…", maxLines = 1) },
+                    leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp))
+                LazyColumn(Modifier.padding(top = 4.dp)) {
+                    @Composable
+                    fun Row2(color: Int?, icon: androidx.compose.ui.graphics.vector.ImageVector?, title: String, bold: Boolean,
+                             sub: String, onClick: () -> Unit, trailing: @Composable () -> Unit) {
+                        Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 6.dp)) {
+                            androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+                                cz.natsu.accountant.ui.LeadSlot(color, icon)
+                                Text(title, Modifier.weight(1f).padding(start = 10.dp, end = 8.dp), maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    fontWeight = if (bold) FontWeight.Bold else null)
+                                trailing()
+                            }
+                            Text(sub, Modifier.padding(start = 30.dp), style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    if (query.isBlank()) item {
+                        Row2(null, Icons.Default.EventRepeat, none.title, selected.id < 0, "Vlastní opakování a datum",
+                            { onSelect(none); open = false }) {}
+                    }
+                    if (shown.isEmpty()) item { Text("Nic nenalezeno.", Modifier.padding(16.dp)) }
+                    items(shown, key = { it.id }) { p ->
+                        val cur = fin.accountById[p.accountId]?.currency ?: "CZK"
+                        Row2(planColor(p, fin), null, p.title, p.id == selected.id,
+                            listOfNotNull(Schedule.describe(p), fin.accountById[p.accountId]?.name).joinToString(" · "),
+                            { onSelect(p); open = false }) {
+                            if (p.useFormula || p.followsRate) Text(if (p.useFormula) "vzorec" else p.expression,
+                                style = MaterialTheme.typography.bodySmall)
+                            else MoneyText(p.amount, cur, decimalComma, style = MaterialTheme.typography.bodyMedium,
+                                color = if (p.isTransfer) MaterialTheme.colorScheme.primary
+                                    else if (p.kind == TxKind.INCOME) IncomeColor else MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /** Plán je vyřízený: už začal a nemá žádný nepotvrzený (nepřeskočený) termín – jednorázová po zaplacení, opakovaná po konci. */
 fun isPlanFinished(p: PlannedPayment, occ: List<cz.natsu.accountant.data.Occurrence>, today: LocalDate): Boolean =
     p.startDate <= today.toEpochDay() &&
@@ -418,8 +508,9 @@ fun PlannedListScreen(nav: NavController) {
                             { when (it) { TxKind.EXPENSE -> "Platby"; TxKind.INCOME -> "Příjmy"; TxKind.TRANSFER -> "Převody"; else -> "Vše" } }, { kind = it })
                         ChoiceChips(listOf(0, 1, 2), state, { listOf("Jakýkoli stav", "Běží", "Pozastavené / vypnuté")[it] }, { state = it })
                         ChoiceChips(listOf(0, 1, 2), repeat, { listOf("Jednorázové i opakované", "Jednorázové", "Opakované")[it] }, { repeat = it })
-                        Dropdown("Účet", listOf(-1L) + fin.accounts.map { it.id }, accountId,
-                            { id -> if (id < 0) "Všechny účty" else fin.accountById[id]?.name ?: "?" }, { accountId = it }, Modifier.fillMaxWidth())
+                        val all = remember { cz.natsu.accountant.data.Account(id = -1, alias = "", name = "Všechny účty", typeId = 0, currency = "", color = 0) }
+                        AccountDropdown("Účet", listOf(all) + fin.accounts, fin.accountById[accountId] ?: all,
+                            { accountId = it.id }, Modifier.fillMaxWidth())
                         TagFilterChips(allTags, tag, { tag = it })
                     }
                 }
@@ -780,14 +871,11 @@ private fun PlannedEditor(nav: NavController, fin: FinanceState, existing: Plann
                 }
             }
             OutlinedTextField(title, { title = it }, label = { Text("Název") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            Dropdown(if (transfer) "Z účtu" else "Účet", fin.accounts, account, { "${it.name} (${it.currency})" }, { accountId = it.id },
-                leading = { ColorDot(it.color) }, modifier = Modifier.fillMaxWidth())
+            AccountDropdown(if (transfer) "Z účtu" else "Účet", fin.accounts, account, { accountId = it.id }, Modifier.fillMaxWidth())
             if (transfer) {
                 if (targets.isEmpty()) Text("Žádný jiný účet ve stejné měně.", color = MaterialTheme.colorScheme.error)
-                else Dropdown("Na účet", targets, toAccount, { it.name }, { toAccountId = it.id },
-                    leading = { ColorDot(it.color) }, modifier = Modifier.fillMaxWidth())
-            } else Dropdown("Kategorie", categories, category, { if (it.id < 0) it.name else categoryLabel(it, fin) },
-                { categoryId = it.id }, leading = { ColorDot(it.color) }, modifier = Modifier.fillMaxWidth())
+                else AccountDropdown("Na účet", targets, toAccount, { toAccountId = it.id }, Modifier.fillMaxWidth())
+            } else CategoryDropdown("Kategorie", categories, category, fin, { categoryId = it.id }, Modifier.fillMaxWidth())
 
             val modes = listOf(false to "Pevná částka", true to "Vzorec")
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -828,8 +916,7 @@ private fun PlannedEditor(nav: NavController, fin: FinanceState, existing: Plann
 
             if (kind != TxKind.INCOME && sources.isNotEmpty()) {
                 val own = remember { PlannedPayment(id = -1, alias = "", title = "Vlastní termíny", kind = TxKind.EXPENSE, accountId = 0, startDate = 0) }
-                Dropdown("Termíny", listOf(own) + sources, followSrc ?: own,
-                    { if (it.id < 0) it.title else "Po: ${it.title} (${Schedule.describe(it)})" }, { followsId = it.id }, Modifier.fillMaxWidth())
+                PlanPickerField("Termíny", own, sources, followSrc ?: own, fin, s.decimalComma, { followsId = it.id }, Modifier.fillMaxWidth())
             }
             if (followSrc != null) {
                 OutlinedTextField(

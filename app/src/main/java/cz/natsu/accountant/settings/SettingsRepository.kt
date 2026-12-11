@@ -52,6 +52,10 @@ data class AppSettings(
     val quickActions: String = "",
     /** Den, kterým začíná rozpočtový měsíc (např. 15 = den výplaty); 1 = kalendářní měsíc. */
     val budgetStartDay: Int = 1,
+    /** Plovoucí tlačítko kalkulačky na všech obrazovkách. */
+    val floatingCalc: Boolean = false,
+    /** Barva ikony aplikace – název z [AppIcon]. */
+    val appIcon: String = "DEFAULT",
 ) {
     val quick: QuickActions get() = QuickActions.parse(quickActions)
 
@@ -102,6 +106,8 @@ class SettingsRepository(context: Context) {
             put("ratesPer100", s.ratesPer100.toString())
             if (s.quickActions.isNotBlank()) put("quickActions", s.quickActions)
             put("budgetStartDay", s.budgetStartDay.toString())
+            put("floatingCalc", s.floatingCalc.toString())
+            put("appIcon", s.appIcon)
         }
 
         fun fromMap(m: Map<String, String>): AppSettings {
@@ -128,6 +134,8 @@ class SettingsRepository(context: Context) {
                 ratesPer100 = m["ratesPer100"]?.toBooleanStrictOrNull() ?: d.ratesPer100,
                 quickActions = m["quickActions"] ?: d.quickActions,
                 budgetStartDay = m["budgetStartDay"]?.toIntOrNull()?.coerceIn(1, 31) ?: d.budgetStartDay,
+                floatingCalc = m["floatingCalc"]?.toBooleanStrictOrNull() ?: d.floatingCalc,
+                appIcon = m["appIcon"] ?: d.appIcon,
             )
         }
     }

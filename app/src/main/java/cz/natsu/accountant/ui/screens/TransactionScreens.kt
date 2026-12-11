@@ -58,6 +58,9 @@ import cz.natsu.accountant.money.Money
 import cz.natsu.accountant.ui.AmountField
 import cz.natsu.accountant.ui.AppScaffold
 import cz.natsu.accountant.ui.ColorDot
+import cz.natsu.accountant.ui.LeadSlot
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Category
 import cz.natsu.accountant.ui.ConfirmDialog
 import cz.natsu.accountant.ui.DateField
 import cz.natsu.accountant.ui.DeleteAction
@@ -80,6 +83,7 @@ import androidx.compose.material.icons.filled.ReceiptLong
 
 // ---------------- Seznam pohybů ----------------
 
+private val ALL_CATEGORIES = Category(id = -1, name = "Všechny kategorie", color = 0)
 private val ALL_ACCOUNTS = Account(id = -1, alias = "", name = "Všechny účty", typeId = 0, currency = "", color = 0)
 
 @Composable
@@ -133,8 +137,8 @@ fun TransactionsScreen(nav: NavController) {
     ) { padding ->
         LazyColumn(contentPadding = PaddingValues(bottom = 88.dp), modifier = Modifier.padding(padding)) {
             item {
-                Dropdown(
-                    "Účet", listOf(ALL_ACCOUNTS) + fin.accounts, filter, { it.name }, { filter = it },
+                AccountDropdown(
+                    "Účet", listOf(ALL_ACCOUNTS) + fin.accounts, filter, { filter = it },
                     Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp),
                 )
             }
@@ -149,10 +153,9 @@ fun TransactionsScreen(nav: NavController) {
                             { it?.label ?: "Vše" }, { kind = it })
                         cz.natsu.accountant.ui.ChoiceChips(listOf<cz.natsu.accountant.data.Period?>(null) + cz.natsu.accountant.data.Period.entries
                             .filter { it != cz.natsu.accountant.data.Period.ALL }, period, { it?.label ?: "Kdykoli" }, { period = it })
-                        val cats = listOf(-1L) + (categoryTree(fin, CategoryKind.EXPENSE) + categoryTree(fin, CategoryKind.INCOME)).map { it.id }
-                        Dropdown("Kategorie", cats, categoryId,
-                            { id -> if (id < 0) "Všechny kategorie" else fin.categoryById[id]?.let { categoryLabel(it, fin) } ?: "?" },
-                            { categoryId = it }, Modifier.fillMaxWidth())
+                        val cats = listOf(ALL_CATEGORIES) + categoryTree(fin, CategoryKind.EXPENSE) + categoryTree(fin, CategoryKind.INCOME)
+                        CategoryDropdown("Kategorie", cats, fin.categoryById[categoryId] ?: ALL_CATEGORIES, fin,
+                            { categoryId = it.id }, Modifier.fillMaxWidth(), specialIcon = Icons.Default.Category)
                         cz.natsu.accountant.ui.TagFilterChips(allTags, tag, { tag = it })
                         androidx.compose.material3.FilterChip(withReceipt, { withReceipt = !withReceipt },
                             label = { Text("Jen s účtenkou / přílohou") })
@@ -216,6 +219,36 @@ fun categoryTree(fin: FinanceState, kind: CategoryKind): List<Category> {
 
 fun categoryLabel(c: Category, fin: FinanceState): String =
     c.parentId?.let { fin.categoryById[it] }?.let { "${it.name} › ${c.name}" } ?: c.name
+
+/**
+ * Výběr kategorie: barevné tečky, podkategorie v nabídce odsazené jako v seznamu kategorií.
+ * Položky se záporným id (např. „Bez kategorie“, „Všechny“) mají místo tečky [specialIcon].
+ */
+@Composable
+fun CategoryDropdown(
+    label: String, options: List<Category>, selected: Category?, fin: FinanceState, onSelect: (Category) -> Unit,
+    modifier: Modifier = Modifier, specialIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+) {
+    @Composable
+    fun lead(c: Category, indent: Boolean) =
+        if (c.id < 0 && specialIcon != null) LeadSlot(icon = specialIcon) else LeadSlot(c.color, indent = indent && c.parentId != null)
+    Dropdown(
+        label, options, selected, { if (it.id < 0) it.name else categoryLabel(it, fin) }, onSelect, modifier,
+        leading = { lead(it, false) }, itemLabel = { it.name }, itemLeading = { lead(it, true) },
+    )
+}
+
+/** Výběr účtu s barevnými tečkami a měnou; položka se záporným id („Všechny účty“) má ikonu. */
+@Composable
+fun AccountDropdown(
+    label: String, options: List<Account>, selected: Account?, onSelect: (Account) -> Unit,
+    modifier: Modifier = Modifier, showCurrency: Boolean = true,
+) {
+    Dropdown(
+        label, options, selected, { if (it.id < 0 || !showCurrency) it.name else "${it.name} (${it.currency})" }, onSelect, modifier,
+        leading = { a -> if (a.id < 0) LeadSlot(icon = Icons.Default.AccountBalanceWallet) else LeadSlot(a.color) },
+    )
+}
 
 private val NO_CATEGORY = Category(id = -1, name = "Bez kategorie", color = 0xFF9E9E9E.toInt())
 
@@ -351,17 +384,11 @@ private fun TransactionEditor(
             }
             qrInfo?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
             OutlinedTextField(title, { title = it }, label = { Text("Název") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            Dropdown(
-                if (kind == TxKind.TRANSFER) "Z účtu" else "Účet", fin.accounts, account,
-                { "${it.name} (${it.currency})" }, { accountId = it.id },
-                leading = { ColorDot(it.color) }, modifier = Modifier.fillMaxWidth(),
-            )
+            AccountDropdown(if (kind == TxKind.TRANSFER) "Z účtu" else "Účet", fin.accounts, account,
+                { accountId = it.id }, Modifier.fillMaxWidth())
             if (kind == TxKind.TRANSFER) {
-                Dropdown(
-                    "Na účet", fin.accounts.filter { it.id != accountId }, toAccount,
-                    { "${it.name} (${it.currency})" }, { toAccountId = it.id },
-                    leading = { ColorDot(it.color) }, modifier = Modifier.fillMaxWidth(),
-                )
+                AccountDropdown("Na účet", fin.accounts.filter { it.id != accountId }, toAccount,
+                    { toAccountId = it.id }, Modifier.fillMaxWidth())
             }
             AmountField(amount, { amount = it }, currency, "Částka", allowNegative = kind == TxKind.ADJUSTMENT)
             if (crossCurrency) {
@@ -371,10 +398,7 @@ private fun TransactionEditor(
                 )
             }
             if (kind == TxKind.EXPENSE || kind == TxKind.INCOME) {
-                Dropdown(
-                    "Kategorie", categories, category, { if (it.id < 0) it.name else categoryLabel(it, fin) },
-                    { categoryId = it.id }, leading = { ColorDot(it.color) }, modifier = Modifier.fillMaxWidth(),
-                )
+                CategoryDropdown("Kategorie", categories, category, fin, { categoryId = it.id }, Modifier.fillMaxWidth())
             }
             DateField(timestamp, { timestamp = it }, Modifier.fillMaxWidth())
             OutlinedTextField(note, { note = it }, label = { Text("Poznámka") }, modifier = Modifier.fillMaxWidth())
@@ -419,7 +443,7 @@ private fun TransactionEditor(
                             OutlinedTextField(it.qty, { v -> it.qty = v }, label = { Text("Množství") }, singleLine = true,
                                 isError = cz.natsu.accountant.data.ItemNames.parseQty(it.qty) == null,
                                 placeholder = { Text("1 / 0,5 kg") }, modifier = Modifier.weight(0.8f))
-                            AmountField(it.expr, { v -> it.expr = v }, currency, "Cena", Modifier.weight(1f), hint = "")
+                            AmountField(it.expr, { v -> it.expr = v }, currency, "Cena", Modifier.weight(1f), hint = "", allowNegative = true)
                         }
                     }
                 }

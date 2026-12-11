@@ -78,15 +78,14 @@ fun TxRow(t: Transaction, fin: FinanceState, decimalComma: Boolean, perspective:
         else -> "" to Color.Unspecified
     }
     val where = if (t.kind == TxKind.TRANSFER) "${account?.name ?: "?"} → ${toAccount?.name ?: "?"}" else account?.name ?: "?"
-    ListItem(
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+    cz.natsu.accountant.ui.CenteredListItem(
         modifier = Modifier.clickable(onClick = onClick),
         leadingContent = {
+            // stejně široké místo pro ikonu i tečku, ať názvy pod sebou lícují
             when {
-                t.kind == TxKind.TRANSFER -> Icon(Icons.Default.SwapHoriz, null)
-                t.kind == TxKind.ADJUSTMENT -> Icon(Icons.Default.Tune, null)
-                category != null -> ColorDot(category.color)
-                else -> ColorDot(0xFF9E9E9E.toInt())
+                t.kind == TxKind.TRANSFER -> cz.natsu.accountant.ui.LeadSlot(icon = Icons.Default.SwapHoriz)
+                t.kind == TxKind.ADJUSTMENT -> cz.natsu.accountant.ui.LeadSlot(icon = Icons.Default.Tune)
+                else -> cz.natsu.accountant.ui.LeadSlot(category?.color ?: 0xFF9E9E9E.toInt())
             }
         },
         headlineContent = { Text(t.title) },

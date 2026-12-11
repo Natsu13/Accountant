@@ -432,7 +432,7 @@ fun NoteEditScreen(nav: NavController, initialId: Long) {
 
 /** Výběr @ID nebo $součtu do poznámky: hledání, seznam po skupinách, u každého i aktuální hodnota. */
 @Composable
-private fun RefPickerDialog(options: List<cz.natsu.accountant.data.RefOption>, sumsOnly: Boolean, onDismiss: () -> Unit,
+fun RefPickerDialog(options: List<cz.natsu.accountant.data.RefOption>, sumsOnly: Boolean, onDismiss: () -> Unit,
                             onPick: (String) -> Unit) {
     val ctx = rememberCalcContext()
     val s = rememberSettings()

@@ -138,7 +138,9 @@ fun AppRoot() {
             }
         },
     ) { padding ->
-        NavHost(nav, startDestination = Routes.HOME, modifier = Modifier.padding(padding)) {
+        val calcOn = rememberSettings().floatingCalc
+        androidx.compose.foundation.layout.Box(Modifier.padding(padding)) {
+        NavHost(nav, startDestination = Routes.HOME) {
             composable(Routes.HOME) { HomeScreen(nav) }
             composable(Routes.ACCOUNTS) { AccountsScreen(nav) }
             composable(Routes.TXS) { TransactionsScreen(nav) }
@@ -267,6 +269,8 @@ fun AppRoot() {
             ) {
                 CategoryEditScreen(nav, it.arguments!!.getLong("id"), it.arguments!!.getBoolean("income"))
             }
+        }
+        if (calcOn) FloatingCalculator()
         }
     }
 }

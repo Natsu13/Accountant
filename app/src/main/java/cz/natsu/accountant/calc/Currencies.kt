@@ -23,6 +23,20 @@ object Currencies {
 
     fun isKnownCode(code: String): Boolean = code in iso
 
+    /** Zkratky, které jsou zároveň běžná česká slova („jen“ = jenom) – v textu se za měnu nepočítají. */
+    private val ambiguous = setOf("jen", "jenů")
+
+    /**
+     * Zmiňuje text cizí měnu (EUR, 50 €, 100 JPY…)? Pro poznámky a výpočty: pak má smysl
+     * nabízet stažení kurzů. `$` se nepočítá – v poznámkách je to součet účtů ($vse).
+     */
+    fun mentionsForeign(text: String): Boolean {
+        if (text.any { it == '€' || it == '¥' || it == '£' }) return true
+        return text.split(Regex("[^\\p{L}]+")).any { w ->
+            w.isNotEmpty() && w.lowercase() !in ambiguous && resolve(w).let { it != null && it != "CZK" }
+        }
+    }
+
     /** Slovo → ISO kód měny, nebo null. Kód musí být velkými písmeny (např. JPY), zkratky v libovolné velikosti. */
     fun resolve(word: String): String? {
         if (word.length == 3 && word.all { it in 'A'..'Z' } && word in iso) return word

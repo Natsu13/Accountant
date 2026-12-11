@@ -267,7 +267,14 @@ private fun StaleRatesBar() {
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     val now = remember(table) { java.time.LocalDateTime.now() }
-    val foreign = s.defaultCurrency != "CZK" || fin.accounts.any { !it.archived && it.currency != "CZK" }
+    val notes by remember { container.db.notes().observeAll() }.collectAsStateWithLifecycle(emptyList())
+    // Cizí měna v účtech, nebo aspoň v poznámkách / výpočtech (pak by bez kurzů nešly spočítat)
+    val foreign = s.defaultCurrency != "CZK" || fin.accounts.any { !it.archived && it.currency != "CZK" } ||
+        remember(notes, fin.transactions, fin.planned, fin.debtItems) {
+            val c = cz.natsu.accountant.calc.Currencies
+            notes.any { c.mentionsForeign(it.content) } || fin.planned.any { it.followsRate || c.mentionsForeign(it.expression) } ||
+                fin.transactions.any { c.mentionsForeign(it.expression) } || fin.debtItems.any { c.mentionsForeign(it.expression) }
+        }
     if (!foreign || !cz.natsu.accountant.rates.RateTable.isStale(table, now)) return
     val cs = MaterialTheme.colorScheme
     Row(
@@ -450,7 +457,7 @@ private fun ConfigDialog(w: DashboardWidget, onDismiss: () -> Unit, onSave: (Das
                     modifier = Modifier.fillMaxWidth())
                 if (w.type in BALANCE_TILES || w.type in TX_TILES) AccountScopePicker(scope, { scope = it }, Modifier.fillMaxWidth())
                 when (w.type) {
-                    WidgetType.ACCOUNT -> Dropdown("Účet", fin.accounts, fin.accountById[accountId], { it.name },
+                    WidgetType.ACCOUNT -> AccountDropdown("Účet", fin.accounts, fin.accountById[accountId],
                         { accountId = it.id }, Modifier.fillMaxWidth())
                     WidgetType.NOTE, WidgetType.NOTE_TEXT -> if (notes.isEmpty()) Text("Nejdřív vytvoř poznámku (Více → Poznámky).")
                     else Dropdown("Poznámka", notes, notes.firstOrNull { it.id == noteId }, { it.title.ifBlank { "Bez názvu" } },

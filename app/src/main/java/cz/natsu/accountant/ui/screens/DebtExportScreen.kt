@@ -3,6 +3,17 @@
 package cz.natsu.accountant.ui.screens
 
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Add
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -85,6 +96,19 @@ fun DebtExportScreen(nav: NavController, presetPerson: Long) {
     var archived by remember { mutableStateOf(false) }
     var semicolon by remember { mutableStateOf(true) }
     var decimalComma by remember { mutableStateOf(s.decimalComma) }
+    // vlastní sloupce CSV se pamatují
+    val prefs = remember { context.getSharedPreferences("debt_export", android.content.Context.MODE_PRIVATE) }
+    var customCols by remember { mutableStateOf(prefs.getBoolean("customCols", false)) }
+    val columns = remember {
+        val saved = prefs.getString("csvColumns", null)?.let {
+            runCatching { kotlinx.serialization.json.Json.decodeFromString<List<DebtExport.CsvColumn>>(it) }.getOrNull()
+        } ?: DebtExport.defaultCsvColumns()
+        androidx.compose.runtime.mutableStateListOf<DebtExport.CsvColumn>().apply { addAll(saved) }
+    }
+    LaunchedEffect(customCols, columns.toList()) {
+        prefs.edit().putBoolean("customCols", customCols)
+            .putString("csvColumns", kotlinx.serialization.json.Json.encodeToString(columns.toList())).apply()
+    }
     var sub by remember { mutableStateOf<Map<Long, List<DebtSubItem>>>(emptyMap()) }
     var message by remember { mutableStateOf<String?>(null) }
 
@@ -98,6 +122,7 @@ fun DebtExportScreen(nav: NavController, presetPerson: Long) {
         to = if (period == ExportPeriod.CUSTOM) to else null,
         includeRepayments = repayments, includePaid = paid, includeSubItems = subItems, includeNotes = notes,
         includeArchived = archived, csvDelimiter = if (semicolon) ';' else ',', decimalComma = decimalComma,
+        csvColumns = if (customCols) columns.toList() else null,
     )
     val data = remember(fin.persons, fin.debtItems, sub, options) { DebtExport.prepare(fin.persons, fin.debtItems, sub, options, today) }
     val fileName = DebtExport.suggestedName(data, format)
@@ -167,6 +192,22 @@ fun DebtExportScreen(nav: NavController, presetPerson: Long) {
                     FilterChip(!semicolon, { semicolon = false }, label = { Text("Čárka ,") })
                     FilterChip(decimalComma, { decimalComma = !decimalComma }, label = { Text("Desetinná čárka") })
                 }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Vlastní sloupce")
+                        Text(if (customCols) "${columns.size} sloupců podle šablon níže" else "Výchozí sloupce (jde zpátky naimportovat)",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    androidx.compose.material3.Switch(customCols, { customCols = it })
+                }
+                if (customCols) CsvColumnsEditor(columns)
+                // náhled prvních řádků
+                if (data.count > 0) {
+                    val preview = remember(data) { DebtExport.csv(data).removePrefix("﻿").lineSequence().take(4).joinToString("\n") }
+                    Text("Náhled", style = MaterialTheme.typography.labelLarge)
+                    Text(preview, style = MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()))
+                }
             }
 
             Card(Modifier.fillMaxWidth()) {
@@ -208,6 +249,60 @@ fun DebtExportScreen(nav: NavController, presetPerson: Long) {
                 }) { Icon(Icons.Default.OpenInBrowser, null); Spacer(Modifier.width(6.dp)); Text("Otevřít") }
             }
             message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+        }
+    }
+}
+
+/** Editor sloupců CSV: počet, pořadí, nadpis a šablona každého sloupce s vkládáním polí. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CsvColumnsEditor(columns: androidx.compose.runtime.snapshots.SnapshotStateList<DebtExport.CsvColumn>) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        columns.forEachIndexed { i, col ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Sloupec ${i + 1}", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                        IconButton(enabled = i > 0, onClick = { columns.add(i - 1, columns.removeAt(i)) }) {
+                            Icon(Icons.Default.KeyboardArrowUp, "Posunout výš")
+                        }
+                        IconButton(enabled = i < columns.lastIndex, onClick = { columns.add(i + 1, columns.removeAt(i)) }) {
+                            Icon(Icons.Default.KeyboardArrowDown, "Posunout níž")
+                        }
+                        IconButton(onClick = { columns.removeAt(i) }) { Icon(Icons.Default.Close, "Odebrat sloupec") }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(end = 8.dp)) {
+                        OutlinedTextField(col.header, { columns[i] = col.copy(header = it) }, label = { Text("Nadpis") },
+                            singleLine = true, modifier = Modifier.weight(0.8f))
+                        Box(Modifier.weight(1.2f)) {
+                            var menu by remember { mutableStateOf(false) }
+                            OutlinedTextField(col.template, { columns[i] = col.copy(template = it) }, label = { Text("Obsah") },
+                                singleLine = true, modifier = Modifier.fillMaxWidth(),
+                                trailingIcon = { IconButton(onClick = { menu = true }) { Icon(Icons.Default.Add, "Vložit pole") } })
+                            androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
+                                DebtExport.CSV_FIELDS.forEach { (key, label) ->
+                                    androidx.compose.material3.DropdownMenuItem(
+                                        text = { Column { Text(label); Text("{$key}", style = MaterialTheme.typography.labelSmall) } },
+                                        onClick = {
+                                            menu = false
+                                            val t = columns[i].template
+                                            columns[i] = columns[i].copy(template = (if (t.isBlank() || t.endsWith(" ")) t else "$t ") + "{$key}")
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Text("Obsah je šablona: pole ve {složených závorkách} a libovolný text, např. „{datum} – {nazev}“ nebo „{castka} {mena}“.",
+            style = MaterialTheme.typography.bodySmall)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { columns.add(DebtExport.CsvColumn("Sloupec ${columns.size + 1}", "")) }) {
+                Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Přidat sloupec")
+            }
+            TextButton(onClick = { columns.clear(); columns.addAll(DebtExport.defaultCsvColumns()) }) { Text("Obnovit výchozí") }
         }
     }
 }

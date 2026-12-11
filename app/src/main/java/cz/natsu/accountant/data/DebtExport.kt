@@ -34,7 +34,50 @@ object DebtExport {
         val includeArchived: Boolean = true,
         val csvDelimiter: Char = ';',
         val decimalComma: Boolean = true,
+        /** Vlastní sloupce CSV; null = výchozí sada (podle [includeNotes] a [includeSubItems]). */
+        val csvColumns: List<CsvColumn>? = null,
     )
+
+    /** Sloupec CSV: nadpis a šablona s poli ve složených závorkách, např. „{datum} {nazev}“. */
+    @kotlinx.serialization.Serializable
+    data class CsvColumn(val header: String, val template: String)
+
+    /** Pole použitelná v šabloně sloupce: klíč → popis. */
+    val CSV_FIELDS: List<Pair<String, String>> = listOf(
+        "datum" to "Datum (11. 12. 2026)",
+        "datum_iso" to "Datum ISO (2026-12-11)",
+        "osoba" to "Jméno osoby",
+        "osoba_id" to "ID osoby",
+        "smer" to "Směr (dluží mi / dlužím)",
+        "typ" to "dluh / splátka",
+        "nazev" to "Název",
+        "castka" to "Částka (číslo)",
+        "castka_abs" to "Částka bez znaménka",
+        "castka_text" to "Částka s měnou (1 250,00 Kč)",
+        "mena" to "Měna",
+        "zaplaceno" to "Zaplaceno (ano / ne)",
+        "splatnost" to "Očekávaná splátka",
+        "zbyva" to "Zbývá doplatit",
+        "stitky" to "Štítky",
+        "poznamka" to "Poznámka",
+        "rozpis" to "Rozpis položek",
+        "vyraz" to "Zadaný výpočet",
+    )
+
+    fun defaultCsvColumns(includeNotes: Boolean = true, includeSubItems: Boolean = true): List<CsvColumn> = buildList {
+        add(CsvColumn("Datum", "{datum}")); add(CsvColumn("Osoba", "{osoba}")); add(CsvColumn("Směr", "{smer}"))
+        add(CsvColumn("Typ", "{typ}")); add(CsvColumn("Název", "{nazev}")); add(CsvColumn("Částka", "{castka}"))
+        add(CsvColumn("Měna", "{mena}")); add(CsvColumn("Zaplaceno", "{zaplaceno}"))
+        add(CsvColumn("Očekávaná splátka", "{splatnost}")); add(CsvColumn("Zbývá", "{zbyva}")); add(CsvColumn("Štítky", "{stitky}"))
+        if (includeNotes) add(CsvColumn("Poznámka", "{poznamka}"))
+        if (includeSubItems) add(CsvColumn("Rozpis", "{rozpis}"))
+    }
+
+    private val FIELD = Regex("""\{([a-z_]+)\}""")
+
+    /** Doplní pole do šablony; neznámé pole nechá, jak je. */
+    fun fill(template: String, values: Map<String, String>): String =
+        FIELD.replace(template) { m -> values[m.groupValues[1]] ?: m.value }
 
     /** Položky po filtru, seřazené podle osoby a data. */
     data class Data(
@@ -89,30 +132,33 @@ object DebtExport {
         val o = d.options
         val sep = o.csvDelimiter
         fun q(s: String) = if (s.any { it == sep || it == '"' || it == '\n' || it == '\r' }) "\"" + s.replace("\"", "\"\"") + "\"" else s
-        val head = buildList {
-            addAll(listOf("Datum", "Osoba", "Směr", "Typ", "Název", "Částka", "Měna", "Zaplaceno", "Očekávaná splátka", "Zbývá", "Štítky"))
-            if (o.includeNotes) add("Poznámka")
-            if (o.includeSubItems) add("Rozpis")
-        }
+        val cols = o.csvColumns?.takeIf { it.isNotEmpty() } ?: defaultCsvColumns(o.includeNotes, o.includeSubItems)
         val sb = StringBuilder("﻿") // BOM, ať Excel pozná UTF-8
-        sb.append(head.joinToString(sep.toString()) { q(it) }).append("\r\n")
+        sb.append(cols.joinToString(sep.toString()) { q(it.header) }).append("\r\n")
         d.persons.forEach { p ->
             d.items[p.id].orEmpty().forEach { i ->
                 val rem = if (i.isRepayment) null else DebtDue.remaining(i, d.all)
-                val row = buildList {
-                    add(dateOf(i.timestamp).format(CZ)); add(p.name); add(i.direction.label)
-                    add(if (i.isRepayment) "splátka" else "dluh"); add(i.title)
-                    add(num(i.amount, i.currency, o.decimalComma)); add(i.currency)
-                    add(if (i.isRepayment) "" else if (i.paid) "ano" else "ne")
-                    add(i.dueDate?.let { LocalDate.ofEpochDay(it).format(CZ) }.orEmpty())
-                    add(rem?.let { num(it, i.currency, o.decimalComma) }.orEmpty())
-                    add(Tags.parse(i.tags).joinToString(", "))
-                    if (o.includeNotes) add(i.note)
-                    if (o.includeSubItems) add(d.sub[i.id].orEmpty().joinToString(" | ") {
+                val date = dateOf(i.timestamp)
+                val v = mapOf(
+                    "datum" to date.format(CZ), "datum_iso" to date.toString(),
+                    "osoba" to p.name, "osoba_id" to p.alias,
+                    "smer" to i.direction.label, "typ" to if (i.isRepayment) "splátka" else "dluh",
+                    "nazev" to i.title,
+                    "castka" to num(i.amount, i.currency, o.decimalComma),
+                    "castka_abs" to num(kotlin.math.abs(i.amount), i.currency, o.decimalComma),
+                    "castka_text" to Money.format(i.amount, i.currency, o.decimalComma),
+                    "mena" to i.currency,
+                    "zaplaceno" to if (i.isRepayment) "" else if (i.paid) "ano" else "ne",
+                    "splatnost" to i.dueDate?.let { LocalDate.ofEpochDay(it).format(CZ) }.orEmpty(),
+                    "zbyva" to rem?.let { num(it, i.currency, o.decimalComma) }.orEmpty(),
+                    "stitky" to Tags.parse(i.tags).joinToString(", "),
+                    "poznamka" to if (o.includeNotes) i.note else "",
+                    "rozpis" to if (!o.includeSubItems) "" else d.sub[i.id].orEmpty().joinToString(" | ") {
                         "${it.name} ${num(it.amount, i.currency, o.decimalComma)}"
-                    })
-                }
-                sb.append(row.joinToString(sep.toString()) { q(it) }).append("\r\n")
+                    },
+                    "vyraz" to i.expression,
+                )
+                sb.append(cols.joinToString(sep.toString()) { q(fill(it.template, v)) }).append("\r\n")
             }
         }
         return sb.toString()

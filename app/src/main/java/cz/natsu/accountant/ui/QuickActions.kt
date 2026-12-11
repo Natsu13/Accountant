@@ -229,9 +229,11 @@ fun SaveTemplateDialog(initial: QuickTemplate, onDismiss: () -> Unit) {
                 if (kind == TxKind.TRANSFER) Dropdown("Na účet", listOf(0L) + accounts.map { it.id }, t.toAccountId,
                     { id -> if (id == 0L) "Vyberu při zadání" else fin.accountById[id]?.name ?: "?" }, { t = t.copy(toAccountId = it) },
                     Modifier.fillMaxWidth())
-                else Dropdown("Kategorie", listOf(-1L) + cats.map { it.id }, t.categoryId,
-                    { id -> fin.categoryById[id]?.let { categoryLabel(it, fin) } ?: "Bez kategorie" }, { t = t.copy(categoryId = it) },
-                    Modifier.fillMaxWidth())
+                else {
+                    val none = cz.natsu.accountant.data.Category(id = -1, name = "Bez kategorie", color = 0xFF9E9E9E.toInt())
+                    cz.natsu.accountant.ui.screens.CategoryDropdown("Kategorie", listOf(none) + cats, fin.categoryById[t.categoryId] ?: none, fin,
+                        { t = t.copy(categoryId = it.id) }, Modifier.fillMaxWidth())
+                }
                 OutlinedTextField(t.amount, { t = t.copy(amount = it) }, label = { Text("Částka (nepovinná)") }, singleLine = true,
                     supportingText = { Text("Prázdná = zadáš pokaždé. Jde i výpočet, např. 2*45.") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(t.title, { t = t.copy(title = it) }, label = { Text("Název pohybu") }, singleLine = true,

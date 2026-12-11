@@ -26,6 +26,7 @@ import androidx.compose.material3.FilledIconToggleButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -177,6 +178,54 @@ fun ColorDot(color: Int, size: Dp = 12.dp, modifier: Modifier = Modifier) {
     Box(modifier.size(size).background(Color(color), CircleShape))
 }
 
+/**
+ * Jednotné místo pro ikonu / barevnou tečku v nabídkách, aby ikony („vše“, převod)
+ * a tečky ležely v jednom sloupci. [indent] = odsazení podkategorie jako v seznamu kategorií.
+ */
+@Composable
+fun LeadSlot(color: Int? = null, icon: ImageVector? = null, indent: Boolean = false) {
+    Box(Modifier.padding(start = if (indent) 24.dp else 0.dp).size(20.dp), contentAlignment = Alignment.Center) {
+        when {
+            icon != null -> Icon(icon, null, Modifier.size(20.dp),
+                tint = color?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant)
+            color != null -> ColorDot(color)
+        }
+    }
+}
+
+/**
+ * Řádek seznamu jako ListItem, ale tečka / ikona vlevo i částka vpravo jsou vždy svisle
+ * uprostřed (ListItem je u víceřádkového textu posune nahoru, takže by řádky nelícovaly).
+ */
+@Composable
+fun CenteredListItem(
+    headlineContent: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    leadingContent: (@Composable () -> Unit)? = null,
+    supportingContent: (@Composable () -> Unit)? = null,
+    trailingContent: (@Composable () -> Unit)? = null,
+) {
+    androidx.compose.foundation.layout.Row(
+        modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (leadingContent != null) {
+            leadingContent()
+            androidx.compose.foundation.layout.Spacer(Modifier.width(16.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            androidx.compose.material3.ProvideTextStyle(MaterialTheme.typography.bodyLarge) { headlineContent() }
+            if (supportingContent != null) androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant,
+            ) { androidx.compose.material3.ProvideTextStyle(MaterialTheme.typography.bodyMedium) { supportingContent() } }
+        }
+        if (trailingContent != null) {
+            androidx.compose.foundation.layout.Spacer(Modifier.width(16.dp))
+            androidx.compose.material3.ProvideTextStyle(MaterialTheme.typography.labelSmall) { trailingContent() }
+        }
+    }
+}
+
 @Composable
 fun IconBadge(icon: ImageVector, color: Int) {
     Box(
@@ -229,6 +278,9 @@ fun <T> Dropdown(
     enabled: Boolean = true,
     isError: Boolean = false,
     leading: (@Composable (T) -> Unit)? = null,
+    /** Popisek a ikona v rozbalené nabídce (výchozí = stejné jako v poli). */
+    itemLabel: (T) -> String = optionLabel,
+    itemLeading: (@Composable (T) -> Unit)? = leading,
 ) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
@@ -247,8 +299,8 @@ fun <T> Dropdown(
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             options.forEach { o ->
                 DropdownMenuItem(
-                    text = { Text(optionLabel(o)) },
-                    leadingIcon = leading?.let { l -> { l(o) } },
+                    text = { Text(itemLabel(o)) },
+                    leadingIcon = itemLeading?.let { l -> { l(o) } },
                     onClick = { onSelect(o); open = false },
                 )
             }

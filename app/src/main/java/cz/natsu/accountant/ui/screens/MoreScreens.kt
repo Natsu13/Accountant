@@ -260,6 +260,15 @@ fun SettingsScreen(nav: NavController) {
                 Text("Barvy podle tapety", Modifier.weight(1f))
                 Switch(s.dynamicColor, { v -> container.settings.update { it.copy(dynamicColor = v) } })
             }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Plovoucí kalkulačka")
+                    Text("Tlačítko na všech obrazovkách (dá se přetáhnout). Umí výpočty, měny, @id i \$součty.",
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(s.floatingCalc, { v -> container.settings.update { it.copy(floatingCalc = v) } })
+            }
+            AppIconPicker(s.appIcon) { key -> container.settings.update { it.copy(appIcon = key) } }
             Text("Desetinný oddělovač", style = MaterialTheme.typography.titleSmall)
             val options = listOf(
                 DecimalMode.SYSTEM to "Podle telefonu ($systemSep)",

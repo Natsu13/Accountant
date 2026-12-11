@@ -356,14 +356,13 @@ private fun RowEditDialog(r: ImportRow, fin: FinanceState, cur: String, dc: Bool
                     }
                     if (kind == TxKind.TRANSFER) {
                         val accs = fin.accounts.filter { !it.archived }
-                        Dropdown(if (incoming) "Z účtu" else "Na účet", accs, accs.firstOrNull { it.id == other }, { it.name },
+                        AccountDropdown(if (incoming) "Z účtu" else "Na účet", accs, accs.firstOrNull { it.id == other },
                             { other = it.id }, Modifier.fillMaxWidth())
                     } else {
                         val cats = categoryTree(fin, if (kind == TxKind.INCOME) CategoryKind.INCOME else CategoryKind.EXPENSE)
                         val none = cz.natsu.accountant.data.Category(id = -1, name = "Bez kategorie", color = 0xFF9E9E9E.toInt())
-                        Dropdown("Kategorie", listOf(none) + cats, cats.firstOrNull { it.id == categoryId } ?: none,
-                            { if (it.id < 0) it.name else categoryLabel(it, fin) }, { categoryId = it.id.takeIf { id -> id > 0 } },
-                            Modifier.fillMaxWidth(), leading = { cz.natsu.accountant.ui.ColorDot(it.color) })
+                        CategoryDropdown("Kategorie", listOf(none) + cats, cats.firstOrNull { it.id == categoryId } ?: none, fin,
+                            { categoryId = it.id.takeIf { id -> id > 0 } }, Modifier.fillMaxWidth())
                     }
                 }
             }

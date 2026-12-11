@@ -50,6 +50,8 @@ class AccountantApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        // ikona podle nastavení (i po obnovení zálohy)
+        runCatching { cz.natsu.accountant.settings.AppIcons.apply(this, container.settings.settings.value.appIcon) }
         ReminderWorker.schedule(this)
         cz.natsu.accountant.backup.BackupWorker.schedule(this)
         cz.natsu.accountant.rates.RatesWorker.schedule(this)
