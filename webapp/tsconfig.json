@@ -9,6 +9,7 @@
     "resolveJsonModule": true,
     "allowImportingTsExtensions": true,
     "types": ["vitest/globals"],
+    "paths": { "accountant-shared": ["../shared/build/dist/js/productionLibrary/accountant-shared.d.mts"] },
     "lib": ["ES2022", "DOM", "DOM.Iterable"]
   },
   "include": ["src/**/*.ts", "src/**/*.svelte", "test/**/*.ts"]

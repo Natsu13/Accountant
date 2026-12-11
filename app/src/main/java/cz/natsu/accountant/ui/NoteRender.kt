@@ -76,10 +76,10 @@ object NoteRender {
                     val expr = if (isAssign) st.drop(2) else st
                     val trivial = expr.isNotEmpty() && expr[0].type == T.NUM && expr.drop(1).all { it.type == T.CUR || it.type == T.IDENT }
                     when {
-                        res?.value != null && !trivial -> withStyle(resultStyle) { append(" = " + fmt(res.value)) }
+                        res?.value != null && !trivial -> withStyle(resultStyle) { append(" = " + fmt(res.value!!)) }
                         res?.error != null -> withStyle(SpanStyle(color = c.error)) { append("  ⚠ ${res.error}") }
                     }
-                    if (isAssign && res?.value != null) vals[st[0].text] = res.value
+                    if (isAssign && res?.value != null) vals[st[0].text] = res.value!!
                 }
                 append(code.substring(last.coerceAtMost(code.length)))
                 if (comment.isNotEmpty()) withStyle(SpanStyle(color = c.comment, fontStyle = FontStyle.Italic)) { append(comment) }

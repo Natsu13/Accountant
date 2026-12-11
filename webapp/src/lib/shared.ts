@@ -1,0 +1,6 @@
+// Sdílená logika z Kotlinu (modul :shared, cíl js) — stejný kód jako v aplikaci.
+// Sestavení: ./gradlew :shared:jsBrowserProductionLibraryDistribution
+import { Shared, JsCalcContext, JsValue } from 'accountant-shared'
+
+export const K = Shared.getInstance()
+export { JsCalcContext, JsValue }

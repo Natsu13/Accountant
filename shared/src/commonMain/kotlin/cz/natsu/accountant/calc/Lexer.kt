@@ -1,10 +1,11 @@
 package cz.natsu.accountant.calc
 
-import java.math.BigDecimal
+import cz.natsu.accountant.num.Decimal
+import cz.natsu.accountant.num.decimal
 
 enum class T { NUM, IDENT, REF, SYM, CUR, EOF }
 
-data class Token(val type: T, val text: String, val pos: Int, val end: Int, val number: BigDecimal? = null)
+data class Token(val type: T, val text: String, val pos: Int, val end: Int, val number: Decimal? = null)
 
 /**
  * Rozdělí řádek na tokeny. `#` začíná komentář do konce řádku.
@@ -59,7 +60,7 @@ class Lexer(private val src: String, private val decimalComma: Boolean) {
                         while (i < n && src[i].isDigit()) sb.append(src[i++])
                     }
                     val text = if (sb.startsWith(".")) "0$sb" else sb.toString()
-                    out += Token(T.NUM, src.substring(start, i), start, i, BigDecimal(text))
+                    out += Token(T.NUM, src.substring(start, i), start, i, decimal(text))
                 }
                 c == '@' -> {
                     val start = i++

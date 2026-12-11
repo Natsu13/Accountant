@@ -1,3 +1,4 @@
+import { K } from './shared'
 // Datum bez času (LocalDate) jako {y,m,d}; epoch day jako v aplikaci (plánované termíny).
 export interface Day { y: number; m: number; d: number }
 
@@ -46,32 +47,8 @@ export function parseDay(text: string): Day | null {
 const valid = (y: number, m: number, d: number) => (m >= 1 && m <= 12 && d >= 1 && d <= lengthOfMonth(y, m) ? { y, m, d } : null)
 export const isoDay = (x: Day) => `${x.y}-${String(x.m).padStart(2, '0')}-${String(x.d).padStart(2, '0')}`
 
-// ---------- české svátky (data/Schedule.kt CzechHolidays) ----------
+// ---------- české svátky (CzechHolidays ze sdíleného modulu) ----------
 
-const FIXED: Record<string, string> = {
-  '1-1': 'Den obnovy samostatného českého státu, Nový rok', '5-1': 'Svátek práce', '5-8': 'Den vítězství',
-  '7-5': 'Den slovanských věrozvěstů Cyrila a Metoděje', '7-6': 'Den upálení mistra Jana Husa', '9-28': 'Den české státnosti',
-  '10-28': 'Den vzniku samostatného československého státu', '11-17': 'Den boje za svobodu a demokracii',
-  '12-24': 'Štědrý den', '12-25': '1. svátek vánoční', '12-26': '2. svátek vánoční',
-}
-export function easterSunday(year: number): Day {
-  const a = year % 19, b = Math.floor(year / 100), c = year % 100, d = Math.floor(b / 4), e = b % 4
-  const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30
-  const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451)
-  const month = Math.floor((h + l - 7 * m + 114) / 31), day = ((h + l - 7 * m + 114) % 31) + 1
-  return { y: year, m: month, d: day }
-}
-export function holidayName(x: Day): string | null {
-  const f = FIXED[`${x.m}-${x.d}`]
-  if (f) return f
-  const e = easterSunday(x.y)
-  if (sameDay(x, plusDays(e, 1))) return 'Velikonoční pondělí'
-  if (x.y >= 2016 && sameDay(x, plusDays(e, -2))) return 'Velký pátek'
-  return null
-}
+export const holidayName = (x: Day): string | null => K.holidayName(x.y, x.m, x.d) ?? null
 export const isWorkingDay = (x: Day) => dayOfWeek(x) < 6 && !holidayName(x)
-export function workingDays(y: number, m: number) {
-  let n = 0
-  for (let d = 1; d <= lengthOfMonth(y, m); d++) if (isWorkingDay({ y, m, d })) n++
-  return n
-}
+export const workingDays = (y: number, m: number) => K.workingDays(y, m)

@@ -33,6 +33,7 @@ Každé nastavení jde přepsat proměnnou prostředí `ACCOUNTANT_<NÁZEV>` (na
 Webová verze (TypeScript, `webapp/`) běží na stejné adrese jako API, takže není potřeba CORS:
 
 ```bash
+./gradlew :shared:jsBrowserProductionLibraryDistribution   # sdílená logika z Kotlinu
 cd webapp && npm ci && npm run build               # nový web (TypeScript)
 ACCOUNTANT_WEB_DIR=webapp/dist accountant-server serve
 ```

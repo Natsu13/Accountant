@@ -121,7 +121,7 @@ fun formulaAmount(p: PlannedPayment, date: LocalDate, fin: FinanceState, base: C
     return try {
         val v = Calc.evaluateExpression(p.expression, base.copy(date = date, defaultCurrency = cur))
             ?: return null to "Prázdný vzorec"
-        val amount = if (v.currency == null || v.currency == cur) v.amount else convert(v.amount, v.currency, cur, base.rates)
+        val amount = if (v.currency == null || v.currency == cur) v.amount else convert(v.amount, v.currency!!, cur, base.rates)
         Money.toMinor(amount, cur) to null
     } catch (e: CalcException) {
         null to e.message

@@ -41,7 +41,7 @@ fun evaluateAmount(expr: String, currency: String, base: CalcContext): AmountEva
     return try {
         val v = Calc.evaluateExpression(expr, ctx) ?: return AmountEval(null, null, null)
         val amount = if (v.currency == null || v.currency == currency) v.amount
-        else convert(v.amount, v.currency, currency, ctx.rates)
+        else convert(v.amount, v.currency!!, currency, ctx.rates)
         val minor = Money.toMinor(amount, currency)
         AmountEval(minor, Money.format(minor, currency, ctx.decimalComma), null)
     } catch (e: CalcException) {

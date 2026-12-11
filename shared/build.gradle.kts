@@ -1,4 +1,5 @@
-// Sdílená logika pro aplikaci a web (Compose Wasm): šifrovací formát, formát záznamů, slučování, schéma sync.
+// Sdílená logika pro aplikaci a web: šifrování, slučování, schéma sync, kalkulačka, peníze, data.
+// Web v TypeScriptu (webapp/) používá JS knihovnu z cíle js (build/dist/js/productionLibrary).
 plugins {
     id("org.jetbrains.kotlin.multiplatform")
     id("com.android.kotlin.multiplatform.library")
@@ -16,6 +17,14 @@ kotlin {
         nodejs()
         browser()
     }
+    js {
+        outputModuleName = "accountant-shared"
+        browser { testTask { enabled = false } }
+        nodejs()
+        useEsModules()
+        binaries.library()
+        generateTypeScriptDefinitions()
+    }
 
     sourceSets {
         commonMain.dependencies {
@@ -27,7 +36,14 @@ kotlin {
             implementation("com.ionspin.kotlin:multiplatform-crypto-libsodium-bindings:0.9.6")
             implementation("net.java.dev.jna:jna:5.18.1@aar")
         }
+        webMain.dependencies {
+            // BigInteger pro webovou obdobu BigDecimal
+            implementation("com.ionspin.kotlin:bignum:0.3.10")
+        }
         wasmJsMain.dependencies {
+            implementation(npm("libsodium-wrappers-sumo", "0.7.15"))
+        }
+        jsMain.dependencies {
             implementation(npm("libsodium-wrappers-sumo", "0.7.15"))
         }
         commonTest.dependencies {
@@ -40,8 +56,9 @@ kotlin {
 // Testovací vektory z docs/ jako Kotlin konstanta (na webu se soubory číst nedají)
 val genVectors by tasks.registering {
     val src = rootProject.file("docs/crypto-vectors-v1.json")
+    val calc = rootProject.file("docs/calc-vectors.json")
     val out = layout.buildDirectory.dir("generated/vectors")
-    inputs.file(src)
+    inputs.files(src, calc)
     outputs.dir(out)
     doLast {
         val f = out.get().file("cz/natsu/accountant/sync/crypto/VectorsData.kt").asFile
@@ -50,6 +67,10 @@ val genVectors by tasks.registering {
         val dollar = "\${'$'}"
         f.writeText("package cz.natsu.accountant.sync.crypto\n\ninternal const val VECTORS_JSON = " + q +
             src.readText().replace("$", dollar) + q + "\n")
+        val c = out.get().file("cz/natsu/accountant/calc/CalcVectorsData.kt").asFile
+        c.parentFile.mkdirs()
+        c.writeText("package cz.natsu.accountant.calc\n\ninternal const val CALC_VECTORS_JSON = " + q +
+            calc.readText().replace("$", dollar) + q + "\n")
     }
 }
 kotlin.sourceSets.commonTest { kotlin.srcDir(genVectors) }

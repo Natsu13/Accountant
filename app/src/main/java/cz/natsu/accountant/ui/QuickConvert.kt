@@ -65,7 +65,7 @@ fun QuickConvertDialog(onDismiss: () -> Unit) {
     val result: Pair<BigDecimal?, String?> = runCatching {
         if (amount.isBlank()) return@runCatching null to null
         val v = Calc.evaluateExpression(amount, ctx.copy(defaultCurrency = from)) ?: return@runCatching null to null
-        val inFrom = if (v.currency == null || v.currency == from) v.amount else convert(v.amount, v.currency, from, ctx.rates)
+        val inFrom = if (v.currency == null || v.currency == from) v.amount else convert(v.amount, v.currency!!, from, ctx.rates)
         convert(inFrom, from, to, ctx.rates) to null
     }.getOrElse { e -> null to ((e as? CalcException)?.message ?: "Nejde spočítat") }
     val unit = runCatching { convert(BigDecimal.ONE, from, to, ctx.rates) }.getOrNull()

@@ -1,9 +1,9 @@
 package cz.natsu.accountant.calc
 
-import java.math.BigDecimal
+import cz.natsu.accountant.num.Decimal
 
 sealed interface Node
-data class Num(val v: BigDecimal) : Node
+data class Num(val v: Decimal) : Node
 data class Var(val name: String, val pos: Int = -1, val end: Int = -1) : Node
 data class Ref(val alias: String, val pos: Int = -1, val end: Int = -1) : Node
 /** Číslo bez měny dostane měnu, částka v jiné měně se převede. */

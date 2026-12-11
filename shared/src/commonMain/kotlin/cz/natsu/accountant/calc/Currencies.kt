@@ -1,6 +1,5 @@
 package cz.natsu.accountant.calc
 
-import java.util.Currency
 
 object Currencies {
     /** Symboly psané jedním znakem. */
@@ -15,7 +14,7 @@ object Currencies {
     )
 
     private val iso: Set<String> by lazy {
-        Currency.getAvailableCurrencies().map { it.currencyCode }.toSet()
+        CurrencyData.codes
     }
 
     /** Nejčastější měny pro výběr v aplikaci. */
@@ -50,7 +49,7 @@ object Currencies {
     fun rateUnit(code: String, conventional: Boolean): Int = if (conventional) rateUnits[code] ?: 1 else 1
 
     fun fractionDigits(code: String): Int =
-        runCatching { Currency.getInstance(code).defaultFractionDigits }.getOrNull()?.takeIf { it >= 0 } ?: 2
+        CurrencyData.fractionDigits(code) ?: 2
 
     fun symbol(code: String): String = when (code) {
         "CZK" -> "Kč"

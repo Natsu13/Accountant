@@ -1,10 +1,10 @@
 package cz.natsu.accountant.calc
 
-import java.math.BigDecimal
-import java.math.RoundingMode
 import cz.natsu.accountant.data.CzechHolidays
-import java.time.LocalDate
-import java.time.YearMonth
+import cz.natsu.accountant.num.*
+import cz.natsu.accountant.time.*
+import kotlin.math.abs
+import kotlin.math.pow
 
 class Evaluator(
     private val ctx: CalcContext,
@@ -24,8 +24,8 @@ class Evaluator(
             if (v.currency == null) Value(v.amount, n.currency)
             else Value(convert(v.amount, v.currency, n.currency, ctx.rates), n.currency)
         }
-        is Percent -> eval(n.expr).let { it.copy(amount = it.amount.divide(HUNDRED, CALC_MC)) }
-        is Neg -> eval(n.expr).let { it.copy(amount = it.amount.negate()) }
+        is Percent -> eval(n.expr).let { it.copy(amount = it.amount.dDiv64(HUNDRED)) }
+        is Neg -> eval(n.expr).let { it.copy(amount = it.amount.dNeg()) }
         is Bin -> binary(n.op, eval(n.l), eval(n.r))
         is Call -> {
             val args = n.args.map { eval(it) }
@@ -37,7 +37,7 @@ class Evaluator(
         }
     }
 
-    private fun inCurrencyOf(v: Value, target: String?): BigDecimal =
+    private fun inCurrencyOf(v: Value, target: String?): Decimal =
         if (target == null || v.currency == null || v.currency == target) v.amount
         else convert(v.amount, v.currency, target, ctx.rates)
 
@@ -51,32 +51,32 @@ class Evaluator(
             val pr = promote(r, l)
             val cur = pl.currency ?: pr.currency
             val b = inCurrencyOf(pr, pl.currency)
-            Value(if (op == "+") pl.amount.add(b) else pl.amount.subtract(b), cur)
+            Value(if (op == "+") pl.amount.dPlus(b) else pl.amount.dMinus(b), cur)
         }
         "*" -> {
             if (l.currency != null && r.currency != null) throw CalcException("Nelze násobit dvě částky s měnou")
-            Value(l.amount.multiply(r.amount, CALC_MC), l.currency ?: r.currency)
+            Value(l.amount.dTimes64(r.amount), l.currency ?: r.currency)
         }
         "/" -> {
-            if (r.amount.signum() == 0) throw CalcException("Dělení nulou")
+            if (r.amount.dSignum() == 0) throw CalcException("Dělení nulou")
             when {
                 l.currency != null && r.currency != null ->
-                    Value(l.amount.divide(inCurrencyOf(r, l.currency), CALC_MC))
+                    Value(l.amount.dDiv64(inCurrencyOf(r, l.currency)))
                 r.currency != null -> throw CalcException("Nelze dělit číslo částkou s měnou")
-                else -> Value(l.amount.divide(r.amount, CALC_MC), l.currency)
+                else -> Value(l.amount.dDiv64(r.amount), l.currency)
             }
         }
         "^" -> {
             if (l.currency != null || r.currency != null) throw CalcException("Mocnina nejde s měnou")
             val exp = r.amount
-            val intExp = runCatching { exp.intValueExact() }.getOrNull()
-            if (intExp != null && kotlin.math.abs(intExp) <= 999) {
-                if (intExp < 0 && l.amount.signum() == 0) throw CalcException("Dělení nulou")
-                Value(l.amount.pow(intExp, CALC_MC))
+            val intExp = exp.dIntExactOrNull()
+            if (intExp != null && abs(intExp) <= 999) {
+                if (intExp < 0 && l.amount.dSignum() == 0) throw CalcException("Dělení nulou")
+                Value(l.amount.dPow64(intExp))
             } else {
-                val d = Math.pow(l.amount.toDouble(), exp.toDouble())
+                val d = l.amount.dToDouble().pow(exp.dToDouble())
                 if (d.isNaN() || d.isInfinite()) throw CalcException("Mocninu nejde spočítat")
-                Value(BigDecimal(d, CALC_MC))
+                Value(decimalOf64(d))
             }
         }
         else -> throw CalcException("Neznámá operace '$op'")
@@ -86,42 +86,46 @@ class Evaluator(
         fun need(count: IntRange) {
             if (args.size !in count) throw CalcException("Funkce $name: špatný počet argumentů")
         }
+        fun num(n: Int) = Value(decimal(n.toLong()))
         return when (name.lowercase()) {
             "round", "zaokrouhli" -> {
                 need(1..2)
-                val digits = args.getOrNull(1)?.amount?.toInt() ?: 0
-                args[0].copy(amount = args[0].amount.setScale(digits, RoundingMode.HALF_UP))
+                val digits = args.getOrNull(1)?.amount?.dToInt() ?: 0
+                args[0].copy(amount = args[0].amount.dSetScale(digits, Rounding.HALF_UP))
             }
-            "floor" -> { need(1..1); args[0].copy(amount = args[0].amount.setScale(0, RoundingMode.FLOOR)) }
-            "ceil" -> { need(1..1); args[0].copy(amount = args[0].amount.setScale(0, RoundingMode.CEILING)) }
-            "abs" -> { need(1..1); args[0].copy(amount = args[0].amount.abs()) }
+            "floor" -> { need(1..1); args[0].copy(amount = args[0].amount.dSetScale(0, Rounding.FLOOR)) }
+            "ceil" -> { need(1..1); args[0].copy(amount = args[0].amount.dSetScale(0, Rounding.CEILING)) }
+            "abs" -> { need(1..1); args[0].copy(amount = args[0].amount.dAbs()) }
             "min", "max" -> {
                 if (args.isEmpty()) throw CalcException("Funkce $name: chybí argumenty")
                 val cur = args.firstNotNullOfOrNull { it.currency }
                 val values = args.map { inCurrencyOf(it, cur) }
-                Value(if (name.lowercase() == "min") values.min() else values.max(), cur)
+                val min = name.lowercase() == "min"
+                Value(values.reduce { a, b -> if (if (min) b.dCmp(a) < 0 else b.dCmp(a) > 0) b else a }, cur)
             }
             "pracovni_dny", "pracovnidny" -> {
                 // pracovni_dny() = tento měsíc, pracovni_dny(n) = n měsíců zpět, pracovni_dny(rok; měsíc)
-                val ym = when (args.size) {
-                    0 -> YearMonth.from(today())
-                    1 -> YearMonth.from(today()).minusMonths(args[0].amount.toLong())
-                    2 -> YearMonth.of(args[0].amount.toInt(), args[1].amount.toInt())
+                val first = localDate(today().yearNum, today().monthNum, 1)
+                val (y, m) = when (args.size) {
+                    0 -> first.yearNum to first.monthNum
+                    1 -> first.addMonths(-args[0].amount.dToInt().toLong()).let { it.yearNum to it.monthNum }
+                    2 -> args[0].amount.dToInt() to args[1].amount.dToInt()
                     else -> throw CalcException("pracovni_dny(), pracovni_dny(n) nebo pracovni_dny(rok; měsíc)")
                 }
-                Value(BigDecimal(CzechHolidays.workingDays(ym)))
+                if (m !in 1..12) throw CalcException("Neplatný měsíc $m")
+                num(CzechHolidays.workingDays(y, m))
             }
-            "dny_v_mesici" -> { need(0..0); Value(BigDecimal(today().lengthOfMonth())) }
-            "den" -> { need(0..0); Value(BigDecimal(today().dayOfMonth)) }
-            "mesic" -> { need(0..0); Value(BigDecimal(today().monthValue)) }
-            "rok" -> { need(0..0); Value(BigDecimal(today().year)) }
+            "dny_v_mesici" -> { need(0..0); num(today().monthLength) }
+            "den" -> { need(0..0); num(today().dayNum) }
+            "mesic" -> { need(0..0); num(today().monthNum) }
+            "rok" -> { need(0..0); num(today().yearNum) }
             else -> throw CalcException("Neznámá funkce '$name'")
         }
     }
 
-    private fun today(): LocalDate = ctx.date ?: LocalDate.now()
+    private fun today(): LocalDate = ctx.date ?: todayDate()
 
     companion object {
-        private val HUNDRED = BigDecimal(100)
+        private val HUNDRED = decimal(100L)
     }
 }

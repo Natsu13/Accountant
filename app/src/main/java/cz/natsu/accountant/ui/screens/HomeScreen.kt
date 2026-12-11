@@ -936,7 +936,7 @@ private fun NoteValues(noteId: Long?, fin: FinanceState, modifier: Modifier, nav
                     Spacer(Modifier.width(6.dp))
                     Text(st.name!!, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodyMedium)
-                    Text(Money.formatAmount(st.value!!.amount, st.value.currency, s.decimalComma),
+                    Text(Money.formatAmount(st.value!!.amount, st.value!!.currency, s.decimalComma),
                         style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                 }
             }
