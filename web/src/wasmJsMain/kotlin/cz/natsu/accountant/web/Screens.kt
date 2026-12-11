@@ -1,5 +1,6 @@
 package cz.natsu.accountant.web
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -18,9 +19,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
@@ -29,7 +33,7 @@ private val Green = Color(0xFF2E7D32)
 private val Red = Color(0xFFC62828)
 
 @Composable
-private fun Dot(color: Int, size: Int = 12) =
+fun Dot(color: Int, size: Int = 12) =
     Box(Modifier.size(size.dp).clip(CircleShape).background(Color(color)))
 
 // ---------- přehled ----------
@@ -154,7 +158,7 @@ fun TransactionsScreen(store: VaultStore, fin: Finance) {
 
 /** Jednoduchý výběr ze seznamu (tlačítko + menu). */
 @Composable
-private fun Picker(label: String, options: List<Pair<String, String>>, value: String?, noneLabel: String?, modifier: Modifier = Modifier, onPick: (String?) -> Unit) {
+fun Picker(label: String, options: List<Pair<String, String>>, value: String?, noneLabel: String?, modifier: Modifier = Modifier, onPick: (String?) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
         OutlinedButton({ open = true }, Modifier.fillMaxWidth()) {
@@ -181,6 +185,8 @@ private fun TxEditor(store: VaultStore, fin: Finance, tx: Tx?, onDone: (String?)
     var note by remember { mutableStateOf(tx?.note ?: "") }
     var categoryUid by remember { mutableStateOf(tx?.categoryUid) }
     var date by remember { mutableStateOf(formatDate(tx?.timestamp ?: nowMs())) }
+    var receipt by remember { mutableStateOf(tx?.fields?.str("receiptImage")) }
+    var attachments by remember { mutableStateOf(tx?.fields?.str("attachments").orEmpty().lines().filter { it.isNotBlank() }) }
     var error by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     val crossCurrency = kind == TxKind.TRANSFER && toCurrency != null && toCurrency != currency
@@ -212,6 +218,8 @@ private fun TxEditor(store: VaultStore, fin: Finance, tx: Tx?, onDone: (String?)
         f["timestamp"] = JsonPrimitive(ts)
         f["title"] = JsonPrimitive(title.trim())
         f["note"] = JsonPrimitive(note)
+        f["receiptImage"] = receipt?.let { JsonPrimitive(it) } ?: JsonNull
+        f["attachments"] = JsonPrimitive(attachments.joinToString("\n"))
         if (tx != null && Money.toInput(tx.amount, currency) != amount.trim()) f["expression"] = JsonPrimitive("")
         store.put("transactions", uid, f)
         store.syncInBackground()
@@ -237,10 +245,7 @@ private fun TxEditor(store: VaultStore, fin: Finance, tx: Tx?, onDone: (String?)
         }
         OutlinedTextField(date, { date = it }, label = { Text("Datum") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(note, { note = it }, label = { Text("Poznámka") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
-        if (tx != null && (tx.fields.str("receiptImage") != null || !tx.fields.str("attachments").isNullOrBlank())) {
-            Text("Účtenka a přílohy se zatím zobrazují jen v aplikaci.", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        ReceiptSection(store, receipt, attachments, onReceipt = { receipt = it }, onAttachments = { attachments = it })
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(::save) { Text("Uložit") }
@@ -266,9 +271,71 @@ private fun TxEditor(store: VaultStore, fin: Finance, tx: Tx?, onDone: (String?)
 }
 
 @Composable
-private fun LabeledPicker(label: String, options: List<Pair<String, String>>, value: String?, noneLabel: String?, onPick: (String?) -> Unit) {
+fun LabeledPicker(label: String, options: List<Pair<String, String>>, value: String?, noneLabel: String?, onPick: (String?) -> Unit) {
     Column {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Picker(label, options, value, noneLabel, Modifier.fillMaxWidth(), onPick)
+    }
+}
+
+/** Fotka účtenky a přílohy pohybu: zobrazení (dešifruje se v prohlížeči) a nahrání z počítače. */
+@Composable
+private fun ReceiptSection(store: VaultStore, receipt: String?, attachments: List<String>, onReceipt: (String?) -> Unit, onAttachments: (List<String>) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var msg by remember { mutableStateOf<String?>(null) }
+    fun upload(accept: String, done: (String) -> Unit) {
+        scope.launch {
+            val f = pickFile(accept) ?: return@launch
+            busy = true; msg = null
+            try {
+                val safe = f.name.lowercase().replace(Regex("[^a-z0-9._-]+"), "_").takeLast(60)
+                val name = "web_${nowMs()}_$safe"
+                Files.upload(store, name, f.bytes)
+                done(name)
+            } catch (e: Throwable) {
+                msg = "Nahrání selhalo: ${e.message ?: e}"
+            } finally { busy = false }
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Účtenka", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (receipt != null) {
+            var bitmap by remember(receipt) { mutableStateOf<ImageBitmap?>(null) }
+            var bytes by remember(receipt) { mutableStateOf<ByteArray?>(null) }
+            var state by remember(receipt) { mutableStateOf("Načítám účtenku…") }
+            LaunchedEffect(receipt) {
+                state = try {
+                    val b = Files.load(store, receipt)
+                    if (b == null) "Účtenka ještě není na serveru (telefon ji nahraje při synchronizaci na Wi-Fi)."
+                    else { bytes = b; bitmap = Files.image(b); if (bitmap == null) "Soubor nejde zobrazit jako obrázek." else "" }
+                } catch (e: Throwable) { "Účtenku se nepodařilo načíst: ${e.message ?: e}" }
+            }
+            bitmap?.let { bm ->
+                Image(bm, "Účtenka", Modifier.fillMaxWidth().heightIn(max = 420.dp).clickable { bytes?.let { Files.open(receipt, it) } },
+                    contentScale = ContentScale.Fit)
+            }
+            if (state.isNotEmpty()) Text(state, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton({ upload("image/*") { onReceipt(it) } }, enabled = !busy) { Text(if (receipt == null) "Nahrát účtenku" else "Vyměnit") }
+            if (receipt != null) TextButton({ onReceipt(null) }) { Text("Odebrat") }
+        }
+        Text("Přílohy", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        for (a in attachments) Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton({
+                scope.launch {
+                    msg = null
+                    try { Files.load(store, a)?.let { Files.open(a, it) } ?: run { msg = "Příloha ještě není na serveru." } }
+                    catch (e: Throwable) { msg = "Přílohu se nepodařilo načíst: ${e.message ?: e}" }
+                }
+            }, Modifier.weight(1f)) { Text(a, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            TextButton({ onAttachments(attachments - a) }) { Text("Odebrat") }
+        }
+        OutlinedButton({ upload("image/*,application/pdf") { onAttachments(attachments + it) } }, enabled = !busy) { Text("Přidat přílohu") }
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        msg?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        Text("Rozpoznání položek (OCR) zůstává v telefonu.", style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

@@ -83,3 +83,32 @@ fun parseDate(text: String): Triple<Int, Int, Int>? {
     if (m !in 1..12 || d !in 1..31 || y < 1900) return null
     return Triple(y, m, d)
 }
+
+// ---------- dny od epochy (LocalDate.toEpochDay v aplikaci) ----------
+
+/** (rok, měsíc, den) → počet dní od 1. 1. 1970 (proleptický gregoriánský kalendář). */
+fun epochDay(y: Int, m: Int, d: Int): Long {
+    val yy = if (m <= 2) y - 1 else y
+    val era = (if (yy >= 0) yy else yy - 399) / 400
+    val yoe = yy - era * 400
+    val doy = (153 * (m + (if (m > 2) -3 else 9)) + 2) / 5 + d - 1
+    val doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+    return era * 146097L + doe - 719468
+}
+
+fun fromEpochDay(days: Long): Triple<Int, Int, Int> {
+    val z = days + 719468
+    val era = (if (z >= 0) z else z - 146096) / 146097
+    val doe = z - era * 146097
+    val yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+    val doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+    val mp = (5 * doy + 2) / 153
+    val d = (doy - (153 * mp + 2) / 5 + 1).toInt()
+    val m = (if (mp < 10) mp + 3 else mp - 9).toInt()
+    val y = (yoe + era * 400 + (if (m <= 2) 1 else 0)).toInt()
+    return Triple(y, m, d)
+}
+
+fun formatEpochDay(days: Long): String = fromEpochDay(days).let { (y, m, d) -> "$d. $m. $y" }
+
+fun todayEpochDay(): Long = localParts(nowMs()).let { epochDay(it.year, it.month, it.day) }

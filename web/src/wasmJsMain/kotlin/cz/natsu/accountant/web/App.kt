@@ -5,7 +5,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -108,7 +112,18 @@ private fun LoginScreen(onLoggedIn: (Session) -> Unit) {
     }
 }
 
-enum class Page(val label: String, val icon: String) { OVERVIEW("Přehled", "◧"), TRANSACTIONS("Pohyby", "☰") }
+enum class Page(val label: String, val icon: ImageVector, val spec: Spec? = null) {
+    OVERVIEW("Přehled", Icons.Default.Home),
+    TRANSACTIONS("Pohyby", Icons.AutoMirrored.Filled.List),
+    ACCOUNTS("Účty", Icons.Default.AccountBox, AccountsSpec),
+    CATEGORIES("Kategorie", Icons.Default.Star, CategoriesSpec),
+    PLANNED("Plány", Icons.Default.DateRange, PlannedSpec),
+    PERSONS("Lidé", Icons.Default.Person, PersonsSpec),
+    DEBTS("Dluhy", Icons.Default.Face, DebtsSpec),
+    GOALS("Cíle", Icons.Default.CheckCircle, GoalsSpec),
+    NOTES("Poznámky", Icons.Default.Edit, NotesSpec),
+    SETTINGS("Nastavení", Icons.Default.Settings),
+}
 
 @Composable
 private fun MainScreen(store: VaultStore, onLogout: () -> Unit) {
@@ -121,34 +136,37 @@ private fun MainScreen(store: VaultStore, onLogout: () -> Unit) {
     val fin = remember(store.version) { Finance.from(store) }
     val loaded = store.lastSync != null || store.lastError != null
 
+    val ctx = remember(fin) { Ctx(store, fin) }
     Row(Modifier.fillMaxSize()) {
         NavigationRail(Modifier.fillMaxHeight()) {
-            Spacer(Modifier.height(12.dp))
-            for (p in Page.entries) NavigationRailItem(page == p, { page = p },
-                icon = { Text(p.icon, style = MaterialTheme.typography.titleLarge) }, label = { Text(p.label) })
-            Spacer(Modifier.weight(1f))
-            NavigationRailItem(false, { store.syncInBackground() }, enabled = !store.syncing,
-                icon = { if (store.syncing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Text("⟳", style = MaterialTheme.typography.titleLarge) },
-                label = { Text("Sync") })
-            NavigationRailItem(false, {
-                scope.launch { runCatching { store.session.api.logout() }; onLogout() }
-            }, icon = { Text("⎋", style = MaterialTheme.typography.titleLarge) }, label = { Text("Odhlásit") })
-            Spacer(Modifier.height(12.dp))
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                for (p in Page.entries) NavigationRailItem(page == p, { page = p },
+                    icon = { Icon(p.icon, null) }, label = { Text(p.label) })
+            }
         }
         Column(Modifier.fillMaxSize()) {
-            StatusBar(store)
+            StatusBar(store, onSync = { store.syncInBackground() },
+                onLogout = { scope.launch { runCatching { store.session.api.logout() }; onLogout() } })
             if (!loaded) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             else when (page) {
                 Page.OVERVIEW -> OverviewScreen(fin, onOpenTransactions = { page = Page.TRANSACTIONS })
                 Page.TRANSACTIONS -> TransactionsScreen(store, fin)
+                Page.SETTINGS -> Box(Modifier.fillMaxSize().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+                    Card(Modifier.widthIn(max = 560.dp).fillMaxHeight()) {
+                        key(store.get("shared", SETTINGS_UID)?.seq) {
+                            FormEditor(ctx, SettingsSpec, store.get("shared", SETTINGS_UID), fixedUid = SETTINGS_UID) {}
+                        }
+                    }
+                }
+                else -> RecordsScreen(ctx, page.spec!!)
             }
         }
     }
 }
 
 @Composable
-private fun StatusBar(store: VaultStore) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun StatusBar(store: VaultStore, onSync: () -> Unit, onLogout: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(store.session.email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.weight(1f))
         val err = store.lastError
@@ -163,5 +181,10 @@ private fun StatusBar(store: VaultStore) {
             color = if (err != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
         if (store.conflicts > 0) Text("  · sloučené konflikty: ${store.conflicts}", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(8.dp))
+        IconButton(onSync, enabled = !store.syncing) {
+            if (store.syncing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Icon(Icons.Default.Refresh, "Synchronizovat")
+        }
+        TextButton(onLogout) { Text("Odhlásit") }
     }
 }

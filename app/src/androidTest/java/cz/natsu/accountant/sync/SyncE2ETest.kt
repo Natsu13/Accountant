@@ -197,4 +197,33 @@ class SyncE2ETest {
         a.sql.execSQL("UPDATE transactions SET note = 'z telefonu' WHERE title = ?", arrayOf(title))
         assertEquals(0, a.sync().errors)
     }
+
+    /**
+     * Ruční kontrola webu (etapa W2): záznamy založené na webu dorazily do telefonu a telefon připojí
+     * k pohybu [webTitle] fotku účtenky, kterou pak web zobrazí. `-e webEmail … -e webPassword … -e webTitle …`
+     */
+    @Test fun webRecords() = runBlocking {
+        val args = InstrumentationRegistry.getArguments()
+        val email = args.getString("webEmail") ?: return@runBlocking
+        a.auth.login(server!!, email, args.getString("webPassword")!!, "A")
+        assertEquals(0, a.sync().errors)
+        assertEquals(1L, a.long("SELECT COUNT(*) FROM accounts WHERE name = 'Hotovost'"))
+        assertEquals("Petr", a.str("SELECT p.name FROM debt_items d JOIN persons p ON p.id = d.personId WHERE d.title = 'Pivo'"))
+        assertEquals(1L, a.long("SELECT COUNT(*) FROM debt_history h JOIN persons p ON p.id = h.personId WHERE p.name = 'Petr' AND h.action = 'CREATED'"))
+        assertEquals("MONTHLY", a.str("SELECT recurrence FROM planned WHERE title = 'Nájem'"))
+        assertEquals(1L, a.long("SELECT COUNT(*) FROM goals WHERE name = 'Dovolená'"))
+        assertEquals(1L, a.long("SELECT COUNT(*) FROM notes WHERE title = 'Nákup'"))
+        // účtenka z telefonu
+        val bmp = android.graphics.Bitmap.createBitmap(120, 200, android.graphics.Bitmap.Config.ARGB_8888)
+        android.graphics.Canvas(bmp).apply {
+            drawColor(android.graphics.Color.WHITE)
+            drawText("UCTENKA 149,00", 10f, 100f, android.graphics.Paint().apply { color = android.graphics.Color.BLACK; textSize = 14f })
+        }
+        val f = File(a.dir, "receipt_web_test.png")
+        f.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        a.sql.execSQL("UPDATE transactions SET receiptImage = ? WHERE title = ?", arrayOf(f.absolutePath, args.getString("webTitle")!!))
+        val r = a.sync()
+        assertEquals(0, r.errors)
+        assertEquals(1, r.filesUp)
+    }
 }

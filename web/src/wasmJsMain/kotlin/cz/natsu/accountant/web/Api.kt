@@ -95,6 +95,8 @@ class WebApi(val baseUrl: String, private val tokens: Tokens?) {
         )
     }
 
+    suspend fun putBlob(vault: String, id: String, data: ByteArray) { raw("PUT", "/v1/vaults/$vault/blobs/$id", null, data, true) }
+
     suspend fun getBlob(vault: String, id: String): ByteArray = raw("GET", "/v1/vaults/$vault/blobs/$id", null, null, true).body
 
     companion object {
