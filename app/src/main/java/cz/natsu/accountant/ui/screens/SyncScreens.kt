@@ -45,6 +45,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Tab
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -78,6 +81,8 @@ import cz.natsu.accountant.ui.AppScaffold
 import cz.natsu.accountant.ui.LocalContainer
 import cz.natsu.accountant.ui.SectionTitle
 import cz.natsu.accountant.ui.formatDate
+import cz.natsu.accountant.ui.syncNow
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -116,6 +121,7 @@ private fun errorText(e: Throwable): String = when (e) {
 @Composable
 fun SyncAccountScreen(nav: NavController) {
     val c = LocalContainer.current
+    val context = LocalContext.current
     var version by remember { mutableIntStateOf(0) }
     val state = remember(version) { c.syncAccount.state()?.takeIf { c.syncAccount.isLoggedIn } }
     // klíč pro obnovení po registraci; dokud ho uživatel nepotvrdí, nepustíme ho dál
@@ -128,11 +134,11 @@ fun SyncAccountScreen(nav: NavController) {
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val r = recovery
             when {
-                r != null -> RecoveryKeyView(r) { recovery = null; version++ }
-                state != null -> LoggedInView(state) { version++ }
+                r != null -> RecoveryKeyView(r) { recovery = null; c.syncNow(context); version++ }
+                state != null -> LoggedInView(state, nav) { version++ }
                 else -> SignInView(
-                    onRegistered = { recovery = it; version++ },
-                    onLoggedIn = { version++ },
+                    onRegistered = { recovery = it; c.syncAccountChanged(); version++ },
+                    onLoggedIn = { c.syncAccountChanged(); c.syncNow(context); version++ },
                 )
             }
         }
@@ -142,48 +148,57 @@ fun SyncAccountScreen(nav: NavController) {
 class RecoveryInfo(val text: String, val qr: String, val email: String, val server: String)
 
 @Composable
-private fun ColumnScope.LoggedInView(state: cz.natsu.accountant.sync.SyncAccount.State, onChange: () -> Unit) {
+private fun ColumnScope.LoggedInView(state: cz.natsu.accountant.sync.SyncAccount.State, nav: NavController, onChange: () -> Unit) {
     val c = LocalContainer.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var busy by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
+    val running by c.sync.running.collectAsStateWithLifecycle()
+    val prefs by c.syncPrefs.settings.collectAsStateWithLifecycle()
     var confirmLogout by remember { mutableStateOf(false) }
+    // po doběhnutí synchronizace obnovit údaje (čas, chyba)
+    LaunchedEffect(running) { if (!running) onChange() }
 
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Default.Lock, null, tint = MaterialTheme.colorScheme.primary)
-                Text("  Šifrováno v telefonu", style = MaterialTheme.typography.titleMedium)
+                Text("Šifrováno v telefonu", style = MaterialTheme.typography.titleMedium)
             }
             Text(state.email)
             Text(state.server, style = MaterialTheme.typography.bodySmall)
-            Text(
-                if (state.lastSync > 0) "Naposledy synchronizováno: ${formatDate(state.lastSync)} " +
-                    java.time.Instant.ofEpochMilli(state.lastSync).atZone(java.time.ZoneId.systemDefault()).toLocalTime()
-                        .withNano(0).toString().take(5)
-                else "Zatím nesynchronizováno",
-                style = MaterialTheme.typography.bodySmall,
-            )
+            Text(lastSyncText(state.lastSync), style = MaterialTheme.typography.bodySmall)
             state.lastError?.let { Text("Poslední chyba: $it", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         }
     }
-    Button(
-        enabled = !busy,
-        onClick = {
-            busy = true; message = null
-            scope.launch {
-                message = runCatching { c.sync.sync() }.fold(
-                    { "Hotovo: staženo ${it.pulled}, odesláno ${it.pushed}" + if (it.conflicts > 0) ", konfliktů ${it.conflicts}" else "" },
-                    { "Chyba: ${errorText(it)}" },
-                )
-                busy = false; onChange()
+    Button(enabled = !running, onClick = { c.syncNow(context) }, modifier = Modifier.fillMaxWidth()) {
+        if (running) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+        Text(if (running) "  Synchronizuji…" else "Synchronizovat teď")
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { nav.navigate(cz.natsu.accountant.ui.Routes.SYNC_STATUS) }, modifier = Modifier.weight(1f)) { Text("Stav") }
+        OutlinedButton(onClick = { nav.navigate(cz.natsu.accountant.ui.Routes.SYNC_SECURITY) }, modifier = Modifier.weight(1f)) { Text("Zabezpečení") }
+    }
+
+    SectionTitle("Kdy synchronizovat", Modifier.padding(top = 8.dp))
+    SwitchRow("Automaticky (po změnách a pravidelně)", prefs.auto) { v -> c.syncPrefs.update { it.copy(auto = v) } }
+    if (prefs.auto) {
+        SwitchRow("Jen přes Wi-Fi", prefs.wifiOnly) { v -> c.syncPrefs.update { it.copy(wifiOnly = v) } }
+        SwitchRow("Jen při nabíjení", prefs.chargingOnly) { v -> c.syncPrefs.update { it.copy(chargingOnly = v) } }
+        val intervals = listOf(15 to "15 min", 60 to "1 h", 360 to "6 h", 1440 to "1 den")
+        Text("Pravidelně každých", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 16.dp))
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            intervals.forEachIndexed { i, (min, label) ->
+                SegmentedButton(prefs.intervalMin == min, { c.syncPrefs.update { it.copy(intervalMin = min) } },
+                    SegmentedButtonDefaults.itemShape(i, intervals.size)) { Text(label) }
             }
-        },
-        modifier = Modifier.fillMaxWidth(),
-    ) { Text(if (busy) "Synchronizuji…" else "Synchronizovat teď") }
-    if (busy) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
-    message?.let { Text(it) }
-    OutlinedButton(onClick = { confirmLogout = true }, modifier = Modifier.fillMaxWidth()) { Text("Odhlásit") }
+        }
+    } else Text("Synchronizuje se jen tlačítkem (tady, v menu Více nebo v liště přehledu).",
+        style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp))
+    SwitchRow("Účtenky a přílohy jen přes Wi-Fi", prefs.receiptsWifiOnly) { v -> c.syncPrefs.update { it.copy(receiptsWifiOnly = v) } }
+    Text("Tlačítko „Synchronizovat“ funguje vždy, i na mobilních datech.",
+        style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp))
+
+    OutlinedButton(onClick = { confirmLogout = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Odhlásit") }
     if (confirmLogout) androidx.compose.material3.AlertDialog(
         onDismissRequest = { confirmLogout = false },
         title = { Text("Odhlásit ze serveru?") },
@@ -191,12 +206,17 @@ private fun ColumnScope.LoggedInView(state: cz.natsu.accountant.sync.SyncAccount
         confirmButton = {
             TextButton(onClick = {
                 confirmLogout = false
-                scope.launch { c.syncAuth.logout(); onChange() }
+                scope.launch { c.syncAuth.logout(); c.syncAccountChanged(); onChange() }
             }) { Text("Odhlásit") }
         },
         dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text("Zrušit") } },
     )
 }
+
+fun lastSyncText(ms: Long): String =
+    if (ms <= 0) "Zatím nesynchronizováno"
+    else "Naposledy synchronizováno: ${formatDate(ms)} " +
+        java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).toLocalTime().toString().take(5)
 
 // ---------- výběr serveru a přihlášení ----------
 

@@ -231,6 +231,11 @@ object CryptoV1 {
     fun recoveryAuth(rk: ByteArray): ByteArray =
         GenericHash.genericHash("acct-recovery-auth".encodeToByteArray().u(), 32, rk.u()).b()
 
+    /** Otisk hlavního klíče: stejný na všech zařízeních jednoho účtu, z klíče se z něj nic nezjistí. */
+    fun fingerprint(mk: ByteArray): String =
+        GenericHash.genericHash("acct-key-fingerprint".encodeToByteArray().u(), 16, mk.u()).b().toHex()
+            .uppercase().chunked(4).joinToString(" ")
+
     fun recoveryQr(rk: ByteArray) = RK_PREFIX + recoveryEncode(rk).replace("-", "")
 
     fun recoveryDecode(text: String): ByteArray {

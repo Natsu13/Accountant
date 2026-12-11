@@ -82,6 +82,8 @@ object Routes {
     const val RATES = "rates"
     const val SETTINGS = "settings"
     const val SYNC = "sync"
+    const val SYNC_STATUS = "sync/status"
+    const val SYNC_SECURITY = "sync/security"
 
     fun rate(code: String) = "rate/$code"
     fun account(id: Long) = "account/$id"
@@ -238,6 +240,8 @@ fun AppRoot() {
             composable("rate/{code}") { RateDetailScreen(nav, it.arguments!!.getString("code")!!) }
             composable(Routes.SETTINGS) { SettingsScreen(nav) }
             composable(Routes.SYNC) { cz.natsu.accountant.ui.screens.SyncAccountScreen(nav) }
+            composable(Routes.SYNC_STATUS) { cz.natsu.accountant.ui.screens.SyncStatusScreen(nav) }
+            composable(Routes.SYNC_SECURITY) { cz.natsu.accountant.ui.screens.SyncSecurityScreen(nav) }
             composable("account/{id}", listOf(navArgument("id") { type = NavType.LongType })) {
                 AccountDetailScreen(nav, it.arguments!!.getLong("id"))
             }

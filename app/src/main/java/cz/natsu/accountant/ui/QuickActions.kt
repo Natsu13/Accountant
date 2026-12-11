@@ -64,6 +64,9 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.size
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -103,6 +106,7 @@ enum class QuickAction(val key: String, val label: String, val icon: ImageVector
     CATEGORIES("categories", "Kategorie", Icons.Default.Category, Routes.CATEGORIES),
     BACKUP("backup", "Export a import", Icons.Default.ImportExport, Routes.BACKUP),
     SETTINGS("settings", "Nastavení", Icons.Default.Settings, Routes.SETTINGS),
+    SYNC("sync", "Synchronizovat", Icons.Default.Sync, null),
     EDIT("edit", "Upravit přehled", Icons.Default.Edit, null, required = true),
     MORE("more", "Více", Icons.Default.Menu, Routes.MORE, required = true);
 
@@ -150,6 +154,9 @@ fun HomeToolbar(nav: NavController, editing: Boolean, onToggleEdit: () -> Unit) 
     }
     val q = rememberSettings().quick
     val slots = quickSlots(q)
+    val container = LocalContainer.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val syncing by container.sync.running.collectAsStateWithLifecycle()
     var convert by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
 
@@ -162,13 +169,17 @@ fun HomeToolbar(nav: NavController, editing: Boolean, onToggleEdit: () -> Unit) 
         when (a) {
             QuickAction.CONVERT -> convert = true
             QuickAction.EDIT -> onToggleEdit()
+            QuickAction.SYNC -> if (!container.syncNow(context)) nav.navigate(Routes.SYNC)
             else -> a.route?.let { nav.navigate(it) }
         }
     }
 
     slots.filter { !it.menu }.forEach { slot ->
         val (label, icon) = describeSlot(slot.key, q) ?: return@forEach
-        IconButton(onClick = { run(slot.key) }) { Icon(icon, label) }
+        IconButton(onClick = { run(slot.key) }, enabled = !(slot.key == QuickAction.SYNC.key && syncing)) {
+            if (slot.key == QuickAction.SYNC.key && syncing) androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            else Icon(icon, label)
+        }
     }
     val inMenu = slots.filter { it.menu }
     if (inMenu.isNotEmpty()) Box {

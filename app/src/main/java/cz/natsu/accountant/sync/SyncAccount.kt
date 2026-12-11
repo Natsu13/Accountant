@@ -75,9 +75,14 @@ class SyncAccount(context: Context, prefsName: String = PREFS) {
 
     /** Odhlášení: smaže klíče a tokeny, server a e-mail zůstanou pro příští přihlášení. */
     fun clear() {
-        val server = lastServer; val email = lastEmail
-        prefs.edit().clear().putString("server", server).putString("email", email).apply()
+        val server = lastServer; val email = lastEmail; val synced = syncedVault
+        prefs.edit().clear().putString("server", server).putString("email", email).putString("syncedVault", synced).apply()
     }
+
+    /** Trezor, se kterým jsou srovnaná sync metadata v databázi (přežije odhlášení). */
+    var syncedVault: String?
+        get() = prefs.getString("syncedVault", null)
+        set(v) { prefs.edit().putString("syncedVault", v).apply() }
 
     val lastServer: String? get() = prefs.getString("server", null)?.takeIf { it.isNotEmpty() }
     val lastEmail: String? get() = prefs.getString("email", null)?.takeIf { it.isNotEmpty() }

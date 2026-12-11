@@ -15,6 +15,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.FlowPreview
 
 @OptIn(FlowPreview::class)
@@ -29,7 +30,29 @@ class AppContainer(private val context: Context) {
     val autoBackup = cz.natsu.accountant.backup.AutoBackup(context)
     val syncAccount = cz.natsu.accountant.sync.SyncAccount(context)
     val syncAuth = cz.natsu.accountant.sync.SyncAuth(syncAccount)
-    val sync = cz.natsu.accountant.sync.SyncEngine(db, syncAccount, java.io.File(context.filesDir, "receipts"))
+    val syncPrefs = cz.natsu.accountant.sync.SyncPrefs(context)
+    val sharedSync = cz.natsu.accountant.sync.SharedSync(context, settings)
+    val sync = cz.natsu.accountant.sync.SyncEngine(db, syncAccount, java.io.File(context.filesDir, "receipts"), shared = sharedSync)
+
+    /** Po přihlášení, odhlášení nebo změně nastavení synchronizace: přeplánovat práci na pozadí. */
+    fun syncScheduleChanged() =
+        cz.natsu.accountant.sync.SyncWorker.schedule(context, syncPrefs.settings.value, syncAccount.isLoggedIn)
+
+    /** Přihlášení k jinému účtu: sdílená nastavení se srovnají znovu od začátku. */
+    fun syncAccountChanged() {
+        sharedSync.reset()
+        syncScheduleChanged()
+    }
+
+    private fun syncSoon() {
+        if (syncAccount.isLoggedIn && !sync.running.value) cz.natsu.accountant.sync.SyncWorker.requestSoon(context, syncPrefs.settings.value)
+    }
+
+    // drží posluchače naživu (SharedPreferences drží jen slabý odkaz)
+    private val aliasListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        sharedSync.touch(cz.natsu.accountant.sync.SharedSync.ALIASES_UID)
+        if (sharedSync.isDirty(cz.natsu.accountant.sync.SharedSync.ALIASES_UID)) syncSoon()
+    }
 
     init {
         scope.launch {
@@ -43,6 +66,21 @@ class AppContainer(private val context: Context) {
                 .debounce(1500)
                 .collect { cz.natsu.accountant.widget.BalanceWidget.refresh(context) }
         }
+        // lokální změny dat → synchronizace za chvíli (jen když opravdu něco čeká na odeslání)
+        scope.launch {
+            db.invalidationTracker.createFlow(*cz.natsu.accountant.data.SyncMeta.TABLES.toTypedArray(), emitInitialState = false)
+                .debounce(2000)
+                .collect { if (syncAccount.isLoggedIn && !sync.running.value && sync.pendingCount() > 0) syncSoon() }
+        }
+        // sdílená nastavení
+        scope.launch {
+            settings.settings.drop(1).collect {
+                sharedSync.touch(cz.natsu.accountant.sync.SharedSync.SETTINGS_UID)
+                if (sharedSync.isDirty(cz.natsu.accountant.sync.SharedSync.SETTINGS_UID)) syncSoon()
+            }
+        }
+        context.getSharedPreferences("item_aliases", Context.MODE_PRIVATE).registerOnSharedPreferenceChangeListener(aliasListener)
+        scope.launch { syncPrefs.settings.drop(1).collect { syncScheduleChanged() } }
     }
 }
 
@@ -58,5 +96,6 @@ class AccountantApp : Application() {
         ReminderWorker.schedule(this)
         cz.natsu.accountant.backup.BackupWorker.schedule(this)
         cz.natsu.accountant.rates.RatesWorker.schedule(this)
+        container.syncScheduleChanged()
     }
 }

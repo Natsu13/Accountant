@@ -86,12 +86,15 @@ import cz.natsu.accountant.data.Backup
 import cz.natsu.accountant.settings.SettingsRepository
 import java.math.RoundingMode
 import java.text.DecimalFormatSymbols
+import cz.natsu.accountant.ui.syncNow
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.format.DateTimeFormatter
 
 @Composable
 fun MoreScreen(nav: NavController) {
     AppScaffold(title = "Více", onBack = { nav.popBackStack() }) { padding ->
         Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+            SyncNowItem(nav)
             SectionTitle("Plánování")
             MoreItem("Plánované pohyby", "Platby, příjmy a převody – opakované i jednorázové, výjimky, potvrzování", Icons.Default.EventRepeat) {
                 nav.navigate(Routes.PLANNED)
@@ -128,6 +131,26 @@ fun MoreScreen(nav: NavController) {
             MoreItem("Typy účtů", "Šablony účtů a jejich vlastní pole", Icons.Default.Tune) { nav.navigate(Routes.TYPES) }
         }
     }
+}
+
+/** Rychlá synchronizace nahoře v menu (jen když je zařízení přihlášené k serveru). */
+@Composable
+private fun SyncNowItem(nav: NavController) {
+    val c = LocalContainer.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    if (!remember { c.syncAccount.isLoggedIn }) return
+    val running by c.sync.running.collectAsStateWithLifecycle()
+    val last = remember(running) { c.syncAccount.state()?.lastSync ?: 0 }
+    ListItem(
+        modifier = Modifier.clickable(enabled = !running) { c.syncNow(context) },
+        leadingContent = {
+            if (running) androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+            else Icon(Icons.Default.Sync, null)
+        },
+        headlineContent = { Text(if (running) "Synchronizuji…" else "Synchronizovat") },
+        supportingContent = { Text(cz.natsu.accountant.ui.screens.lastSyncText(last)) },
+        trailingContent = { TextButton(onClick = { nav.navigate(Routes.SYNC_STATUS) }) { Text("Stav") } },
+    )
 }
 
 @Composable

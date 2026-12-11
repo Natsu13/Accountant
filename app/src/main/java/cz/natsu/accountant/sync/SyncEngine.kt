@@ -24,7 +24,24 @@ class SyncEngine(
     private val account: SyncAccount,
     private val receiptsDir: File,
     private val apiFactory: (String, () -> String?) -> SyncApi = { url, tok -> SyncApi(url, tok) },
+    private val shared: SharedSync? = null,
 ) {
+    /** Právě běží synchronizace (pro ikonu v liště a obrazovku stavu). */
+    val running = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+    /** Počet lokálních změn, které ještě nejsou na serveru. */
+    fun pendingCount(): Int = sql.query("SELECT COUNT(*) FROM sync_meta WHERE dirty = 1").use { it.moveToFirst(); it.getInt(0) } +
+        (shared?.let { s -> SharedSync.UIDS.count { s.isDirty(it) } } ?: 0)
+
+    class Conflict(val ts: Long, val table: String, val uid: String, val fields: String, val kept: String, val lost: String)
+
+    fun conflicts(limit: Int = 100): List<Conflict> =
+        sql.query("SELECT ts, tbl, uid, fields, kept, lost FROM sync_conflicts ORDER BY id DESC LIMIT $limit").use { c ->
+            buildList { while (c.moveToNext()) add(Conflict(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4), c.getString(5))) }
+        }
+
+    fun clearConflicts() = sql.execSQL("DELETE FROM sync_conflicts")
+
     data class Report(
         val pulled: Int = 0, val pushed: Int = 0, val conflicts: Int = 0, val errors: Int = 0,
         val filesUp: Int = 0, val filesDown: Int = 0,
@@ -44,13 +61,58 @@ class SyncEngine(
     private var report = Report()
 
     suspend fun sync(): Report = lock.withLock {
+        running.value = true
+        try { doSync() } finally { running.value = false }
+    }
+
+    private suspend fun prepare(): SyncAccount.State {
+        val st = account.state() ?: throw IllegalStateException("Nepřihlášeno k serveru")
+        mk = account.masterKey() ?: throw IllegalStateException("Chybí klíč trezoru – přihlas se znovu")
+        CryptoV1.init()
+        vault = st.vault
+        api = apiFactory(st.server) { account.accessToken() }
+        return st
+    }
+
+    /** Výsledek kontroly šifrování: záznamy stažené ze serveru tak, jak je server drží. */
+    class Verify(val checked: Int, val encrypted: Int, val opened: Int, val sample: String?)
+
+    /** Stáhne vzorek záznamů a ověří, že na serveru leží jen šifrované bloky, které jde otevřít jen naším klíčem. */
+    suspend fun verifyEncryption(limit: Int = 50): Verify = lock.withLock {
         withContext(Dispatchers.IO) {
-            val st = account.state() ?: throw IllegalStateException("Nepřihlášeno k serveru")
-            mk = account.masterKey() ?: throw IllegalStateException("Chybí klíč trezoru – přihlas se znovu")
-            CryptoV1.init()
-            vault = st.vault
-            api = apiFactory(st.server) { account.accessToken() }
+            val st = prepare()
+            ensureToken(st.server)
+            val page = authed { api.changes(vault, 0, limit) }
+            val live = page.records.filter { it.data != null }
+            var enc = 0; var opened = 0
+            for (r in live) {
+                val d = r.data!!
+                val text = String(d, Charsets.ISO_8859_1)
+                if (d.size > 26 && d[0] == 1.toByte() && "\"f\":" !in text && "\"v\":" !in text) enc++
+                if (runCatching { CryptoV1.openRecord(mk, vault, r.collection, r.uid, d) }.isSuccess) opened++
+            }
+            Verify(live.size, enc, opened, live.firstOrNull()?.data?.copyOf(24)?.let { with(CryptoV1) { it.toHex() } })
+        }
+    }
+
+    /** Dotaz na server s přihlášením tohoto zařízení (obnoví token, když vypršel). */
+    suspend fun <T> serverCall(block: (SyncApi) -> T): T = lock.withLock {
+        withContext(Dispatchers.IO) {
+            val st = prepare()
+            ensureToken(st.server)
+            authed { block(api) }
+        }
+    }
+
+    suspend fun fingerprint(): String? = account.masterKey()?.let { CryptoV1.init(); CryptoV1.fingerprint(it) }
+
+    private suspend fun doSync(): Report =
+        withContext(Dispatchers.IO) {
+            val st = prepare()
             report = Report()
+            if (account.syncedVault != vault) switchVault()
+            shared?.uidOf = { codec.uidOf("accounts", it) }
+            shared?.idOf = { codec.localIdOf("accounts", it) }
             try {
                 ensureToken(st.server)
                 authed { pull(account.state()!!.cursor) }
@@ -62,6 +124,19 @@ class SyncEngine(
             }
             report
         }
+
+    /**
+     * Jiný trezor než minule (jiný účet nebo server): vše v telefonu je pro něj nové. Záznamy se pošlou znovu
+     * a se staženými se sloučí; smazané, které tam nikdy nebyly, se zapomenou.
+     */
+    private suspend fun switchVault() {
+        db.withTransaction {
+            sql.execSQL("DELETE FROM sync_meta WHERE deletedAt IS NOT NULL")
+            sql.execSQL("UPDATE sync_meta SET dirty = 1, serverSeq = 0, base = NULL")
+        }
+        shared?.reset()
+        account.setCursor(0)
+        account.syncedVault = vault
     }
 
     // ---------- tokeny ----------
@@ -134,6 +209,29 @@ class SyncEngine(
                 }
             }
             for ((r, id) in unresolved) codec.fixRefs(r, id)
+        }
+        // až po tabulkách: výběr účtů v nastavení odkazuje na uid účtů
+        applyShared(changes.filter { it.collection == SharedSync.COLLECTION })
+    }
+
+    private fun applyShared(changes: List<SyncApi.Change>) {
+        val s = shared ?: return
+        for (ch in changes.sortedBy { it.seq }) {
+            if (ch.deleted || ch.data == null) continue
+            try {
+                val r = decrypt(ch)
+                val local = s.read(ch.uid)
+                val remoteWins = r.time > s.localTime(ch.uid)
+                val conflicts = s.applyRemote(ch.uid, ch.seq, r.fields, r.time)
+                if (conflicts.isNotEmpty()) {
+                    logConflict(SharedSync.COLLECTION, ch.uid, conflicts,
+                        pick(if (remoteWins) r.fields else local, conflicts), pick(if (remoteWins) local else r.fields, conflicts))
+                    report = report.copy(conflicts = report.conflicts + 1)
+                }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                report = report.copy(errors = report.errors + 1)
+            }
         }
     }
 
@@ -231,7 +329,28 @@ class SyncEngine(
     private class Pending(val table: String, val localId: Long, val uid: String, val updatedAt: Long, val deleted: Boolean,
                           val serverSeq: Long, val base: String?)
 
+    /** Sdílená nastavení: jeden záznam na položku, odesílá se, když se liší od poslední verze ze serveru. */
+    private suspend fun pushShared(): Int {
+        val s = shared ?: return 0
+        val items = SharedSync.UIDS.filter { s.isDirty(it) }.map { uid ->
+            val fields = s.outgoing(uid)
+            Triple(uid, fields, SyncApi.PushItem(SharedSync.COLLECTION, uid, s.seq(uid), false,
+                CryptoV1.sealRecord(mk, vault, SharedSync.COLLECTION, uid,
+                    codec.encode(RecordCodec.Record(SharedSync.COLLECTION, uid, maxOf(s.localTime(uid), 1), fields)))))
+        }
+        if (items.isEmpty()) return 0
+        val res = api.push(vault, items.map { it.third })
+        for ((uid, fields, item) in items) {
+            val seq = res.accepted[api.key(item.collection, uid)] ?: continue
+            s.accepted(uid, seq, fields)
+        }
+        report = report.copy(pushed = report.pushed + res.accepted.size)
+        applyShared(res.conflicts.filter { it.seq > 0 })
+        return res.conflicts.size
+    }
+
     private suspend fun push() {
+        for (i in 0 until 5) if (pushShared() == 0) break
         repeat(5) {
             val pending = sql.query(
                 "SELECT tbl, localId, uid, updatedAt, deletedAt IS NOT NULL, serverSeq, base FROM sync_meta WHERE dirty = 1",
