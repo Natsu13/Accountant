@@ -1,0 +1,78 @@
+<script lang="ts">
+  import { app, go } from './lib/state.svelte'
+  import { Session } from './lib/vault.svelte'
+  import Login from './screens/Login.svelte'
+  import Dashboard from './screens/Dashboard.svelte'
+  import Transactions from './screens/Transactions.svelte'
+  import { formatDateTime } from './lib/dates'
+
+  const restored = Session.restore()
+  if (restored) app.start(restored)
+
+  const pages = [
+    { path: '/', label: 'Přehled', icon: 'M3 13h8V3H3zm0 8h8v-6H3zm10 0h8V11h-8zm0-18v6h8V3z' },
+    { path: '/pohyby', label: 'Pohyby', icon: 'M3 6h18v2H3zm0 5h18v2H3zm0 5h12v2H3z' },
+  ]
+  let page = $derived(app.route.split('/')[1] ?? '')
+  let v = $derived(app.vault)
+</script>
+
+{#if !app.session}
+  <Login />
+{:else}
+  <div class="shell">
+    <nav class="rail">
+      <div class="brand">Accountant</div>
+      {#each pages as p}
+        <a href={'#' + p.path} class:on={('/' + page) === p.path || (p.path === '/' && page === '')}>
+          <svg viewBox="0 0 24 24" width="22" height="22"><path d={p.icon} fill="currentColor" /></svg>
+          <span>{p.label}</span>
+        </a>
+      {/each}
+    </nav>
+    <div class="main">
+      <header class="status">
+        <span class="muted small ell">{app.session.email}</span>
+        <span class="right small muted nowrap">
+          {#if v?.syncing}Synchronizuji…
+          {:else if v?.lastError}<span class="err">{v.lastError}</span>
+          {:else if v?.lastSync}Synchronizováno {formatDateTime(v.lastSync)}{/if}
+          {#if v && v.pending > 0} · neodesláno {v.pending}{/if}
+        </span>
+        <button class="icon-btn" title="Synchronizovat" onclick={() => v?.sync()} aria-label="Synchronizovat">
+          <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4z" /></svg>
+        </button>
+        <button class="btn text" onclick={() => app.logout()}>Odhlásit</button>
+      </header>
+      <main>
+        {#if !app.fin || (!v?.loaded && v?.syncing)}
+          <p class="muted">Načítám…</p>
+        {:else if page === '' }
+          <Dashboard />
+        {:else if page === 'pohyby'}
+          <Transactions />
+        {:else}
+          <p>Stránka neexistuje. <a href="#/" onclick={() => go('/')}>Přehled</a></p>
+        {/if}
+      </main>
+    </div>
+  </div>
+{/if}
+
+<style>
+  .shell { display: flex; min-height: 100vh; }
+  .rail { width: 92px; flex: none; background: var(--surface-2); display: flex; flex-direction: column; align-items: stretch; padding: 10px 6px; gap: 4px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+  .brand { font-weight: 700; font-size: .72rem; text-align: center; color: var(--primary); margin-bottom: 10px; }
+  .rail a { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 7px 2px; border-radius: 14px; color: var(--muted); text-decoration: none; font-size: .74rem; }
+  .rail a:hover { color: var(--text); background: var(--surface-3); }
+  .rail a.on { color: var(--on-primary-c); background: var(--primary-c); font-weight: 600; }
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .status { display: flex; align-items: center; gap: 8px; padding: 6px 16px; border-bottom: 1px solid var(--outline); position: sticky; top: 0; background: var(--bg); z-index: 5; }
+  main { padding: 16px; flex: 1; min-height: 0; }
+  @media (max-width: 640px) {
+    .shell { flex-direction: column-reverse; }
+    .rail { width: 100%; height: auto; flex-direction: row; position: sticky; bottom: 0; top: auto; overflow-x: auto; padding: 4px; }
+    .brand { display: none; }
+    .rail a { min-width: 72px; }
+  }
+</style>

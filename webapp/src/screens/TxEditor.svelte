@@ -1,0 +1,245 @@
+<script lang="ts">
+  // Úprava pohybu — stejná pole, výchozí hodnoty a kontroly jako TransactionEditor v aplikaci.
+  import { untrack } from 'svelte'
+  import { app } from '../lib/state.svelte'
+  import { TX_KIND_LABEL, isValidAlias, joinTags, parseTags, slug, uniqueAlias, type Tx, type TxKind } from '../lib/finance'
+  import { evaluateAmount, convert, CalcError } from '../lib/calc'
+  import { formatMoney, fromMinor, toInput, toMinor } from '../lib/money'
+  import { dayOfMs, isoDay, msOfDay } from '../lib/dates'
+  import { newUid } from '../lib/ui'
+  import Pick from '../components/Pick.svelte'
+  import AmountField from '../components/AmountField.svelte'
+  import Files from '../components/Files.svelte'
+
+  let { uid, presetAccount = null, onDone }: { uid: string | null; presetAccount?: string | null; onDone: (savedUid: string | null) => void } = $props()
+
+  const fin = untrack(() => app.fin!)
+  const s = untrack(() => app.settings!)
+  const comma = s.decimalComma
+  const existing: Tx | undefined = untrack(() => (uid ? fin.txs.find((t) => t.uid === uid) : undefined))
+  const preset = untrack(() => presetAccount)
+  const defaultAccount = (preset && fin.accountById.get(preset)) || fin.accounts.find((a) => !a.archived && a.inOverview) || fin.accounts[0]
+
+  let kind = $state<TxKind>(existing?.kind ?? 'EXPENSE')
+  let title = $state(existing?.title ?? '')
+  let accountId = $state<string | null>(existing?.accountId ?? defaultAccount?.uid ?? null)
+  let toAccountId = $state<string | null>(existing?.toAccountId ?? null)
+  const startCur = (existing?.accountId && fin.accountById.get(existing.accountId)?.currency) || defaultAccount?.currency || 'CZK'
+  let amount = $state(existing ? existing.expression.trim() || toInput(existing.amount, startCur, comma) : '')
+  let toAmount = $state(existing?.toAmount != null ? toInput(existing.toAmount, (existing.toAccountId && fin.accountById.get(existing.toAccountId)?.currency) || 'CZK', comma) : '')
+  let categoryId = $state<string | null>(existing?.categoryId ?? null)
+  let timestamp = $state(existing?.timestamp ?? Date.now())
+  let note = $state(existing?.note ?? '')
+  let tags = $state(existing?.tags ?? '')
+  let alias = $state(existing?.alias ?? '')
+  let aliasEdited = $state(!!existing)
+  let receipt = $state<string | null>(existing?.receiptImage ?? null)
+  let attachments = $state<string[]>(existing?.attachments ?? [])
+  interface ItemForm { name: string; expr: string; qty: string; box: string | null; f: Record<string, unknown> }
+  const fmtQty = (q: number | null, u: string | null) => {
+    if (q == null) return ''
+    const n = Number.isInteger(q) ? String(q) : String(Math.round(q * 1000) / 1000).replace('.', comma ? ',' : '.')
+    return !u || u === 'ks' ? n : `${n} ${u}`
+  }
+  let items = $state<ItemForm[]>((existing ? fin.itemsByTx.get(existing.uid) ?? [] : []).map((i) => ({
+    name: i.name, expr: i.expression.trim() || toInput(i.amount, startCur, comma), qty: fmtQty(i.quantity, i.unit), box: i.receiptBox, f: i.f,
+  })))
+  let showItems = $state(!existing?.receiptImage)
+  let error = $state<string | null>(null)
+  let aliasError = $state<string | null>(null)
+  let confirmDelete = $state(false)
+
+  let account = $derived(accountId ? fin.accountById.get(accountId) : undefined)
+  let toAccount = $derived(toAccountId ? fin.accountById.get(toAccountId) : undefined)
+  let currency = $derived(account?.currency ?? 'CZK')
+  let catKind = $derived<'EXPENSE' | 'INCOME'>(kind === 'INCOME' ? 'INCOME' : 'EXPENSE')
+  let category = $derived(categoryId ? fin.categoryById.get(categoryId) : undefined)
+  let validCategory = $derived(category && category.kind === catKind ? category : undefined)
+  let crossCurrency = $derived(kind === 'TRANSFER' && !!toAccount && toAccount.currency !== currency)
+  let allTags = $derived(fin.allTags())
+  let currentTags = $derived(parseTags(tags))
+  let suggestions = $derived(allTags.filter((t) => !currentTags.some((c) => c.toLowerCase() === t.toLowerCase())).slice(0, 12))
+
+  const taken = untrack(() => fin.allAliases())
+  $effect(() => {
+    if (aliasEdited) return
+    const base = title.trim() || validCategory?.name || TX_KIND_LABEL[kind]
+    alias = uniqueAlias(slug(base), taken)
+  })
+
+  const ctx = $derived(app.ctx!)
+  let amountEval = $derived(evaluateAmount(amount, currency, ctx))
+  let itemEvals = $derived(items.map((i) => evaluateAmount(i.expr, currency, ctx)))
+  let itemsSum = $derived(itemEvals.reduce((a, e) => a + (e.minor ?? 0), 0))
+
+  const QTY = /^\s*(\d+(?:[.,]\d+)?)\s*(ks|kg|g|l|ml)?\s*$/i
+  function parseQty(t: string): [number | null, string | null] | null {
+    if (!t.trim()) return [null, null]
+    const m = QTY.exec(t)
+    if (!m) return null
+    const q = Number(m[1].replace(',', '.'))
+    if (!(q > 0)) return null
+    const u = (m[2] ?? '').toLowerCase() || null
+    return [q, u === 'ks' ? null : u]
+  }
+
+  const accountOpts = $derived(fin.accounts.map((a) => ({ value: a.uid as string | null, label: `${a.name} (${a.currency})`, color: a.color })))
+  const categoryOpts = $derived([{ value: null as string | null, label: 'Bez kategorie', color: 0xff9e9e9e },
+    ...fin.categoryTree(catKind).map((c) => ({ value: c.uid as string | null, label: c.parentId && fin.categoryById.get(c.parentId)?.kind === catKind ? c.name : c.name, color: c.color, indent: !!c.parentId && fin.categoryById.get(c.parentId)?.kind === catKind }))])
+
+  function addTag(t: string) { tags = joinTags([tags, t]) }
+
+  function save() {
+    const minor = amountEval.minor
+    error =
+      !account ? 'Vyber účet'
+      : amountEval.error ? `Částka: ${amountEval.error}`
+      : minor == null ? 'Vyplň částku'
+      : kind !== 'ADJUSTMENT' && minor <= 0 ? 'Částka musí být kladná'
+      : kind === 'ADJUSTMENT' && minor === 0 ? 'Oprava nesmí být nulová'
+      : kind === 'TRANSFER' && !toAccount ? 'Vyber cílový účet'
+      : !alias.trim() ? 'Vyplň ID'
+      : kind === 'EXPENSE' && items.some((i) => !i.name.trim()) ? 'Každá položka musí mít název'
+      : kind === 'EXPENSE' && itemEvals.some((e) => e.minor == null) ? 'Každá položka musí mít platnou cenu'
+      : kind === 'EXPENSE' && items.some((i) => parseQty(i.qty) == null) ? 'Množství položky: např. 2 nebo 0,5 kg'
+      : null
+    if (error?.includes('položk')) showItems = true
+    if (error) return
+    if (!isValidAlias(alias)) { aliasError = 'ID smí obsahovat jen písmena, číslice a _'; return }
+    if (alias !== existing?.alias && taken.has(alias)) { aliasError = `ID @${alias} už používá jiný záznam`; return }
+
+    let toMinorV: number | null = null
+    if (crossCurrency) {
+      const te = evaluateAmount(toAmount, toAccount!.currency, ctx)
+      if (te.minor != null) toMinorV = te.minor
+      else try { toMinorV = toMinor(convert(fromMinor(minor!, currency), currency, toAccount!.currency, ctx.rates), toAccount!.currency) }
+      catch (e) { error = `Připsaná částka: ${(e as CalcError).message}`; return }
+    }
+    const finalTitle = title.trim() || validCategory?.name || TX_KIND_LABEL[kind]
+    const id = existing?.uid ?? newUid()
+    const v = app.vault!
+    v.put('transactions', id, {
+      ...(existing?.f ?? {}),
+      alias, kind, accountId: account!.uid, toAccountId: kind === 'TRANSFER' ? toAccount?.uid ?? null : null,
+      amount: minor, toAmount: toMinorV,
+      categoryId: kind === 'EXPENSE' || kind === 'INCOME' ? validCategory?.uid ?? null : null,
+      timestamp, title: finalTitle, note: note.trim(), expression: amount,
+      receiptImage: kind === 'EXPENSE' ? receipt : null,
+      tags: joinTags([tags]), attachments: attachments.join('\n'),
+    })
+    // Položky: jako aplikace (smazat a vložit znovu)
+    for (const i of fin.itemsByTx.get(id) ?? []) v.delete('transaction_items', i.uid)
+    if (kind === 'EXPENSE') items.forEach((it, idx) => {
+      const q = parseQty(it.qty)!
+      v.put('transaction_items', newUid(), {
+        ...it.f, transactionId: id, name: it.name.trim(), amount: itemEvals[idx].minor!, expression: it.expr,
+        receiptBox: it.box, quantity: q[0], unit: q[1], sortOrder: idx, categoryId: (it.f.categoryId as string) ?? null,
+      })
+    })
+    v.sync()
+    onDone(id)
+  }
+
+  function remove() {
+    const v = app.vault!
+    for (const i of fin.itemsByTx.get(existing!.uid) ?? []) v.delete('transaction_items', i.uid)
+    v.delete('transactions', existing!.uid)
+    v.sync()
+    onDone(null)
+  }
+
+  function setDate(e: Event) {
+    const val = (e.target as HTMLInputElement).value
+    const [y, m, d] = val.split('-').map(Number)
+    if (!y) return
+    const old = new Date(timestamp)
+    timestamp = new Date(y, m - 1, d, old.getHours(), old.getMinutes(), old.getSeconds()).getTime()
+  }
+</script>
+
+<form class="col" onsubmit={(e) => { e.preventDefault(); save() }}>
+  <div class="row">
+    <h2 class="grow">{existing ? 'Upravit pohyb' : 'Nový pohyb'}</h2>
+    {#if existing}<button type="button" class="btn danger" onclick={() => (confirmDelete = true)}>Smazat</button>{/if}
+    <button type="button" class="icon-btn" aria-label="Zavřít" onclick={() => onDone(existing?.uid ?? null)}>✕</button>
+  </div>
+
+  {#if kind === 'ADJUSTMENT'}
+    <h3>{TX_KIND_LABEL.ADJUSTMENT}</h3>
+  {:else}
+    <div class="seg">
+      {#each ['EXPENSE', 'INCOME', 'TRANSFER'] as k}
+        <button type="button" class:on={kind === k} onclick={() => (kind = k as TxKind)}>{TX_KIND_LABEL[k as TxKind]}</button>
+      {/each}
+    </div>
+  {/if}
+  {#if !fin.accounts.length}<div class="err">Nejdřív založ účet v záložce Účty.</div>{/if}
+
+  <label class="field"><span>Název</span><input class="input" bind:value={title} /></label>
+  <Pick label={kind === 'TRANSFER' ? 'Z účtu' : 'Účet'} options={accountOpts} value={accountId} onchange={(v) => (accountId = v)} />
+  {#if kind === 'TRANSFER'}
+    <Pick label="Na účet" options={accountOpts.filter((o) => o.value !== accountId)} value={toAccountId} onchange={(v) => (toAccountId = v)} />
+  {/if}
+  <AmountField bind:value={amount} {currency} label="Částka" allowNegative={kind === 'ADJUSTMENT'} />
+  {#if crossCurrency}
+    <AmountField bind:value={toAmount} currency={toAccount!.currency} label="Připsáno na cílový účet" hint="Prázdné = přepočet kurzem ČNB" />
+  {/if}
+  {#if kind === 'EXPENSE' || kind === 'INCOME'}
+    <Pick label="Kategorie" options={categoryOpts} value={validCategory?.uid ?? null} onchange={(v) => (categoryId = v)} />
+  {/if}
+  <label class="field"><span>Datum</span><input class="input" type="date" value={isoDay(dayOfMs(timestamp))} onchange={setDate} /></label>
+  <label class="field"><span>Poznámka</span><textarea class="input" bind:value={note}></textarea></label>
+  <label class="field"><span>Štítky (oddělené čárkou)</span><input class="input" bind:value={tags} /></label>
+  {#if suggestions.length}
+    <div class="chips">{#each suggestions as t}<button type="button" class="chip" onclick={() => addTag(t)}>#{t}</button>{/each}</div>
+  {/if}
+  <label class="field"><span>ID pro výpočty</span>
+    <div class="row"><span class="muted">@</span><input class="input" class:bad={!!aliasError} value={alias}
+      oninput={(e) => { alias = (e.target as HTMLInputElement).value.trim(); aliasEdited = true; aliasError = null }} /></div>
+    {#if aliasError}<span class="hint err">{aliasError}</span>{/if}
+  </label>
+
+  {#if kind === 'EXPENSE'}
+    <div class="row"><h3 class="grow">Položky účtenky</h3>
+      {#if receipt}<button type="button" class="btn text" onclick={() => (showItems = !showItems)}>{showItems ? 'Skrýt položky' : `Zobrazit položky (${items.length})`}</button>{/if}
+    </div>
+    {#if !receipt || showItems}
+      {#each items as it, i}
+        <div class="item">
+          <div class="row"><input class="input grow" placeholder="Položka" bind:value={it.name} />
+            <button type="button" class="icon-btn" aria-label="Odebrat položku" onclick={() => items.splice(i, 1)}>✕</button></div>
+          <div class="row" style="align-items:flex-start;padding-right:42px">
+            <label class="field" style="flex:.8"><span>Množství</span><input class="input" class:bad={parseQty(it.qty) == null} placeholder="1 / 0,5 kg" bind:value={it.qty} /></label>
+            <div class="grow"><AmountField bind:value={it.expr} {currency} label="Cena" allowNegative hint="" /></div>
+          </div>
+        </div>
+      {/each}
+      <div class="row wrap">
+        <button type="button" class="btn" onclick={() => items.push({ name: '', expr: '', qty: '', box: null, f: {} })}>+ Přidat položku</button>
+        {#if items.length}<button type="button" class="btn text" onclick={() => (amount = toInput(itemsSum, currency, comma))}>Částka = součet ({formatMoney(itemsSum, currency, comma)})</button>{/if}
+      </div>
+    {/if}
+    <p class="hint">Skenování účtenky a rozpoznání položek je v telefonu.</p>
+  {/if}
+
+  <Files bind:receipt bind:attachments showReceipt={kind === 'EXPENSE'} />
+
+  {#if error}<div class="err">{error}</div>{/if}
+  <div class="row"><button class="btn primary grow">Uložit</button></div>
+</form>
+
+{#if confirmDelete && existing}
+  <dialog open>
+    <h2>Smazat pohyb?</h2>
+    <p>„{existing.title}“ se smaže. Nejde to vrátit.</p>
+    <div class="row" style="justify-content:flex-end">
+      <button class="btn" onclick={() => (confirmDelete = false)}>Zrušit</button>
+      <button class="btn primary" onclick={remove}>Smazat</button>
+    </div>
+  </dialog>
+{/if}
+
+<style>
+  .item { border: 1px solid var(--outline); border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+  dialog[open] { position: fixed; inset: 0; margin: auto; box-shadow: 0 0 0 100vmax #0006; z-index: 50; }
+</style>

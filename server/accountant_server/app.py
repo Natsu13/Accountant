@@ -16,6 +16,8 @@ from pydantic import BaseModel, Field
 from . import __version__, crypto, db, security
 from .config import Config
 
+CNB_URL = "https://www.cnb.cz/cs/financni-trhy/devizovy-trh/kurzy-devizoveho-trhu/kurzy-devizoveho-trhu/denni_kurz.txt"
+
 API_VERSION = 1
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 FILE_ID_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -234,6 +236,27 @@ def create_app(cfg: Config) -> FastAPI:
                 "registration": registration_state(), "tls": https, "formats": [1],
                 "minAppVersion": cfg.min_app_version, "maxUploadMb": cfg.max_upload_mb,
                 "defaultQuotaMb": cfg.default_quota_mb, "webClients": cfg.web_clients}
+
+    # Kurzovní lístek ČNB pro webovou verzi (prohlížeč ho kvůli CORS nestáhne sám). Jen přihlášení, cache 30 min.
+    rates_cache: dict = {"t": 0.0, "body": b""}
+    rates_lock = threading.Lock()
+
+    @app.get("/v1/rates/cnb")
+    def cnb_rates(user=Depends(auth)):
+        import time
+        import urllib.request
+        with rates_lock:
+            if time.time() - rates_cache["t"] > 1800 or not rates_cache["body"]:
+                try:
+                    with urllib.request.urlopen(CNB_URL, timeout=10) as r:
+                        body = r.read(200_000)
+                    if b"|" not in body:
+                        raise ValueError("neplatný lístek")
+                    rates_cache.update(t=time.time(), body=body)
+                except Exception:
+                    if not rates_cache["body"]:
+                        raise ApiError(502, "rates_unavailable", "ČNB není dostupná")
+            return Response(rates_cache["body"], media_type="text/plain; charset=utf-8")
 
     @app.get("/v1/health")
     def health():
@@ -599,7 +622,16 @@ def create_app(cfg: Config) -> FastAPI:
         mimetypes.add_type("application/wasm", ".wasm")
         mimetypes.add_type("text/javascript", ".mjs")
         mimetypes.add_type("application/manifest+json", ".webmanifest")
-        app.mount("/", StaticFiles(directory=cfg.web_dir, html=True), name="web")
+
+        class WebFiles(StaticFiles):
+            # index.html vždy ověřit (nová verze webu hned), soubory s hashem v názvu (assets/) cachovat natrvalo
+            def file_response(self, full_path, *args, **kwargs):
+                r = super().file_response(full_path, *args, **kwargs)
+                name = str(full_path).replace("\\", "/")
+                r.headers["Cache-Control"] = "public, max-age=31536000, immutable" if "/assets/" in name else "no-cache"
+                return r
+
+        app.mount("/", WebFiles(directory=cfg.web_dir, html=True), name="web")
 
     return app
 

@@ -1,0 +1,270 @@
+// Přihlášení a data trezoru: v paměti + šifrovaná kopie v IndexedDB (offline, rychlý start).
+// Pravidla synchronizace jako v aplikaci (SyncEngine): slučování po polích, smazání vs. úprava → novější vyhraje.
+import * as C from './crypto'
+import { Api, ApiError, key, type Change, type Tokens } from './api'
+import { deleteWins, mergeFields, type Fields } from './merge'
+import * as idb from './idb'
+
+export interface Rec {
+  collection: string
+  uid: string
+  seq: number
+  time: number
+  fields: Fields
+  /** Poslední verze ze serveru (základ pro slučování). */
+  base: Fields | null
+  dirty: boolean
+  deleted: boolean
+}
+
+const SS = sessionStorage
+
+export class Session {
+  api: Api
+  constructor(public server: string, public email: string, public vault: string, public mk: Uint8Array, tokens: Tokens) {
+    this.api = new Api(server, tokens, (t) => { SS.setItem('access', t.access); SS.setItem('refresh', t.refresh) })
+  }
+
+  save(t: Tokens) {
+    SS.setItem('server', this.server); SS.setItem('email', this.email); SS.setItem('vault', this.vault)
+    SS.setItem('mk', C.toHex(this.mk)); SS.setItem('access', t.access); SS.setItem('refresh', t.refresh)
+  }
+
+  static restore(): Session | null {
+    const v = ['server', 'email', 'vault', 'mk', 'access', 'refresh'].map((k) => SS.getItem(k))
+    if (v.some((x) => x == null)) return null
+    return new Session(v[0]!, v[1]!, v[2]!, C.fromHex(v[3]!), { access: v[4]!, refresh: v[5]! })
+  }
+
+  static clear() { for (const k of ['server', 'email', 'vault', 'mk', 'access', 'refresh']) SS.removeItem(k) }
+
+  static async login(server: string, email: string, password: string, totp: string | null): Promise<Session> {
+    await C.init()
+    const api = new Api(server)
+    const kdf = (await api.prelogin(email)).kdf
+    const keys = C.derivePassword(password, C.unb64(kdf.salt), Number(kdf.ops), Number(kdf.mem))
+    const res = await api.login(email, keys.authKey, totp, 'Web')
+    const v = res.vaults[0]
+    const mk = C.unwrapKey(keys.kek, C.unb64(v.wrapPassword), 'password', v.id)
+    const tokens = { access: res.accessToken, refresh: res.refreshToken }
+    localStorage.setItem('lastServer', server); localStorage.setItem('lastEmail', email)
+    const s = new Session(server, email, v.id, mk, tokens)
+    s.save(tokens)
+    return s
+  }
+}
+
+const dbName = (vault: string) => `accountant-${vault}`
+
+export class Vault {
+  private recs = new Map<string, Rec>()
+  private cursor = 0
+  private db: IDBDatabase | null = null
+  private toPersist = new Set<string>()
+  private running: Promise<void> | null = null
+
+  /** Mění se po každé změně dat; komponenty podle něj přepočítávají. */
+  version = $state(0)
+  syncing = $state(false)
+  lastSync = $state<number | null>(null)
+  lastError = $state<string | null>(null)
+  conflicts = $state(0)
+  loaded = $state(false)
+  /** Server odmítl přihlášení (vypršelo / zrušené zařízení) → je potřeba se přihlásit znovu. */
+  authFailed = $state(false)
+
+  constructor(public session: Session) {}
+
+  // ---------- čtení ----------
+
+  all(collection: string): Rec[] {
+    const out: Rec[] = []
+    for (const r of this.recs.values()) if (r.collection === collection && !r.deleted) out.push(r)
+    return out
+  }
+  get(collection: string, uid: string | null | undefined): Rec | undefined {
+    if (!uid) return undefined
+    const r = this.recs.get(key(collection, uid))
+    return r && !r.deleted ? r : undefined
+  }
+  get pending() { let n = 0; for (const r of this.recs.values()) if (r.dirty) n++; return n }
+
+  // ---------- úpravy ----------
+
+  put(collection: string, uid: string, fields: Fields) {
+    const k = key(collection, uid)
+    const old = this.recs.get(k)
+    this.set(k, { collection, uid, seq: old?.seq ?? 0, time: Date.now(), fields, base: old?.base ?? null, dirty: true, deleted: false })
+  }
+
+  delete(collection: string, uid: string) {
+    const k = key(collection, uid)
+    const old = this.recs.get(k)
+    if (!old) return
+    this.set(k, { ...old, time: Date.now(), dirty: true, deleted: true })
+  }
+
+  private set(k: string, r: Rec | null) {
+    if (r) this.recs.set(k, r); else this.recs.delete(k)
+    this.toPersist.add(k)
+    this.version++
+  }
+
+  // ---------- offline kopie ----------
+
+  async open() {
+    await C.init()
+    try {
+      this.db = await idb.openDb(dbName(this.session.vault))
+      this.cursor = Number((await idb.getOne(this.db, 'meta', 'cursor')) ?? 0)
+      for (const [k, env] of await idb.getAll(this.db, 'recs')) {
+        try { this.recs.set(k, JSON.parse(C.fromUtf8(C.openRecord(this.session.mk, this.session.vault, 'local', k, env)))) } catch { /* jiný klíč */ }
+      }
+    } catch (e) {
+      console.warn('IndexedDB nedostupná', e)
+    }
+    this.loaded = this.recs.size > 0
+    this.version++
+  }
+
+  private async persist() {
+    if (!this.db || this.toPersist.size === 0) return
+    const puts: [string, Uint8Array][] = []
+    const dels: string[] = []
+    for (const k of this.toPersist) {
+      const r = this.recs.get(k)
+      if (r) puts.push([k, C.sealRecord(this.session.mk, this.session.vault, 'local', k, C.utf8(JSON.stringify(r)))])
+      else dels.push(k)
+    }
+    this.toPersist.clear()
+    await idb.write(this.db, 'recs', puts, dels)
+    await idb.write(this.db, 'meta', [['cursor', this.cursor]])
+  }
+
+  /** Odhlášení: smaže offline kopii. */
+  async wipe() {
+    this.db?.close()
+    await idb.deleteDb(dbName(this.session.vault))
+  }
+
+  // ---------- synchronizace ----------
+
+  sync(): Promise<void> {
+    if (this.running) return this.running
+    this.running = this.doSync().finally(() => { this.running = null })
+    return this.running
+  }
+
+  private async doSync() {
+    this.syncing = true
+    try {
+      await this.pull()
+      for (let i = 0; i < 5; i++) if ((await this.push()) === 0) break
+      this.lastSync = Date.now()
+      this.lastError = null
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) this.authFailed = true
+      this.lastError = e instanceof ApiError ? (e.status === 401 ? 'Přihlášení vypršelo, přihlas se znovu' : `${e.status}: ${e.message}`)
+        : e instanceof TypeError ? 'Server není dostupný (pracuješ offline)' : String((e as Error)?.message ?? e)
+    } finally {
+      this.syncing = false
+      this.loaded = true
+      await this.persist().catch((e) => console.warn(e))
+      this.version++
+    }
+  }
+
+  private async pull() {
+    let since = this.cursor, full = false
+    const seen = new Set<string>()
+    for (;;) {
+      const page = await this.session.api.changes(this.session.vault, since)
+      if (page.reset) { since = 0; full = true; seen.clear(); continue }
+      for (const ch of page.records) { seen.add(key(ch.collection, ch.uid)); this.applyRemote(ch) }
+      since = page.hasMore ? page.records[page.records.length - 1].seq : Math.max(page.seq, page.records.at(-1)?.seq ?? 0)
+      if (!page.hasMore) break
+    }
+    if (full) for (const [k, r] of [...this.recs]) if (!seen.has(k) && !r.dirty) this.set(k, null)
+    this.cursor = since
+  }
+
+  private decode(ch: Change): [number, Fields] {
+    const o = JSON.parse(C.fromUtf8(C.openRecord(this.session.mk, this.session.vault, ch.collection, ch.uid, ch.data!)))
+    if (o.v !== 1) throw new Error(`neznámá verze záznamu ${o.v}`)
+    return [Number(o.t ?? 0), o.f]
+  }
+
+  private applyRemote(ch: Change) {
+    const k = key(ch.collection, ch.uid)
+    const local = this.recs.get(k)
+    const base = { collection: ch.collection, uid: ch.uid, seq: ch.seq }
+    if (ch.deleted || !ch.data) {
+      if (!local || !local.dirty || local.deleted) this.set(k, null)
+      else this.set(k, { ...local, seq: ch.seq, base: null })
+      return
+    }
+    let time: number, fields: Fields
+    try { [time, fields] = this.decode(ch) } catch { return }
+    if (!local || !local.dirty) { this.set(k, { ...base, time, fields, base: fields, dirty: false, deleted: false }); return }
+    if (local.deleted) {
+      this.set(k, deleteWins(local.time, time) ? { ...base, time: local.time, fields, base: fields, dirty: true, deleted: true }
+        : { ...base, time, fields, base: fields, dirty: false, deleted: false })
+      return
+    }
+    const m = mergeFields(local.base, local.fields, local.time, fields, time)
+    if (m.conflicts.length) this.conflicts++
+    this.set(k, { ...base, time: Math.max(time, local.time), fields: m.fields, base: fields,
+      dirty: JSON.stringify(m.fields) !== JSON.stringify(fields), deleted: false })
+  }
+
+  private async push(): Promise<number> {
+    const dirty = [...this.recs.values()].filter((r) => r.dirty)
+    if (!dirty.length) return 0
+    let conflicts = 0
+    for (let i = 0; i < dirty.length; i += 200) {
+      const batch = dirty.slice(i, i + 200)
+      const res = await this.session.api.push(this.session.vault, batch.map((r) => ({
+        collection: r.collection, uid: r.uid, baseSeq: r.seq, deleted: r.deleted,
+        data: r.deleted ? null : C.sealRecord(this.session.mk, this.session.vault, r.collection, r.uid, C.utf8(JSON.stringify({ v: 1, t: r.time, f: r.fields }))),
+      })))
+      for (const r of batch) {
+        const k = key(r.collection, r.uid)
+        const seq = res.accepted.get(k)
+        if (seq === undefined || this.recs.get(k) !== r) continue
+        this.set(k, r.deleted ? null : { ...r, seq, base: r.fields, dirty: false })
+      }
+      for (const ch of res.conflicts) { this.applyRemote(ch); conflicts++ }
+    }
+    return conflicts
+  }
+
+  // ---------- soubory (účtenky, přílohy) ----------
+
+  private fileCache = new Map<string, Uint8Array>()
+
+  /** uid záznamu souboru = klíčovaný hash názvu (FileSync.uidFor v aplikaci). */
+  fileUid(name: string): string {
+    const h = C.fileId(this.session.mk, C.utf8(`name:${name}`)).slice(0, 32).split('')
+    h[12] = '4'
+    h[16] = '89ab'[parseInt(h[16], 16) & 3]
+    const s = h.join('')
+    return `${s.slice(0, 8)}-${s.slice(8, 12)}-${s.slice(12, 16)}-${s.slice(16, 20)}-${s.slice(20)}`
+  }
+
+  async loadFile(name: string): Promise<Uint8Array | null> {
+    const c = this.fileCache.get(name)
+    if (c) return c
+    const fid = this.get('files', this.fileUid(name))?.fields.fid as string | undefined
+    if (!fid) return null
+    const data = C.openFile(this.session.mk, fid, await this.session.api.getBlob(this.session.vault, fid))
+    this.fileCache.set(name, data)
+    return data
+  }
+
+  async uploadFile(name: string, data: Uint8Array) {
+    const [fid, sealed] = C.sealFile(this.session.mk, data)
+    await this.session.api.putBlob(this.session.vault, fid, sealed)
+    this.put('files', this.fileUid(name), { name, fid, size: data.length })
+    this.fileCache.set(name, data)
+  }
+}

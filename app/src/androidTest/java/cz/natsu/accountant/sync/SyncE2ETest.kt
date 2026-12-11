@@ -193,6 +193,11 @@ class SyncE2ETest {
         assertEquals(args.getString("webAmount")!!.toLong(), a.long("SELECT amount FROM transactions WHERE title = ?", title))
         assertEquals("Obědy", a.str("SELECT c.name FROM transactions t JOIN categories c ON c.id = t.categoryId WHERE t.title = ?", title))
         assertEquals("Běžný účet", a.str("SELECT a.name FROM transactions t JOIN accounts a ON a.id = t.accountId WHERE t.title = ?", title))
+        args.getString("webTags")?.let { assertEquals(it, a.str("SELECT tags FROM transactions WHERE title = ?", title)) }
+        args.getString("webItem")?.let {
+            assertEquals(it, a.str("SELECT i.name || ':' || i.amount || ':' || i.quantity FROM transaction_items i " +
+                "JOIN transactions t ON t.id = i.transactionId WHERE t.title = ?", title))
+        }
         // úprava z telefonu → web ji uvidí
         a.sql.execSQL("UPDATE transactions SET note = 'z telefonu' WHERE title = ?", arrayOf(title))
         assertEquals(0, a.sync().errors)

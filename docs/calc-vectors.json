@@ -1,0 +1,1037 @@
+{
+    "expressions": [
+        {
+            "expr": "120 + 3 * 45",
+            "comma": true,
+            "value": "255",
+            "amountCzk": 25500,
+            "amountError": null,
+            "amountEur": 25500
+        },
+        {
+            "expr": "1 000 + 2 500,50",
+            "comma": true,
+            "value": "3 500,5",
+            "amountCzk": 350050,
+            "amountError": null,
+            "amountEur": 350050
+        },
+        {
+            "expr": "5 000 000",
+            "comma": true,
+            "value": "5 000 000",
+            "amountCzk": 500000000,
+            "amountError": null,
+            "amountEur": 500000000
+        },
+        {
+            "expr": "10 / 3",
+            "comma": true,
+            "value": "3,333333",
+            "amountCzk": 333,
+            "amountError": null,
+            "amountEur": 333
+        },
+        {
+            "expr": "2 / 3 * 3",
+            "comma": true,
+            "value": "2",
+            "amountCzk": 200,
+            "amountError": null,
+            "amountEur": 200
+        },
+        {
+            "expr": "-5 + 2",
+            "comma": true,
+            "value": "-3",
+            "amountCzk": -300,
+            "amountError": null,
+            "amountEur": -300
+        },
+        {
+            "expr": "2^10",
+            "comma": true,
+            "value": "1 024",
+            "amountCzk": 102400,
+            "amountError": null,
+            "amountEur": 102400
+        },
+        {
+            "expr": "2^-2",
+            "comma": true,
+            "value": "0,25",
+            "amountCzk": 25,
+            "amountError": null,
+            "amountEur": 25
+        },
+        {
+            "expr": "2^0,5",
+            "comma": true,
+            "value": "1,414214",
+            "amountCzk": 141,
+            "amountError": null,
+            "amountEur": 141
+        },
+        {
+            "expr": "(1+2)*3",
+            "comma": true,
+            "value": "9",
+            "amountCzk": 900,
+            "amountError": null,
+            "amountEur": 900
+        },
+        {
+            "expr": "50 EUR",
+            "comma": true,
+            "value": "50,00 €",
+            "amountCzk": 125625,
+            "amountError": null,
+            "amountEur": 5000
+        },
+        {
+            "expr": "50 €",
+            "comma": true,
+            "value": "50,00 €",
+            "amountCzk": 125625,
+            "amountError": null,
+            "amountEur": 5000
+        },
+        {
+            "expr": "€50",
+            "comma": true,
+            "value": "50,00 €",
+            "amountCzk": 125625,
+            "amountError": null,
+            "amountEur": 5000
+        },
+        {
+            "expr": "100 $",
+            "comma": true,
+            "value": "100,00 $",
+            "amountCzk": 234000,
+            "amountError": null,
+            "amountEur": 9313
+        },
+        {
+            "expr": "$100",
+            "comma": true,
+            "value": "100,00 $",
+            "amountCzk": 234000,
+            "amountError": null,
+            "amountEur": 9313
+        },
+        {
+            "expr": "250 + 1 EUR",
+            "comma": true,
+            "value": "275,13 Kč",
+            "amountCzk": 27513,
+            "amountError": null,
+            "amountEur": 25100
+        },
+        {
+            "expr": "1 EUR + 250",
+            "comma": true,
+            "value": "10,95 €",
+            "amountCzk": 27513,
+            "amountError": null,
+            "amountEur": 25100
+        },
+        {
+            "expr": "100 EUR na CZK",
+            "comma": true,
+            "value": "2 512,50 Kč",
+            "amountCzk": 251250,
+            "amountError": null,
+            "amountEur": 10000
+        },
+        {
+            "expr": "1000 Kč -> EUR",
+            "comma": true,
+            "value": "39,80 €",
+            "amountCzk": 100000,
+            "amountError": null,
+            "amountEur": 3980
+        },
+        {
+            "expr": "100 JPY",
+            "comma": true,
+            "value": "100 ¥",
+            "amountCzk": 1534,
+            "amountError": null,
+            "amountEur": 61
+        },
+        {
+            "expr": "10 %",
+            "comma": true,
+            "value": "0,1",
+            "amountCzk": 10,
+            "amountError": null,
+            "amountEur": 10
+        },
+        {
+            "expr": "200 * 15 %",
+            "comma": true,
+            "value": "30",
+            "amountCzk": 3000,
+            "amountError": null,
+            "amountEur": 3000
+        },
+        {
+            "expr": "@bezny",
+            "comma": true,
+            "value": "12 345,67 Kč",
+            "amountCzk": 1234567,
+            "amountError": null,
+            "amountEur": 49137
+        },
+        {
+            "expr": "@bezny / 2",
+            "comma": true,
+            "value": "6 172,84 Kč",
+            "amountCzk": 617284,
+            "amountError": null,
+            "amountEur": 24568
+        },
+        {
+            "expr": "@eurucet",
+            "comma": true,
+            "value": "150,50 €",
+            "amountCzk": 378131,
+            "amountError": null,
+            "amountEur": 15050
+        },
+        {
+            "expr": "@eurucet + 100",
+            "comma": true,
+            "value": "154,48 €",
+            "amountCzk": 388131,
+            "amountError": null,
+            "amountEur": 25050
+        },
+        {
+            "expr": "$vse",
+            "comma": true,
+            "value": "98 765,40 Kč",
+            "amountCzk": 9876540,
+            "amountError": null,
+            "amountEur": 393096
+        },
+        {
+            "expr": "@neznamy",
+            "comma": true,
+            "error": "Neznámé ID '@neznamy'",
+            "amountCzk": null,
+            "amountError": "Neznámé ID '@neznamy'",
+            "amountEur": null
+        },
+        {
+            "expr": "round(10 / 3; 2)",
+            "comma": true,
+            "value": "3,33",
+            "amountCzk": 333,
+            "amountError": null,
+            "amountEur": 333
+        },
+        {
+            "expr": "round(2,5)",
+            "comma": true,
+            "value": "3",
+            "amountCzk": 300,
+            "amountError": null,
+            "amountEur": 300
+        },
+        {
+            "expr": "floor(-2,5)",
+            "comma": true,
+            "value": "-3",
+            "amountCzk": -300,
+            "amountError": null,
+            "amountEur": -300
+        },
+        {
+            "expr": "ceil(2,1)",
+            "comma": true,
+            "value": "3",
+            "amountCzk": 300,
+            "amountError": null,
+            "amountEur": 300
+        },
+        {
+            "expr": "abs(-3)",
+            "comma": true,
+            "value": "3",
+            "amountCzk": 300,
+            "amountError": null,
+            "amountEur": 300
+        },
+        {
+            "expr": "min(5; 3; 8)",
+            "comma": true,
+            "value": "3",
+            "amountCzk": 300,
+            "amountError": null,
+            "amountEur": 300
+        },
+        {
+            "expr": "max(1 EUR; 20 Kč)",
+            "comma": true,
+            "value": "1,00 €",
+            "amountCzk": 2513,
+            "amountError": null,
+            "amountEur": 100
+        },
+        {
+            "expr": "pracovni_dny()",
+            "comma": true,
+            "value": "21",
+            "amountCzk": 2100,
+            "amountError": null,
+            "amountEur": 2100
+        },
+        {
+            "expr": "pracovni_dny(1)",
+            "comma": true,
+            "value": "20",
+            "amountCzk": 2000,
+            "amountError": null,
+            "amountEur": 2000
+        },
+        {
+            "expr": "pracovni_dny(2026; 5)",
+            "comma": true,
+            "value": "19",
+            "amountCzk": 1900,
+            "amountError": null,
+            "amountEur": 1900
+        },
+        {
+            "expr": "dny_v_mesici()",
+            "comma": true,
+            "value": "31",
+            "amountCzk": 3100,
+            "amountError": null,
+            "amountEur": 3100
+        },
+        {
+            "expr": "den()",
+            "comma": true,
+            "value": "11",
+            "amountCzk": 1100,
+            "amountError": null,
+            "amountEur": 1100
+        },
+        {
+            "expr": "mesic()",
+            "comma": true,
+            "value": "12",
+            "amountCzk": 1200,
+            "amountError": null,
+            "amountEur": 1200
+        },
+        {
+            "expr": "rok()",
+            "comma": true,
+            "value": "2 026",
+            "amountCzk": 202600,
+            "amountError": null,
+            "amountEur": 202600
+        },
+        {
+            "expr": "1 / 0",
+            "comma": true,
+            "error": "Dělení nulou",
+            "amountCzk": null,
+            "amountError": "Dělení nulou",
+            "amountEur": null
+        },
+        {
+            "expr": "2 EUR * 3 EUR",
+            "comma": true,
+            "error": "Nelze násobit dvě částky s měnou",
+            "amountCzk": null,
+            "amountError": "Nelze násobit dvě částky s měnou",
+            "amountEur": null
+        },
+        {
+            "expr": "5 / 2 EUR",
+            "comma": true,
+            "error": "Nelze dělit číslo částkou s měnou",
+            "amountCzk": null,
+            "amountError": "Nelze dělit číslo částkou s měnou",
+            "amountEur": null
+        },
+        {
+            "expr": "2 EUR / 1 EUR",
+            "comma": true,
+            "value": "2",
+            "amountCzk": 200,
+            "amountError": null,
+            "amountEur": 200
+        },
+        {
+            "expr": "1 +",
+            "comma": true,
+            "error": "Neúplný výraz",
+            "amountCzk": null,
+            "amountError": "Neúplný výraz",
+            "amountEur": null
+        },
+        {
+            "expr": "(1 + 2",
+            "comma": true,
+            "error": "Chybí ')'",
+            "amountCzk": null,
+            "amountError": "Chybí ')'",
+            "amountEur": null
+        },
+        {
+            "expr": "1 2",
+            "comma": true,
+            "error": "Výraz má navíc text",
+            "amountCzk": null,
+            "amountError": "Výraz má navíc text",
+            "amountEur": null
+        },
+        {
+            "expr": "3 ? 4",
+            "comma": true,
+            "error": "Neznámý znak '?'",
+            "amountCzk": null,
+            "amountError": "Neznámý znak '?'",
+            "amountEur": null
+        },
+        {
+            "expr": "1,5 + 1.5",
+            "comma": true,
+            "value": "3",
+            "amountCzk": 300,
+            "amountError": null,
+            "amountEur": 300
+        },
+        {
+            "expr": "0,1 + 0,2",
+            "comma": true,
+            "value": "0,3",
+            "amountCzk": 30,
+            "amountError": null,
+            "amountEur": 30
+        },
+        {
+            "expr": "1/7",
+            "comma": true,
+            "value": "0,142857",
+            "amountCzk": 14,
+            "amountError": null,
+            "amountEur": 14
+        },
+        {
+            "expr": "100 GBP",
+            "comma": true,
+            "value": "100,00 £",
+            "amountCzk": 299000,
+            "amountError": null,
+            "amountEur": 11900
+        },
+        {
+            "expr": "12 × 3 ÷ 4",
+            "comma": true,
+            "value": "9",
+            "amountCzk": 900,
+            "amountError": null,
+            "amountEur": 900
+        },
+        {
+            "expr": "10 − 2",
+            "comma": true,
+            "value": "8",
+            "amountCzk": 800,
+            "amountError": null,
+            "amountEur": 800
+        },
+        {
+            "expr": "neco(1)",
+            "comma": true,
+            "error": "Neznámá funkce 'neco'",
+            "amountCzk": null,
+            "amountError": "Neznámá funkce 'neco'",
+            "amountEur": null
+        },
+        {
+            "expr": "x + 1",
+            "comma": true,
+            "error": "Neznámá proměnná 'x'",
+            "amountCzk": null,
+            "amountError": "Neznámá proměnná 'x'",
+            "amountEur": null
+        },
+        {
+            "expr": "",
+            "comma": true,
+            "value": null,
+            "amountCzk": null,
+            "amountError": null,
+            "amountEur": null
+        },
+        {
+            "expr": "120 + 3 * 45",
+            "comma": false,
+            "value": "255",
+            "amountCzk": 25500,
+            "amountError": null,
+            "amountEur": 25500
+        },
+        {
+            "expr": "1 000 + 2 500,50",
+            "comma": false,
+            "error": "Výraz má navíc text",
+            "amountCzk": null,
+            "amountError": "Výraz má navíc text",
+            "amountEur": null
+        },
+        {
+            "expr": "5 000 000",
+            "comma": false,
+            "value": "5 000 000",
+            "amountCzk": 500000000,
+            "amountError": null,
+            "amountEur": 500000000
+        },
+        {
+            "expr": "10 / 3",
+            "comma": false,
+            "value": "3.333333",
+            "amountCzk": 333,
+            "amountError": null,
+            "amountEur": 333
+        },
+        {
+            "expr": "2 / 3 * 3",
+            "comma": false,
+            "value": "2",
+            "amountCzk": 200,
+            "amountError": null,
+            "amountEur": 200
+        },
+        {
+            "expr": "-5 + 2",
+            "comma": false,
+            "value": "-3",
+            "amountCzk": -300,
+            "amountError": null,
+            "amountEur": -300
+        },
+        {
+            "expr": "2^10",
+            "comma": false,
+            "value": "1 024",
+            "amountCzk": 102400,
+            "amountError": null,
+            "amountEur": 102400
+        },
+        {
+            "expr": "2^-2",
+            "comma": false,
+            "value": "0.25",
+            "amountCzk": 25,
+            "amountError": null,
+            "amountEur": 25
+        },
+        {
+            "expr": "2^0,5",
+            "comma": false,
+            "error": "Výraz má navíc text",
+            "amountCzk": null,
+            "amountError": "Výraz má navíc text",
+            "amountEur": null
+        },
+        {
+            "expr": "(1+2)*3",
+            "comma": false,
+            "value": "9",
+            "amountCzk": 900,
+            "amountError": null,
+            "amountEur": 900
+        },
+        {
+            "expr": "50 EUR",
+            "comma": false,
+            "value": "50.00 €",
+            "amountCzk": 125625,
+            "amountError": null,
+            "amountEur": 5000
+        },
+        {
+            "expr": "50 €",
+            "comma": false,
+            "value": "50.00 €",
+            "amountCzk": 125625,
+            "amountError": null,
+            "amountEur": 5000
+        },
+        {
+            "expr": "€50",
+            "comma": false,
+            "value": "50.00 €",
+            "amountCzk": 125625,
+            "amountError": null,
+            "amountEur": 5000
+        },
+        {
+            "expr": "100 $",
+            "comma": false,
+            "value": "100.00 $",
+            "amountCzk": 234000,
+            "amountError": null,
+            "amountEur": 9313
+        },
+        {
+            "expr": "$100",
+            "comma": false,
+            "value": "100.00 $",
+            "amountCzk": 234000,
+            "amountError": null,
+            "amountEur": 9313
+        },
+        {
+            "expr": "250 + 1 EUR",
+            "comma": false,
+            "value": "275.13 Kč",
+            "amountCzk": 27513,
+            "amountError": null,
+            "amountEur": 25100
+        },
+        {
+            "expr": "1 EUR + 250",
+            "comma": false,
+            "value": "10.95 €",
+            "amountCzk": 27513,
+            "amountError": null,
+            "amountEur": 25100
+        },
+        {
+            "expr": "100 EUR na CZK",
+            "comma": false,
+            "value": "2 512.50 Kč",
+            "amountCzk": 251250,
+            "amountError": null,
+            "amountEur": 10000
+        },
+        {
+            "expr": "1000 Kč -> EUR",
+            "comma": false,
+            "value": "39.80 €",
+            "amountCzk": 100000,
+            "amountError": null,
+            "amountEur": 3980
+        },
+        {
+            "expr": "100 JPY",
+            "comma": false,
+            "value": "100 ¥",
+            "amountCzk": 1534,
+            "amountError": null,
+            "amountEur": 61
+        },
+        {
+            "expr": "10 %",
+            "comma": false,
+            "value": "0.1",
+            "amountCzk": 10,
+            "amountError": null,
+            "amountEur": 10
+        },
+        {
+            "expr": "200 * 15 %",
+            "comma": false,
+            "value": "30",
+            "amountCzk": 3000,
+            "amountError": null,
+            "amountEur": 3000
+        },
+        {
+            "expr": "@bezny",
+            "comma": false,
+            "value": "12 345.67 Kč",
+            "amountCzk": 1234567,
+            "amountError": null,
+            "amountEur": 49137
+        },
+        {
+            "expr": "@bezny / 2",
+            "comma": false,
+            "value": "6 172.84 Kč",
+            "amountCzk": 617284,
+            "amountError": null,
+            "amountEur": 24568
+        },
+        {
+            "expr": "@eurucet",
+            "comma": false,
+            "value": "150.50 €",
+            "amountCzk": 378131,
+            "amountError": null,
+            "amountEur": 15050
+        },
+        {
+            "expr": "@eurucet + 100",
+            "comma": false,
+            "value": "154.48 €",
+            "amountCzk": 388131,
+            "amountError": null,
+            "amountEur": 25050
+        },
+        {
+            "expr": "$vse",
+            "comma": false,
+            "value": "98 765.40 Kč",
+            "amountCzk": 9876540,
+            "amountError": null,
+            "amountEur": 393096
+        },
+        {
+            "expr": "@neznamy",
+            "comma": false,
+            "error": "Neznámé ID '@neznamy'",
+            "amountCzk": null,
+            "amountError": "Neznámé ID '@neznamy'",
+            "amountEur": null
+        },
+        {
+            "expr": "round(10 / 3; 2)",
+            "comma": false,
+            "value": "3.33",
+            "amountCzk": 333,
+            "amountError": null,
+            "amountEur": 333
+        },
+        {
+            "expr": "round(2,5)",
+            "comma": false,
+            "value": "2",
+            "amountCzk": 200,
+            "amountError": null,
+            "amountEur": 200
+        },
+        {
+            "expr": "floor(-2,5)",
+            "comma": false,
+            "error": "Funkce floor: špatný počet argumentů",
+            "amountCzk": null,
+            "amountError": "Funkce floor: špatný počet argumentů",
+            "amountEur": null
+        },
+        {
+            "expr": "ceil(2,1)",
+            "comma": false,
+            "error": "Funkce ceil: špatný počet argumentů",
+            "amountCzk": null,
+            "amountError": "Funkce ceil: špatný počet argumentů",
+            "amountEur": null
+        },
+        {
+            "expr": "abs(-3)",
+            "comma": false,
+            "value": "3",
+            "amountCzk": 300,
+            "amountError": null,
+            "amountEur": 300
+        },
+        {
+            "expr": "min(5; 3; 8)",
+            "comma": false,
+            "value": "3",
+            "amountCzk": 300,
+            "amountError": null,
+            "amountEur": 300
+        },
+        {
+            "expr": "max(1 EUR; 20 Kč)",
+            "comma": false,
+            "value": "1.00 €",
+            "amountCzk": 2513,
+            "amountError": null,
+            "amountEur": 100
+        },
+        {
+            "expr": "pracovni_dny()",
+            "comma": false,
+            "value": "21",
+            "amountCzk": 2100,
+            "amountError": null,
+            "amountEur": 2100
+        },
+        {
+            "expr": "pracovni_dny(1)",
+            "comma": false,
+            "value": "20",
+            "amountCzk": 2000,
+            "amountError": null,
+            "amountEur": 2000
+        },
+        {
+            "expr": "pracovni_dny(2026; 5)",
+            "comma": false,
+            "value": "19",
+            "amountCzk": 1900,
+            "amountError": null,
+            "amountEur": 1900
+        },
+        {
+            "expr": "dny_v_mesici()",
+            "comma": false,
+            "value": "31",
+            "amountCzk": 3100,
+            "amountError": null,
+            "amountEur": 3100
+        },
+        {
+            "expr": "den()",
+            "comma": false,
+            "value": "11",
+            "amountCzk": 1100,
+            "amountError": null,
+            "amountEur": 1100
+        },
+        {
+            "expr": "mesic()",
+            "comma": false,
+            "value": "12",
+            "amountCzk": 1200,
+            "amountError": null,
+            "amountEur": 1200
+        },
+        {
+            "expr": "rok()",
+            "comma": false,
+            "value": "2 026",
+            "amountCzk": 202600,
+            "amountError": null,
+            "amountEur": 202600
+        },
+        {
+            "expr": "1 / 0",
+            "comma": false,
+            "error": "Dělení nulou",
+            "amountCzk": null,
+            "amountError": "Dělení nulou",
+            "amountEur": null
+        },
+        {
+            "expr": "2 EUR * 3 EUR",
+            "comma": false,
+            "error": "Nelze násobit dvě částky s měnou",
+            "amountCzk": null,
+            "amountError": "Nelze násobit dvě částky s měnou",
+            "amountEur": null
+        },
+        {
+            "expr": "5 / 2 EUR",
+            "comma": false,
+            "error": "Nelze dělit číslo částkou s měnou",
+            "amountCzk": null,
+            "amountError": "Nelze dělit číslo částkou s měnou",
+            "amountEur": null
+        },
+        {
+            "expr": "2 EUR / 1 EUR",
+            "comma": false,
+            "value": "2",
+            "amountCzk": 200,
+            "amountError": null,
+            "amountEur": 200
+        },
+        {
+            "expr": "1 +",
+            "comma": false,
+            "error": "Neúplný výraz",
+            "amountCzk": null,
+            "amountError": "Neúplný výraz",
+            "amountEur": null
+        },
+        {
+            "expr": "(1 + 2",
+            "comma": false,
+            "error": "Chybí ')'",
+            "amountCzk": null,
+            "amountError": "Chybí ')'",
+            "amountEur": null
+        },
+        {
+            "expr": "1 2",
+            "comma": false,
+            "error": "Výraz má navíc text",
+            "amountCzk": null,
+            "amountError": "Výraz má navíc text",
+            "amountEur": null
+        },
+        {
+            "expr": "3 ? 4",
+            "comma": false,
+            "error": "Neznámý znak '?'",
+            "amountCzk": null,
+            "amountError": "Neznámý znak '?'",
+            "amountEur": null
+        },
+        {
+            "expr": "1,5 + 1.5",
+            "comma": false,
+            "error": "Výraz má navíc text",
+            "amountCzk": null,
+            "amountError": "Výraz má navíc text",
+            "amountEur": null
+        },
+        {
+            "expr": "0,1 + 0,2",
+            "comma": false,
+            "error": "Výraz má navíc text",
+            "amountCzk": null,
+            "amountError": "Výraz má navíc text",
+            "amountEur": null
+        },
+        {
+            "expr": "1/7",
+            "comma": false,
+            "value": "0.142857",
+            "amountCzk": 14,
+            "amountError": null,
+            "amountEur": 14
+        },
+        {
+            "expr": "100 GBP",
+            "comma": false,
+            "value": "100.00 £",
+            "amountCzk": 299000,
+            "amountError": null,
+            "amountEur": 11900
+        },
+        {
+            "expr": "12 × 3 ÷ 4",
+            "comma": false,
+            "value": "9",
+            "amountCzk": 900,
+            "amountError": null,
+            "amountEur": 900
+        },
+        {
+            "expr": "10 − 2",
+            "comma": false,
+            "value": "8",
+            "amountCzk": 800,
+            "amountError": null,
+            "amountEur": 800
+        },
+        {
+            "expr": "neco(1)",
+            "comma": false,
+            "error": "Neznámá funkce 'neco'",
+            "amountCzk": null,
+            "amountError": "Neznámá funkce 'neco'",
+            "amountEur": null
+        },
+        {
+            "expr": "x + 1",
+            "comma": false,
+            "error": "Neznámá proměnná 'x'",
+            "amountCzk": null,
+            "amountError": "Neznámá proměnná 'x'",
+            "amountEur": null
+        },
+        {
+            "expr": "",
+            "comma": false,
+            "value": null,
+            "amountCzk": null,
+            "amountError": null,
+            "amountEur": null
+        }
+    ],
+    "document": {
+        "text": "a = 100\nb = a * 2 # komentář\na + b; c = 5; c * 2\nchyba +\nd = 1 EUR\nd + 10",
+        "lines": [
+            [
+                {
+                    "name": "a",
+                    "value": "100",
+                    "error": null
+                }
+            ],
+            [
+                {
+                    "name": "b",
+                    "value": "200",
+                    "error": null
+                }
+            ],
+            [
+                {
+                    "name": null,
+                    "value": "300",
+                    "error": null
+                },
+                {
+                    "name": "c",
+                    "value": "5",
+                    "error": null
+                },
+                {
+                    "name": null,
+                    "value": "10",
+                    "error": null
+                }
+            ],
+            [
+                {
+                    "name": null,
+                    "value": null,
+                    "error": "Neúplný výraz"
+                }
+            ],
+            [
+                {
+                    "name": "d",
+                    "value": "1,00 €",
+                    "error": null
+                }
+            ],
+            [
+                {
+                    "name": null,
+                    "value": "1,40 €",
+                    "error": null
+                }
+            ]
+        ]
+    },
+    "format": [
+        {
+            "minor": 123456,
+            "currency": "CZK",
+            "text": "1 234,56 Kč",
+            "input": "1234,56"
+        },
+        {
+            "minor": -5,
+            "currency": "CZK",
+            "text": "-0,05 Kč",
+            "input": "-0,05"
+        },
+        {
+            "minor": 100,
+            "currency": "JPY",
+            "text": "100 ¥",
+            "input": "100"
+        },
+        {
+            "minor": 99999999,
+            "currency": "EUR",
+            "text": "999 999,99 €",
+            "input": "999999,99"
+        },
+        {
+            "minor": 0,
+            "currency": "USD",
+            "text": "0,00 $",
+            "input": "0"
+        }
+    ]
+}

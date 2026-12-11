@@ -30,14 +30,14 @@ Každé nastavení jde přepsat proměnnou prostředí `ACCOUNTANT_<NÁZEV>` (na
 
 ### Web
 
-Webová verze (Compose Wasm) běží na stejné adrese jako API, takže není potřeba CORS:
+Webová verze (TypeScript, `webapp/`) běží na stejné adrese jako API, takže není potřeba CORS:
 
 ```bash
-./gradlew :web:wasmJsBrowserDistribution          # v kořeni projektu
-ACCOUNTANT_WEB_DIR=web/build/dist/wasmJs/productionExecutable accountant-server serve
+cd webapp && npm ci && npm run build               # nový web (TypeScript)
+ACCOUNTANT_WEB_DIR=webapp/dist accountant-server serve
 ```
 
-Bez `web_dir` server web neservíruje. Data se dešifrují až v prohlížeči.
+Bez `web_dir` server web neservíruje. Data se dešifrují až v prohlížeči. Kurzy ČNB stahuje server pro přihlášené (`/v1/rates/cnb`, cache 30 min).
 
 ## Správa
 

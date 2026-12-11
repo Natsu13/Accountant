@@ -190,7 +190,11 @@ zařízeními stejného typu.
 | W1 ✅ | Web Compose: základ | modul `:web` (Compose 1.13 Wasm), server ho servíruje (`web_dir`), přihlášení + dešifrování v prohlížeči, data v paměti, slučování jako v aplikaci, přehled (zůstatky, skupiny), pohyby seznam + editor vedle sebe (založení, úprava, smazání) | pohyb z webu přijal telefon (SyncE2ETest#webAccount), úprava z telefonu vidět na webu |
 | W2 ✅ | Web: další editory | obecný formulář řízený popisem polí (`web/.../Forms.kt`, `Specs.kt`): účty, kategorie, plány, lidé, dluhy (s historií), cíle, poznámky, sdílená nastavení; mazání s pravidly aplikace (CASCADE, odpojení odkazů); účtenky a přílohy pohybu: zobrazení (dešifrování v prohlížeči), nahrání z počítače | záznamy z webu přijal telefon (SyncE2ETest#webRecords), účtenka z telefonu vidět na webu |
 | W3 | Web: offline a instalace | šifrovaná kopie v IndexedDB, zamčení po nečinnosti, PWA, import ZIP zálohy | |
-| T | Lehký TS web (volitelně) | přepínač, základní editace | prochází testovací vektory, nemaže neznámá pole |
+| T1 ✅ | Web v TypeScriptu: základ | `webapp/` (Vite, Svelte 5, TS). Nahrazuje Compose web (W1–W2), který zůstane do dohnání funkcí. Šifrování (vektory `docs/crypto-vectors-v1.json`), kalkulačka a formát částek (vektory z aplikace `docs/calc-vectors.json`, generuje `CalcVectorsTest`), synchronizace + šifrovaná offline kopie v IndexedDB, kurzy ČNB přes server (`/v1/rates/cnb`), Přehled z `dashboard_widgets`, Pohyby v plném rozsahu (filtry, položky, štítky, ID, převody v cizí měně, účtenky, přílohy) | 128 testů (vektory); pohyb upravený na webu přijal telefon (SyncE2ETest#webAccount s webTags/webItem) |
+| T2 | Web TS: účty, kategorie, lidé a dluhy | obrazovky podle aplikace (detail účtu, typy a vlastní pole, skupiny; historie dluhů, splátky, rozpisy, splatnost) | |
+| T3 | Web TS: plány | rozvrh (Schedule, Recurring), výjimky, pozastavení, vzorce, potvrzování; dlaždice Výhled, Čeká, Nejbližší platba | vektory rozvrhu z aplikace |
+| T4 | Web TS: rozpočty, cíle, poznámky, statistiky, kalendář | + dlaždice Rozpočty, Cíle, Splátky; úprava dlaždic Přehledu | |
+| T5 | Web TS: nastavení, PWA, zamčení, import ZIP | sdílená nastavení, instalace, auto-lock, import zálohy; smazat Compose `web/` | |
 | P | PHP server (později) | stejné API | prochází stejné integrační testy |
 
 ## Otevřené otázky
