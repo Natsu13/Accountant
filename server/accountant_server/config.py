@@ -26,6 +26,7 @@ class Config:
     default_quota_mb: int = 2048         # 0 = bez limitu
     min_app_version: int = 0
     web_clients: list[str] = field(default_factory=lambda: ["compose"])
+    web_dir: str = ""                    # složka se sestaveným webem (Compose Wasm) → servíruje se na /
     access_ttl_s: int = 3600
     refresh_ttl_days: int = 90
     tombstone_days: int = 90

@@ -187,7 +187,9 @@ zařízeními stejného typu.
 | S ✅ | Server Python | `server/`: API v1, auth + 2FA + obnova klíčem, režimy single/multi + pozvánky, záznamy s konflikty (baseSeq), soubory, kvóty, `/.well-known`, CLI (verify, users, invite, purge), Docker + Caddy | 13 testů API, ~50 MB RAM; Docker obraz zatím neověřen |
 | A ✅ | Sync v aplikaci | rozdělení nastavení, cesty účtenek, push/pull, konflikty, WorkManager, nastavení, tlačítko + rychlá akce, Stav synchronizace, Stav zabezpečení, volba serveru; soubory jako bloby podle obsahu + kolekce `files` (uid z názvu klíčem), na Wi-Fi stáhne vše, jinak až při otevření | SyncE2ETest (2 testy: data, soubory) proti skutečnému serveru, `verify` OK |
 | L ✅ | Sdílená logika | modul `:shared` (Android + wasmJs): CryptoV1 (libsodium přes ionspin / libsodium.js), Merge, SyncSchema, SyncServers; doménová logika (java.time/BigDecimal) se přenese průběžně v etapě W podle potřeby webu | vektory zelené na Androidu (7) i ve Wasm (7), MergeTest ve Wasm, SyncE2ETest OK |
-| W | Web Compose | rozložení pro velké obrazovky, plná editace, import zálohy, PWA | stejné úpravy z webu i mobilu |
+| W1 ✅ | Web Compose: základ | modul `:web` (Compose 1.13 Wasm), server ho servíruje (`web_dir`), přihlášení + dešifrování v prohlížeči, data v paměti, slučování jako v aplikaci, přehled (zůstatky, skupiny), pohyby seznam + editor vedle sebe (založení, úprava, smazání) | pohyb z webu přijal telefon (SyncE2ETest#webAccount), úprava z telefonu vidět na webu |
+| W2 | Web: další editory | účty, kategorie, plány, dluhy, cíle, nastavení; účtenky (zobrazení, nahrání) | stejné úpravy z webu i mobilu |
+| W3 | Web: offline a instalace | šifrovaná kopie v IndexedDB, zamčení po nečinnosti, PWA, import ZIP zálohy | |
 | T | Lehký TS web (volitelně) | přepínač, základní editace | prochází testovací vektory, nemaže neznámá pole |
 | P | PHP server (později) | stejné API | prochází stejné integrační testy |
 

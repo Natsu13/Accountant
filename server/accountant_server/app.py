@@ -592,6 +592,15 @@ def create_app(cfg: Config) -> FastAPI:
         detail = exc.detail if isinstance(exc.detail, dict) else {"error": "error", "message": str(exc.detail)}
         return JSONResponse(detail, status_code=exc.status_code, headers=getattr(exc, "headers", None))
 
+    # Web na stejné adrese jako API (bez CORS). Mount až po API, takže /v1 a /.well-known mají přednost.
+    if cfg.web_dir:
+        import mimetypes
+        from fastapi.staticfiles import StaticFiles
+        mimetypes.add_type("application/wasm", ".wasm")
+        mimetypes.add_type("text/javascript", ".mjs")
+        mimetypes.add_type("application/manifest+json", ".webmanifest")
+        app.mount("/", StaticFiles(directory=cfg.web_dir, html=True), name="web")
+
     return app
 
 

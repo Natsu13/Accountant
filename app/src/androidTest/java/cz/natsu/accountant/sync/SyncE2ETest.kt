@@ -178,4 +178,23 @@ class SyncE2ETest {
         assertEquals(0, a.engine.pendingCount())
         assertEquals(0, b.engine.pendingCount())
     }
+
+    /**
+     * Ruční kontrola webu: účet připravený skriptem a upravený z prohlížeče.
+     * `-e webEmail … -e webPassword … -e webTitle …` (bez nich se přeskočí).
+     */
+    @Test fun webAccount() = runBlocking {
+        val args = InstrumentationRegistry.getArguments()
+        val email = args.getString("webEmail") ?: return@runBlocking
+        a.auth.login(server!!, email, args.getString("webPassword")!!, "A")
+        val r = a.sync()
+        assertEquals(0, r.errors)
+        val title = args.getString("webTitle")!!
+        assertEquals(args.getString("webAmount")!!.toLong(), a.long("SELECT amount FROM transactions WHERE title = ?", title))
+        assertEquals("Obědy", a.str("SELECT c.name FROM transactions t JOIN categories c ON c.id = t.categoryId WHERE t.title = ?", title))
+        assertEquals("Běžný účet", a.str("SELECT a.name FROM transactions t JOIN accounts a ON a.id = t.accountId WHERE t.title = ?", title))
+        // úprava z telefonu → web ji uvidí
+        a.sql.execSQL("UPDATE transactions SET note = 'z telefonu' WHERE title = ?", arrayOf(title))
+        assertEquals(0, a.sync().errors)
+    }
 }

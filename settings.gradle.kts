@@ -47,3 +47,4 @@ dependencyResolutionManagement {
 rootProject.name = "Accountant"
 include(":app")
 include(":shared")
+include(":web")

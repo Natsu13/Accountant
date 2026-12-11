@@ -28,6 +28,17 @@ Buď nastav `tls_cert` / `tls_key`, nebo server dej za reverzní proxy (Caddy, n
 
 Každé nastavení jde přepsat proměnnou prostředí `ACCOUNTANT_<NÁZEV>` (např. `ACCOUNTANT_MODE=multi`).
 
+### Web
+
+Webová verze (Compose Wasm) běží na stejné adrese jako API, takže není potřeba CORS:
+
+```bash
+./gradlew :web:wasmJsBrowserDistribution          # v kořeni projektu
+ACCOUNTANT_WEB_DIR=web/build/dist/wasmJs/productionExecutable accountant-server serve
+```
+
+Bez `web_dir` server web neservíruje. Data se dešifrují až v prohlížeči.
+
 ## Správa
 
 ```bash
