@@ -2,7 +2,8 @@
 import type { Rec, Vault } from './vault.svelte'
 import { Dec } from './decimal'
 import { fromMinor, toMinor } from './money'
-import { convert, NO_RATES, type CalcContext, type Rates, type Value, evaluateExpression } from './calc'
+import { convert, NO_RATES, type CalcContext, type Rates, type Value } from './calc'
+import { WebModel } from './shared'
 import { dayOfMs, msOfDay, today as todayFn, plusMonths, lengthOfMonth, type Day } from './dates'
 
 export type TxKind = 'EXPENSE' | 'INCOME' | 'TRANSFER' | 'ADJUSTMENT'
@@ -13,7 +14,16 @@ export const str = (f: F, k: string): string | null => (f[k] == null ? null : St
 export const num = (f: F, k: string): number | null => (f[k] == null || f[k] === '' ? null : Number(f[k]))
 export const bool = (f: F, k: string, d = false): boolean => (f[k] == null ? d : f[k] === true || f[k] === 1 || f[k] === '1' || f[k] === 'true')
 
-export interface AccountType { uid: string; name: string; icon: string; sortOrder: number }
+export type FieldKind = 'TEXT' | 'NUMBER' | 'ACCOUNT_NUMBER' | 'DATE' | 'SELECT'
+export interface FieldDef { key: string; label: string; kind: FieldKind; options: string[] }
+export interface AccountType { uid: string; name: string; icon: string; sortOrder: number; fields: FieldDef[]; f: F }
+/** Sloupec s JSON textem (Room TypeConverter) → hodnota. */
+export function jsonCol<T>(f: F, k: string, d: T): T {
+  const v = f[k]
+  if (v == null) return d
+  if (typeof v !== 'string') return v as T
+  try { return JSON.parse(v) as T } catch { return d }
+}
 export interface Account {
   uid: string; alias: string; name: string; typeId: string | null; currency: string; color: number; icon: string | null
   initialBalance: number; inOverview: boolean; archived: boolean; sortOrder: number; groupName: string; note: string; f: F
@@ -64,10 +74,13 @@ export class Finance {
   accountById = new Map<string, Account>(); categoryById = new Map<string, Category>(); typeById = new Map<string, AccountType>()
   personById = new Map<string, Person>(); itemsByTx = new Map<string, TxItem[]>()
   balances = new Map<string, number>()
+  /** Sdílený model (Kotlin): stejné výpočty jako v aplikaci. */
+  model: WebModel
 
   constructor(v: Vault) {
     const all = (c: string) => v.all(c)
-    this.types = all('account_types').map((r) => ({ uid: r.uid, name: str(r.fields, 'name') ?? '?', icon: str(r.fields, 'icon') ?? 'other', sortOrder: num(r.fields, 'sortOrder') ?? 0 })).sort(byOrder)
+    this.types = all('account_types').map((r) => ({ uid: r.uid, name: str(r.fields, 'name') ?? '?', icon: str(r.fields, 'icon') ?? 'other', sortOrder: num(r.fields, 'sortOrder') ?? 0,
+      fields: jsonCol<FieldDef[]>(r.fields, 'fields', []).map((d) => ({ key: d.key, label: d.label, kind: d.kind ?? 'TEXT', options: d.options ?? [] })), f: r.fields })).sort(byOrder)
     this.accounts = all('accounts').map(readAccount).sort(byOrder)
     this.categories = all('categories').map((r) => {
       const f = r.fields
@@ -100,14 +113,11 @@ export class Finance {
     for (const i of this.items) { const l = this.itemsByTx.get(i.transactionId); if (l) l.push(i); else this.itemsByTx.set(i.transactionId, [i]) }
     for (const l of this.itemsByTx.values()) l.sort((a, b) => a.sortOrder - b.sortOrder)
 
-    // Balances.compute
-    for (const a of this.accounts) this.balances.set(a.uid, a.initialBalance)
-    const add = (id: string | null, d: number) => { if (id != null && this.balances.has(id)) this.balances.set(id, this.balances.get(id)! + d) }
-    for (const t of this.txs) {
-      if (t.kind === 'EXPENSE') add(t.accountId, -t.amount)
-      else if (t.kind === 'INCOME' || t.kind === 'ADJUSTMENT') add(t.accountId, t.amount)
-      else { add(t.accountId, -t.amount); add(t.toAccountId, t.toAmount ?? t.amount) }
-    }
+    // Výpočty ze sdíleného modulu (FinanceState jako v aplikaci)
+    const tables = ['account_types', 'accounts', 'categories', 'persons', 'notes', 'planned', 'transactions', 'transaction_items',
+      'debt_imports', 'debt_items', 'debt_sub_items', 'debt_history', 'planned_sub_items', 'planned_exceptions', 'planned_price_changes', 'goals', 'dashboard_widgets']
+    this.model = new WebModel(JSON.stringify(tables.flatMap((c) => all(c).map((r) => ({ c, u: r.uid, f: r.fields })))))
+    for (const a of this.accounts) this.balances.set(a.uid, this.model.balance(a.uid))
   }
 
   balance = (uid: string) => this.balances.get(uid) ?? 0
@@ -139,78 +149,14 @@ export class Finance {
     return [...groups.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0])).map((e) => e[1][0])
   }
 
-  /** Hodnota pro @id (FinanceState.resolveRef). */
-  resolveRef(alias: string, rates: Rates, defaultCurrency: string, allowFormula = true): Value | null {
-    if (alias.startsWith('$')) return this.resolveGroup(alias, rates, defaultCurrency)
-    const a = this.accounts.find((x) => sameAlias(x.alias, alias))
-    if (a) return { amount: fromMinor(this.balance(a.uid), a.currency), currency: a.currency }
-    const t = this.txs.find((x) => sameAlias(x.alias, alias))
-    if (t) { const c = this.currencyOf(t); return { amount: fromMinor(t.amount, c), currency: c } }
-    const p = this.planned.find((x) => sameAlias(x.alias, alias))
-    if (p) {
-      const c = (p.accountId && this.accountById.get(p.accountId)?.currency) || defaultCurrency
-      if (!p.useFormula) return { amount: fromMinor(p.amount, c), currency: c }
-      if (!allowFormula) return null
-      // TODO(plány): datum nejbližšího termínu podle rozvrhu; zatím dnešek
-      for (const comma of [true, false]) {
-        try {
-          const v = evaluateExpression(p.expression, { rates, decimalComma: comma, defaultCurrency, refs: (x) => this.resolveRef(x, rates, defaultCurrency, false) })
-          if (v) return v.currency == null ? { ...v, currency: c } : v
-        } catch { /* zkusit druhý oddělovač */ }
-      }
-      return null
-    }
-    const person = this.persons.find((x) => sameAlias(x.alias, alias))
-    if (person) {
-      let sum = Dec.ZERO
-      for (const d of this.debts) if (d.personId === person.uid) {
-        const v = convert(fromMinor(d.amount, d.currency), d.currency, defaultCurrency, rates)
-        sum = d.direction === 'OWED_TO_ME' ? sum.add(v) : sum.sub(v)
-      }
-      return { amount: sum, currency: defaultCurrency }
-    }
-    return null
-  }
-
-  /** `$`, `$vse`, `$eur`, `$skupina`, `$prijmy`, `$vydaje` (NoteRefs.resolveGroup). */
-  resolveGroup(key: string, rates: Rates, defaultCurrency: string, today: Day = todayFn()): Value | null {
-    const raw = key.replace(/^\$/, '')
-    const k = raw.trim() ? slug(raw) : ''
-    const active = this.accounts.filter((a) => !a.archived)
-    const overview = active.filter((a) => a.inOverview)
-    const sum = (list: Account[], cur: string): Value => {
-      let s = Dec.ZERO
-      for (const a of list) s = s.add(convert(fromMinor(this.balance(a.uid), a.currency), a.currency, cur, rates))
-      return { amount: s, currency: cur }
-    }
-    const flow = (kind: TxKind): Value => {
-      const ids = new Set(overview.map((a) => a.uid))
-      const from = msOfDay({ y: today.y, m: today.m, d: 1 }), to = msOfDay(plusMonths({ y: today.y, m: today.m, d: 1 }, 1))
-      let s = Dec.ZERO
-      for (const t of this.txs) if (t.kind === kind && t.accountId && ids.has(t.accountId) && t.timestamp >= from && t.timestamp < to) {
-        const c = this.currencyOf(t)
-        s = s.add(convert(fromMinor(t.amount, c), c, defaultCurrency, rates))
-      }
-      return { amount: s, currency: defaultCurrency }
-    }
-    if (k === '' || k === 'prehled') return sum(overview, defaultCurrency)
-    if (k === 'vse') return sum(active, defaultCurrency)
-    if (k === 'prijmy') return flow('INCOME')
-    if (k === 'vydaje') return flow('EXPENSE')
-    const byCur = active.filter((a) => a.currency.toLowerCase() === k)
-    if (k.length === 3 && byCur.length) return sum(byCur, byCur[0].currency)
-    const byGroup = active.filter((a) => (a.groupName.trim() && slug(a.groupName) === k) || (a.typeId && slug(this.typeById.get(a.typeId)?.name ?? '') === k))
-    return byGroup.length ? sum(byGroup, defaultCurrency) : null
+  /** Hodnota pro @id a $skupina (FinanceState.resolveRef ve sdíleném modulu). */
+  resolveRef(alias: string, rates: Rates, defaultCurrency: string): Value | null {
+    const v = this.model.resolveRef(alias, (c) => rates(c)?.toPlain() ?? null, defaultCurrency)
+    return v ? { amount: Dec.parse(v.amount), currency: v.currency ?? null } : null
   }
 
   /** Návrh podobného ID pro chybovou hlášku. */
-  refHint(alias: string): string | null {
-    if (alias.startsWith('$')) return null
-    const s = slug(alias)
-    const all = [...this.allAliases()].filter(Boolean)
-    const hit = all.find((a) => slug(a).startsWith(s) || s.startsWith(slug(a)))
-    return hit ? `@${hit}` : null
-  }
+  refHint = (alias: string): string | null => this.model.refHint(alias) ?? null
 
   calcContext(rates: Rates, settings: Settings): CalcContext {
     return { rates, decimalComma: settings.decimalComma, defaultCurrency: settings.defaultCurrency,

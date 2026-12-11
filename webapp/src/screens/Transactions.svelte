@@ -115,13 +115,5 @@
 </div>
 
 <style>
-  .split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
-  .split.editing { grid-template-columns: minmax(0, 1fr) minmax(360px, 520px); }
-  .editor { position: sticky; top: 60px; max-height: calc(100vh - 76px); overflow-y: auto; }
   .filters { padding: 12px; }
-  @media (max-width: 900px) {
-    .split.editing { grid-template-columns: 1fr; }
-    .split.editing .list { display: none; }
-    .editor { position: static; max-height: none; }
-  }
 </style>

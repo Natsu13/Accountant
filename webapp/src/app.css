@@ -54,3 +54,20 @@ textarea.input { resize: vertical; min-height: 64px; }
 .banner.err { background: var(--error-c); color: var(--text); }
 dialog { border: 0; border-radius: 20px; background: var(--surface); color: var(--text); padding: 20px; max-width: min(460px, 92vw); }
 dialog::backdrop { background: #0006; }
+
+/* Seznam vlevo, detail / editor vpravo (na úzkém displeji jen jedno z nich). */
+.split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.split.editing { grid-template-columns: minmax(0, 1fr) minmax(360px, 520px); }
+.editor { position: sticky; top: 60px; max-height: calc(100vh - 76px); overflow-y: auto; }
+@media (max-width: 900px) {
+  .split.editing { grid-template-columns: 1fr; }
+  .split.editing .list { display: none; }
+  .editor { position: static; max-height: none; }
+}
+.swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+.swatches button { width: 26px; height: 26px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
+.swatches button.on { border-color: var(--text); box-shadow: 0 0 0 2px var(--bg) inset; }
+.switch { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+button.list-row { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+button.list-row:hover { background: var(--surface-2); }
+button.list-row.sel { background: var(--primary-c); }

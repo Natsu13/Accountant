@@ -4,6 +4,10 @@
   import Login from './screens/Login.svelte'
   import Dashboard from './screens/Dashboard.svelte'
   import Transactions from './screens/Transactions.svelte'
+  import Accounts from './screens/Accounts.svelte'
+  import AccountTypes from './screens/AccountTypes.svelte'
+  import Categories from './screens/Categories.svelte'
+  import People from './screens/People.svelte'
   import { formatDateTime } from './lib/dates'
 
   const restored = Session.restore()
@@ -12,6 +16,9 @@
   const pages = [
     { path: '/', label: 'Přehled', icon: 'M3 13h8V3H3zm0 8h8v-6H3zm10 0h8V11h-8zm0-18v6h8V3z' },
     { path: '/pohyby', label: 'Pohyby', icon: 'M3 6h18v2H3zm0 5h18v2H3zm0 5h12v2H3z' },
+    { path: '/ucty', label: 'Účty', icon: 'M21 7H3V5h18zm0 2H3v10h18zM5 13h6v2H5z' },
+    { path: '/kategorie', label: 'Kategorie', icon: 'M12 2 6.5 11h11zm5.5 11a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9M3 13.5h8v8H3z' },
+    { path: '/lide', label: 'Lidé', icon: 'M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6m-8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6m0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5C15 14.17 10.33 13 8 13m8 0c-.29 0-.62.02-.97.05C16.19 13.89 17 15.02 17 16.5V19h6v-2.5c0-2.33-4.67-3.5-7-3.5' },
   ]
   let page = $derived(app.route.split('/')[1] ?? '')
   let v = $derived(app.vault)
@@ -24,7 +31,7 @@
     <nav class="rail">
       <div class="brand">Accountant</div>
       {#each pages as p}
-        <a href={'#' + p.path} class:on={('/' + page) === p.path || (p.path === '/' && page === '')}>
+        <a href={'#' + p.path} class:on={('/' + page) === p.path || (p.path === '/ucty' && page === 'typy') || (p.path === '/' && page === '')}>
           <svg viewBox="0 0 24 24" width="22" height="22"><path d={p.icon} fill="currentColor" /></svg>
           <span>{p.label}</span>
         </a>
@@ -51,6 +58,14 @@
           <Dashboard />
         {:else if page === 'pohyby'}
           <Transactions />
+        {:else if page === 'ucty'}
+          <Accounts />
+        {:else if page === 'typy'}
+          <AccountTypes />
+        {:else if page === 'kategorie'}
+          <Categories />
+        {:else if page === 'lide'}
+          <People />
         {:else}
           <p>Stránka neexistuje. <a href="#/" onclick={() => go('/')}>Přehled</a></p>
         {/if}

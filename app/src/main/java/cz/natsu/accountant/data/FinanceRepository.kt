@@ -135,13 +135,7 @@ class FinanceRepository(
     /** Smaže osobu i se všemi jejími dluhy a historií. */
     suspend fun deletePerson(p: Person) = debts.deletePerson(p)
 
-    private fun fmt(minor: Long, currency: String) = Money.format(minor, currency, decimalComma())
-
-    private fun describe(i: DebtItem, sub: List<DebtSubItem>): String = buildList {
-        add(fmt(i.amount, i.currency))
-        if (sub.isNotEmpty()) add("rozpis: " + sub.joinToString { "${it.name} ${fmt(it.amount, i.currency)}" })
-        if (i.note.isNotBlank()) add("poznámka: ${i.note}")
-    }.joinToString(" · ")
+    private fun describe(i: DebtItem, sub: List<DebtSubItem>): String = DebtLog(decimalComma()).describe(i, sub)
 
     suspend fun saveDebtItem(item: DebtItem, sub: List<DebtSubItem>): Long = db.withTransaction {
         val old = state.value.debtItemById[item.id]
@@ -157,22 +151,10 @@ class FinanceRepository(
                     action = HistoryAction.CREATED, itemTitle = item.title, details = describe(item, newSub))
             )
         } else {
-            val changes = buildList {
-                if (old.title != item.title) add("název: ${old.title} → ${item.title}")
-                if (old.amount != item.amount || old.currency != item.currency)
-                    add("částka: ${fmt(old.amount, old.currency)} → ${fmt(item.amount, item.currency)}")
-                if (old.direction != item.direction) add("směr: ${old.direction.label} → ${item.direction.label}")
-                if (old.timestamp != item.timestamp) add("datum změněno")
-                if (old.note != item.note) add("poznámka: ${item.note.ifBlank { "(smazána)" }}")
-                if (old.relatedItemId != item.relatedItemId) add("změněna položka, ke které splátka patří")
-                val so = oldSub.map { it.name to it.amount }
-                val sn = newSub.map { it.name to it.amount }
-                if (so != sn) add("rozpis: " + newSub.joinToString { "${it.name} ${fmt(it.amount, item.currency)}" }
-                    .ifEmpty { "(prázdný)" })
-            }
+            val changes = DebtLog(decimalComma()).changes(old, oldSub, item, newSub)
             if (changes.isNotEmpty()) debts.insertHistory(
                 DebtHistory(personId = item.personId, itemId = id, direction = item.direction,
-                    action = HistoryAction.UPDATED, itemTitle = item.title, details = changes.joinToString("\n"))
+                    action = HistoryAction.UPDATED, itemTitle = item.title, details = changes)
             )
             if (old.paid != item.paid) logPaid(item)
         }
@@ -216,7 +198,7 @@ class FinanceRepository(
     private suspend fun logPaid(item: DebtItem) = debts.insertHistory(
         DebtHistory(personId = item.personId, itemId = item.id, direction = item.direction,
             action = if (item.paid) HistoryAction.PAID else HistoryAction.UNPAID, itemTitle = item.title,
-            details = fmt(item.amount, item.currency))
+            details = DebtLog(decimalComma()).paid(item))
     )
 
     suspend fun setPaid(item: DebtItem, paid: Boolean) = db.withTransaction {

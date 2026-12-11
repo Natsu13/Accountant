@@ -78,18 +78,8 @@ import kotlinx.coroutines.launch
 import java.math.BigDecimal
 
 /** Součet položek dluhu v [currency] (dluhy kladně, splátky záporně) + měny bez kurzu. */
-fun debtSum(items: List<DebtItem>, currency: String, rates: RateProvider): Pair<Long, List<String>> {
-    var sum = BigDecimal.ZERO
-    val missing = mutableSetOf<String>()
-    for (d in items) {
-        try {
-            sum = sum.add(convert(Money.fromMinor(d.amount, d.currency), d.currency, currency, rates))
-        } catch (e: CalcException) {
-            missing += d.currency
-        }
-    }
-    return Money.toMinor(sum, currency) to missing.toList()
-}
+fun debtSum(items: List<DebtItem>, currency: String, rates: RateProvider): Pair<Long, List<String>> =
+    cz.natsu.accountant.data.DebtMath.sum(items, currency, rates)
 
 @Composable
 fun DirectionSwitch(direction: DebtDirection, onChange: (DebtDirection) -> Unit, modifier: Modifier = Modifier) {
