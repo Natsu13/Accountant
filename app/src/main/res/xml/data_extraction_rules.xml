@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+: přihlášení k serveru (klíče z Keystore) se nezálohuje ani nepřenáší na nový telefon. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="sync_account.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="sync_account.xml" />
+    </device-transfer>
+</data-extraction-rules>

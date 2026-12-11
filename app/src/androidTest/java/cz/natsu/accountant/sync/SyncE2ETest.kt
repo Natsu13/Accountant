@@ -1,0 +1,142 @@
+package cz.natsu.accountant.sync
+
+import android.content.ContentValues
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import cz.natsu.accountant.data.AppDatabase
+import cz.natsu.accountant.data.SyncMeta
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.util.UUID
+
+/**
+ * Dvě „zařízení“ (dvě databáze v paměti) synchronizují přes skutečný server.
+ * Spuštění: server v režimu multi/open na počítači a `-e syncServer http://10.0.2.2:8797`.
+ */
+@RunWith(AndroidJUnit4::class)
+class SyncE2ETest {
+    private val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+    private val server = InstrumentationRegistry.getArguments().getString("syncServer")
+
+    private inner class Device(name: String) {
+        val db: AppDatabase = Room.inMemoryDatabaseBuilder(ctx, AppDatabase::class.java)
+            .addCallback(object : RoomDatabase.Callback() {
+                override fun onCreate(db: SupportSQLiteDatabase) = SyncMeta.install(db)
+            }).build()
+        val account = SyncAccount(ctx, "sync_test_$name").also { it.clear() }
+        val dir = File(ctx.cacheDir, "sync_test_$name").apply { mkdirs() }
+        val engine = SyncEngine(db, account, dir)
+        val auth = SyncAuth(account)
+        val sql get() = db.openHelper.writableDatabase
+
+        fun insert(table: String, vararg kv: Pair<String, Any?>): Long {
+            val cv = ContentValues()
+            kv.forEach { (k, v) ->
+                when (v) {
+                    null -> cv.putNull(k); is Long -> cv.put(k, v); is Int -> cv.put(k, v); is String -> cv.put(k, v)
+                    is Double -> cv.put(k, v); else -> error("typ")
+                }
+            }
+            return sql.insert(table, 0, cv)
+        }
+
+        fun str(q: String, vararg args: Any): String? = sql.query(q, args).use { if (it.moveToFirst() && !it.isNull(0)) it.getString(0) else null }
+        fun long(q: String, vararg args: Any): Long = sql.query(q, args).use { it.moveToFirst(); it.getLong(0) }
+        fun sync() = runBlocking { engine.sync() }
+    }
+
+    private lateinit var a: Device
+    private lateinit var b: Device
+
+    @Before fun setUp() {
+        assumeTrue("chybí -e syncServer", server != null)
+        a = Device("a"); b = Device("b")
+    }
+
+    @After fun tearDown() {
+        if (::a.isInitialized) { a.db.close(); b.db.close(); a.account.clear(); b.account.clear() }
+    }
+
+    @Test fun twoDevicesSyncMergeAndDelete() = runBlocking {
+        val email = "e2e-${UUID.randomUUID()}@test.cz"
+        val password = "Tajné heslo s háčky ✓"
+        a.auth.register(server!!, email, password, "A")
+
+        // ---- data na A ----
+        val type = a.insert("account_types", "name" to "Běžný", "icon" to "bank", "fields" to "[]", "sortOrder" to 0)
+        val acc = a.insert("accounts", "alias" to "bezny", "name" to "Běžný účet", "typeId" to type, "currency" to "CZK",
+            "color" to 0, "initialBalance" to 100000L, "initialExpression" to "", "inOverview" to 1, "fieldValues" to "{}",
+            "note" to "", "archived" to 0, "sortOrder" to 0, "createdAt" to 1L, "groupName" to "")
+        val cat = a.insert("categories", "name" to "Jídlo", "color" to 0, "kind" to "EXPENSE", "sortOrder" to 0)
+        val sub = a.insert("categories", "name" to "Obědy", "parentId" to cat, "color" to 0, "kind" to "EXPENSE", "sortOrder" to 1)
+        val tx = a.insert("transactions", "alias" to "t1", "kind" to "EXPENSE", "accountId" to acc, "amount" to -12990L,
+            "categoryId" to sub, "timestamp" to 1_765_000_000_000L, "title" to "Nákup", "note" to "", "expression" to "",
+            "receiptImage" to "/data/user/0/cz.natsu.accountant/files/receipts/abc.jpg", "attachments" to "", "tags" to "")
+        a.insert("transaction_items", "transactionId" to tx, "name" to "Rohlík", "amount" to -390L, "categoryId" to sub,
+            "expression" to "", "sortOrder" to 0)
+        a.insert("dashboard_widgets", "type" to "ACCOUNT", "width" to 2, "height" to 1, "sortOrder" to 0,
+            "config" to """{"accountId":"$acc","period":"THIS_MONTH"}""")
+
+        val r1 = a.sync()
+        assertEquals(7, r1.pushed)
+        assertEquals(0, a.long("SELECT COUNT(*) FROM sync_meta WHERE dirty = 1"))
+
+        // ---- B se přihlásí a stáhne vše ----
+        b.auth.login(server, email, password, "B")
+        val r2 = b.sync()
+        assertEquals(7, r2.pulled)
+        assertEquals(0, r2.errors)
+        assertEquals("Nákup", b.str("SELECT title FROM transactions"))
+        // odkazy přeložené na lokální id B
+        assertEquals("Běžný účet", b.str("SELECT a.name FROM transactions t JOIN accounts a ON a.id = t.accountId"))
+        assertEquals("Obědy", b.str("SELECT c.name FROM transactions t JOIN categories c ON c.id = t.categoryId"))
+        assertEquals("Jídlo", b.str("SELECT p.name FROM categories c JOIN categories p ON p.id = c.parentId WHERE c.name = 'Obědy'"))
+        assertEquals("Rohlík", b.str("SELECT i.name FROM transaction_items i JOIN transactions t ON t.id = i.transactionId"))
+        val bAcc = b.long("SELECT id FROM accounts")
+        assertEquals("""{"accountId":"$bAcc","period":"THIS_MONTH"}""", b.str("SELECT config FROM dashboard_widgets"))
+        // cesta k účtence přepsaná na složku zařízení B
+        assertEquals(File(b.dir, "abc.jpg").absolutePath, b.str("SELECT receiptImage FROM transactions"))
+        assertEquals(0, b.long("SELECT COUNT(*) FROM sync_meta WHERE dirty = 1"))
+
+        // ---- různá pole na obou stranách → sloučí se ----
+        a.sql.execSQL("UPDATE transactions SET title = 'Nákup Albert'")
+        Thread.sleep(5)
+        b.sql.execSQL("UPDATE transactions SET note = 'na víkend'")
+        a.sync(); b.sync(); a.sync()
+        for (d in listOf(a, b)) {
+            assertEquals("Nákup Albert", d.str("SELECT title FROM transactions"))
+            assertEquals("na víkend", d.str("SELECT note FROM transactions"))
+        }
+
+        // ---- stejné pole na obou stranách → vyhraje novější, zapíše se konflikt ----
+        a.sql.execSQL("UPDATE transactions SET amount = -15000")
+        Thread.sleep(20)
+        b.sql.execSQL("UPDATE transactions SET amount = -16000")
+        a.sync()
+        val rb = b.sync()
+        assertEquals(1, rb.conflicts)
+        a.sync()
+        assertEquals(-16000L, a.long("SELECT amount FROM transactions"))
+        assertEquals(-16000L, b.long("SELECT amount FROM transactions"))
+        assertEquals("amount", b.str("SELECT fields FROM sync_conflicts"))
+
+        // ---- smazání na B (s položkami přes CASCADE) ----
+        b.sql.execSQL("DELETE FROM transactions")
+        b.sync(); a.sync()
+        assertEquals(0L, a.long("SELECT COUNT(*) FROM transactions"))
+        assertEquals(0L, a.long("SELECT COUNT(*) FROM transaction_items"))
+        assertNull(a.str("SELECT uid FROM sync_meta WHERE tbl = 'transactions' AND deletedAt IS NULL"))
+        assertEquals(0, a.long("SELECT COUNT(*) FROM sync_meta WHERE dirty = 1"))
+        assertEquals(0, b.long("SELECT COUNT(*) FROM sync_meta WHERE dirty = 1"))
+    }
+}

@@ -1,0 +1,192 @@
+package cz.natsu.accountant.sync
+
+import android.content.ContentValues
+import android.database.Cursor
+import android.database.sqlite.SQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteDatabase
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import java.io.File
+
+/**
+ * Převod řádku tabulky na přenosný JSON a zpět. Přenosný tvar nemá lokální `id`, odkazy jsou `uid`
+ * a soubory jen názvy. Formát záznamu: `{"v":1,"t":<čas změny ms>,"f":{sloupec: hodnota}}`.
+ */
+class RecordCodec(private val db: SupportSQLiteDatabase, private val receiptsDir: File) {
+
+    class Record(val table: String, val uid: String, val time: Long, val fields: Map<String, JsonElement>)
+
+    private val json = Json
+
+    // ---------- uid ↔ lokální id ----------
+
+    fun uidOf(table: String, localId: Long): String? =
+        db.query("SELECT uid FROM sync_meta WHERE tbl = ? AND localId = ?", arrayOf<Any>(table, localId))
+            .use { if (it.moveToFirst()) it.getString(0) else null }
+
+    /** Lokální id živého (nesmazaného) řádku s daným uid. */
+    fun localIdOf(table: String, uid: String): Long? =
+        db.query("SELECT localId FROM sync_meta WHERE tbl = ? AND uid = ? AND deletedAt IS NULL", arrayOf<Any>(table, uid))
+            .use { if (it.moveToFirst()) it.getLong(0) else null }
+
+    // ---------- řádek → JSON ----------
+
+    fun read(table: String, localId: Long): Map<String, JsonElement>? =
+        db.query("SELECT * FROM $table WHERE id = ?", arrayOf<Any>(localId)).use { c ->
+            if (!c.moveToFirst()) return null
+            val out = LinkedHashMap<String, JsonElement>()
+            for (i in 0 until c.columnCount) {
+                val name = c.getColumnName(i)
+                if (name == "id") continue
+                out[name] = exportValue(table, name, cell(c, i))
+            }
+            out
+        }
+
+    private fun cell(c: Cursor, i: Int): JsonElement = when (c.getType(i)) {
+        Cursor.FIELD_TYPE_NULL -> JsonNull
+        Cursor.FIELD_TYPE_INTEGER -> JsonPrimitive(c.getLong(i))
+        Cursor.FIELD_TYPE_FLOAT -> JsonPrimitive(c.getDouble(i))
+        else -> JsonPrimitive(c.getString(i))
+    }
+
+    private fun exportValue(table: String, col: String, v: JsonElement): JsonElement {
+        if (v is JsonNull) return v
+        SyncSchema.REFS[table]?.get(col)?.let { target ->
+            val id = v.jsonPrimitive.longOrNull ?: return JsonNull
+            return uidOf(target, id)?.let(::JsonPrimitive) ?: JsonNull
+        }
+        if (col in SyncSchema.FILE_COLUMNS[table].orEmpty()) return JsonPrimitive(File(v.jsonPrimitive.content).name)
+        if (col in SyncSchema.FILE_LIST_COLUMNS[table].orEmpty()) {
+            return JsonPrimitive(v.jsonPrimitive.content.lines().filter { it.isNotBlank() }.joinToString("\n") { File(it).name })
+        }
+        if (table == "dashboard_widgets" && col == "config") return JsonPrimitive(mapConfig(v.jsonPrimitive.content, export = true))
+        return v
+    }
+
+    private fun mapConfig(text: String, export: Boolean): String {
+        val obj = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return text
+        val out = obj.mapValues { (k, v) ->
+            val target = SyncSchema.WIDGET_CONFIG_REFS[k] ?: return@mapValues v
+            val s = (v as? JsonPrimitive)?.content ?: return@mapValues v
+            val mapped = if (export) s.toLongOrNull()?.let { uidOf(target, it) } else localIdOf(target, s)?.toString()
+            mapped?.let(::JsonPrimitive) ?: JsonNull
+        }.filterValues { it !is JsonNull }
+        return JsonObject(out).toString()
+    }
+
+    fun encode(r: Record): ByteArray =
+        JsonObject(mapOf("v" to JsonPrimitive(1), "t" to JsonPrimitive(r.time), "f" to JsonObject(r.fields)))
+            .toString().encodeToByteArray()
+
+    fun decode(table: String, uid: String, bytes: ByteArray): Record {
+        val o = json.parseToJsonElement(bytes.decodeToString()).jsonObject
+        val v = o["v"]?.jsonPrimitive?.longOrNull ?: 0
+        if (v != 1L) throw IllegalStateException("neznámá verze záznamu $v")
+        return Record(table, uid, o["t"]?.jsonPrimitive?.longOrNull ?: 0, o.getValue("f").jsonObject)
+    }
+
+    // ---------- JSON → řádek ----------
+
+    /** Sloupce tabulky v lokální DB (záznam ze serveru může mít víc polí z novější verze aplikace). */
+    private val columns = HashMap<String, Map<String, Pair<String, Boolean>>>()
+
+    private fun columnsOf(table: String) = columns.getOrPut(table) {
+        db.query("PRAGMA table_info($table)").use { c ->
+            buildMap {
+                while (c.moveToNext()) put(
+                    c.getString(c.getColumnIndexOrThrow("name")),
+                    c.getString(c.getColumnIndexOrThrow("type")).uppercase() to (c.getInt(c.getColumnIndexOrThrow("notnull")) == 1),
+                )
+            }
+        }
+    }
+
+    /**
+     * Zapíše záznam do tabulky (vloží nebo přepíše). Odkaz na řádek, který lokálně ještě není,
+     * se dočasně vynechá a vrátí se v [unresolved] — doplní se druhým průchodem.
+     * Vrací lokální id, nebo null, když řádek nejde zapsat (chybí povinný rodič).
+     */
+    fun write(r: Record, unresolved: MutableList<Pair<Record, Long>>): Long? {
+        val cols = columnsOf(r.table)
+        val cv = ContentValues()
+        var missing = false
+        for ((col, value) in r.fields) {
+            val (type, notNull) = cols[col] ?: continue
+            if (col == "id") continue
+            val target = SyncSchema.REFS[r.table]?.get(col)
+            if (target != null && value !is JsonNull) {
+                val id = localIdOf(target, value.jsonPrimitive.content)
+                if (id == null) {
+                    missing = true
+                    if (notNull) cv.put(col, 0L) else cv.putNull(col)
+                } else cv.put(col, id)
+                continue
+            }
+            put(cv, col, importValue(r.table, col, value), type)
+        }
+        val existing = localIdOf(r.table, r.uid)
+        val id = try {
+            if (existing != null) {
+                db.update(r.table, SQLiteDatabase.CONFLICT_ABORT, cv, "id = ?", arrayOf(existing))
+                existing
+            } else {
+                // uid mohl patřit dřív smazanému řádku → uvolnit ho pro nový řádek
+                db.delete("sync_meta", "uid = ? AND deletedAt IS NOT NULL", arrayOf(r.uid))
+                val newId = db.insert(r.table, SQLiteDatabase.CONFLICT_ABORT, cv)
+                db.execSQL("UPDATE sync_meta SET uid = ? WHERE tbl = ? AND localId = ?", arrayOf<Any>(r.uid, r.table, newId))
+                newId
+            }
+        } catch (e: android.database.sqlite.SQLiteConstraintException) {
+            return null // např. chybí povinný rodič (smazaný na serveru)
+        }
+        if (missing) unresolved += r to id
+        return id
+    }
+
+    /** Druhý průchod: doplní odkazy na řádky, které přišly později ve stejné dávce. */
+    fun fixRefs(r: Record, localId: Long) {
+        val cv = ContentValues()
+        SyncSchema.REFS[r.table].orEmpty().forEach { (col, target) ->
+            val v = r.fields[col] ?: return@forEach
+            if (v is JsonNull) return@forEach
+            localIdOf(target, v.jsonPrimitive.content)?.let { cv.put(col, it) }
+        }
+        if (cv.size() > 0) db.update(r.table, SQLiteDatabase.CONFLICT_IGNORE, cv, "id = ?", arrayOf(localId))
+    }
+
+    private fun importValue(table: String, col: String, v: JsonElement): JsonElement {
+        if (v is JsonNull) return v
+        val s = v.jsonPrimitive.content
+        if (col in SyncSchema.FILE_COLUMNS[table].orEmpty()) return JsonPrimitive(File(receiptsDir, File(s).name).absolutePath)
+        if (col in SyncSchema.FILE_LIST_COLUMNS[table].orEmpty()) {
+            return JsonPrimitive(s.lines().filter { it.isNotBlank() }.joinToString("\n") { File(receiptsDir, File(it).name).absolutePath })
+        }
+        if (table == "dashboard_widgets" && col == "config") return JsonPrimitive(mapConfig(s, export = false))
+        return v
+    }
+
+    private fun put(cv: ContentValues, col: String, v: JsonElement, type: String) {
+        if (v is JsonNull) { cv.putNull(col); return }
+        val p = v.jsonPrimitive
+        when {
+            type.contains("INT") -> p.longOrNull?.let { cv.put(col, it) } ?: p.booleanOrNull?.let { cv.put(col, if (it) 1L else 0L) }
+                ?: cv.put(col, p.content)
+            type.contains("REAL") || type.contains("FLOA") || type.contains("DOUB") -> p.doubleOrNull?.let { cv.put(col, it) }
+                ?: cv.putNull(col)
+            else -> cv.put(col, p.content)
+        }
+    }
+
+    fun delete(table: String, localId: Long) {
+        db.delete(table, "id = ?", arrayOf(localId))
+    }
+}

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  HTTP bez šifrování je povolené jen proto, aby šel vlastní server v domácí síti (192.168.x, 10.x, localhost).
+  Kde se smí HTTP použít, hlídá kód: SyncApi.isAllowedUrl (jinak jen HTTPS). Ostatní části aplikace používají HTTPS.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

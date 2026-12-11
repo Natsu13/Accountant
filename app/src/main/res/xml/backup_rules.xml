@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 a starší: přihlášení k serveru (klíče z Keystore) se nezálohuje, jinde by nešlo dešifrovat. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="sync_account.xml" />
+</full-backup-content>

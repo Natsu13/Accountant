@@ -11,6 +11,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * se zachytí každý zápis včetně kaskádového mazání. `dirty = 1` = změna čeká na odeslání;
  * synchronizace ho po odeslání nebo po zapsání změn ze serveru vynuluje.
  *
+ * `serverSeq` = pořadí poslední verze na serveru (posílá se jako baseSeq), `base` = JSON té verze (společný předek
+ * pro slučování po polích při konfliktu).
+ *
  * Room tabulku ani triggery nezná a nekontroluje je; vytváří se v migraci 20→21 a při založení nové DB.
  */
 object SyncMeta {
@@ -37,8 +40,20 @@ object SyncMeta {
                 updatedAt INTEGER NOT NULL, deletedAt INTEGER, dirty INTEGER NOT NULL DEFAULT 1,
                 PRIMARY KEY (tbl, localId))"""
         )
+        // doplněné sloupce (etapa A): seq záznamu na serveru a poslední synchronizovaná verze (pro slučování po polích)
+        val cols = db.query("PRAGMA table_info(sync_meta)").use { c ->
+            buildSet { while (c.moveToNext()) add(c.getString(c.getColumnIndexOrThrow("name"))) }
+        }
+        if ("serverSeq" !in cols) db.execSQL("ALTER TABLE sync_meta ADD COLUMN serverSeq INTEGER NOT NULL DEFAULT 0")
+        if ("base" !in cols) db.execSQL("ALTER TABLE sync_meta ADD COLUMN base TEXT")
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_sync_meta_uid ON sync_meta (uid)")
         db.execSQL("CREATE INDEX IF NOT EXISTS index_sync_meta_dirty ON sync_meta (dirty)")
+        // pole, kde při synchronizaci vyhrála jedna strana nad druhou (pro obrazovku Stav synchronizace)
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS sync_conflicts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, tbl TEXT NOT NULL, uid TEXT NOT NULL,
+                fields TEXT NOT NULL, kept TEXT NOT NULL, lost TEXT NOT NULL)"""
+        )
         for (t in TABLES) {
             // minSdk 26 = SQLite 3.18, bez UPSERT → INSERT OR IGNORE + UPDATE.
             // REPLACE (stejné id) zachová uid; AUTOINCREMENT zaručí, že nový záznam nedostane id smazaného.
