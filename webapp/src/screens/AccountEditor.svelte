@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../components/Icon.svelte'
   // Editor účtu (AccountEditScreen): typ a jeho vlastní pole, měna, počáteční zůstatek výrazem, barvy kalendáře, skupina.
   import { untrack } from 'svelte'
   import { app, go } from '../lib/state.svelte'
@@ -79,7 +80,7 @@
 <div class="col">
   <div class="row">
     <h2 class="grow">{e ? 'Upravit účet' : 'Nový účet'}</h2>
-    <button class="icon-btn" aria-label="Zavřít" onclick={() => go(e ? '/ucty/' + e.uid : '/ucty')}>✕</button>
+    <button class="icon-btn" aria-label="Zavřít" onclick={() => go(e ? '/ucty/' + e.uid : '/ucty')}><Icon name="close" /></button>
   </div>
   <label class="field"><span>Název</span><input class="input" bind:value={name} /></label>
   <label class="field"><span>ID pro výpočty</span>
@@ -90,9 +91,7 @@
   {#each type?.fields ?? [] as fd}
     {#if fd.kind === 'SELECT'}
       <label class="field"><span>{fd.label}</span>
-        <select class="input" value={values[fd.key] ?? ''} onchange={(ev) => (values[fd.key] = ev.currentTarget.value)}>
-          <option value="">—</option>{#each fd.options as o}<option value={o}>{o}</option>{/each}
-        </select></label>
+        <Pick value={values[fd.key] ?? ''} onchange={(v) => (values[fd.key] = v)} options={[{ value: '', label: '—' }, ...fd.options.map((o) => ({ value: o, label: o }))]} /></label>
     {:else}
       <label class="field"><span>{fd.label}</span>
         <input class="input" type={fd.kind === 'DATE' ? 'date' : 'text'} inputmode={fd.kind === 'NUMBER' ? 'decimal' : undefined}
@@ -100,7 +99,7 @@
     {/if}
   {/each}
   <label class="field"><span>Měna</span>
-    <select class="input" bind:value={currency}>{#each currencies as c}<option value={c}>{c} ({symbol(c)})</option>{/each}</select></label>
+    <Pick value={currency} onchange={(v) => (currency = v)} options={currencies.map((c) => ({ value: c, label: `${c} (${symbol(c)})` }))} /></label>
   <AmountField bind:value={initial} {currency} label="Počáteční zůstatek" allowNegative />
   <div class="field"><span>Barva</span><ColorPick value={color} onchange={(c) => (color = c)} /></div>
   <label class="switch"><input type="checkbox" bind:checked={inOverview} /> Zobrazit v přehledu a kalendáři</label>
@@ -114,13 +113,13 @@
   <label class="field"><span>Poznámka</span><textarea class="input" rows="2" bind:value={note}></textarea></label>
   {#if error}<p class="err">{error}</p>{/if}
   <div class="row">
-    <button class="btn primary grow" onclick={save}>Uložit</button>
-    {#if e}<button class="btn danger" onclick={() => (confirmDelete = true)}>Smazat</button>{/if}
+    <button class="btn primary grow" onclick={save}><Icon name="save" />Uložit</button>
+    {#if e}<button class="btn danger" onclick={() => (confirmDelete = true)}><Icon name="delete" />Smazat</button>{/if}
   </div>
   {#if confirmDelete && e}
     <div class="banner err col">
       <span>Smaže se účet „{e.name}“{txCount ? ` i s ${txCount} pohyby` : ''}. Nejde to vrátit. Pokud ho jen nechceš vidět, zapni „Archivovaný“.</span>
-      <div class="row"><button class="btn danger" onclick={remove}>Smazat</button><button class="btn" onclick={() => (confirmDelete = false)}>Zrušit</button></div>
+      <div class="row"><button class="btn danger" onclick={remove}><Icon name="delete" />Smazat</button><button class="btn" onclick={() => (confirmDelete = false)}><Icon name="close" />Zrušit</button></div>
     </div>
   {/if}
 </div>

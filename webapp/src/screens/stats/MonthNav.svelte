@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../../components/Icon.svelte'
   // Přepínání rozpočtového měsíce (dopředu nejvýš do aktuálního).
   import { app } from '../../lib/state.svelte'
   let { y = $bindable(), m = $bindable() }: { y: number; m: number } = $props()
@@ -9,9 +10,9 @@
 </script>
 
 <div class="row nav">
-  <button class="btn" onclick={() => shift(-1)} aria-label="Předchozí měsíc">‹</button>
+  <button class="btn" onclick={() => shift(-1)} aria-label="Předchozí měsíc"><Icon name="left" /></button>
   <b class="grow center">{name[0].toUpperCase() + name.slice(1)}</b>
-  <button class="btn" onclick={() => shift(1)} disabled={atEnd} aria-label="Další měsíc">›</button>
+  <button class="btn" onclick={() => shift(1)} disabled={atEnd} aria-label="Další měsíc"><Icon name="right" /></button>
 </div>
 
 <style>.nav { max-width: 520px; } .center { text-align: center; }</style>

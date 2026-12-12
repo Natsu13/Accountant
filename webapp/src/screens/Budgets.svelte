@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../components/Icon.svelte'
   // Rozpočty (BudgetsScreen): měsíc (s posunutým začátkem), čerpání podle kategorií, odhad na konec měsíce.
   import { app, go } from '../lib/state.svelte'
   import { formatMoney } from '../lib/money'
@@ -46,9 +47,9 @@
 <section class="col narrow">
   <h1>Rozpočty</h1>
   <div class="row">
-    <button class="icon-btn" aria-label="Předchozí měsíc" onclick={() => shift(-1)}>‹</button>
+    <button class="icon-btn" aria-label="Předchozí měsíc" onclick={() => shift(-1)}><Icon name="left" /></button>
     <b class="grow center">{label}</b>
-    <button class="icon-btn" aria-label="Další měsíc" onclick={() => shift(1)}>›</button>
+    <button class="icon-btn" aria-label="Další měsíc" onclick={() => shift(1)}><Icon name="right" /></button>
   </div>
   {#if total}{@render row('Celkem', null, total, null)}<hr />{/if}
   {#if !list.length}<p class="muted">Zatím nemáš žádný rozpočet. Klikni na kategorii níže a nastav jí měsíční limit.</p>{/if}

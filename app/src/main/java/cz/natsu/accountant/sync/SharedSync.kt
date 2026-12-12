@@ -27,7 +27,7 @@ class SharedSync(private val context: Context, private val settings: SettingsRep
         /** Klíče nastavení společné pro všechna zařízení (viz docs/sync-design.md). */
         val SHARED_KEYS = listOf(
             "defaultCurrency", "decimalMode", "budgetStartDay", "accountGroup", "accountSort", "autoRates", "ratesPer100",
-            "totalGreen", "totalRed", "thresholdsSet", "optimistic", "reminderDays", "calendarAccounts",
+            "totalGreen", "totalRed", "thresholdsSet", "optimistic", "reminderDays", "calendarAccounts", "appIcon",
         )
         private const val ALIAS_PREFS = "item_aliases"
         private const val ALIAS_KEY = "aliases"

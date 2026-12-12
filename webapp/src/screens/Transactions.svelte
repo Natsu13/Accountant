@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../components/Icon.svelte'
   // Pohyby (TransactionsScreen): účet, hledání, filtry (typ, období, kategorie, štítek, s účtenkou), součty, seskupení po dnech.
   import { app, go } from '../lib/state.svelte'
   import { PERIOD_LABEL, TX_KIND_LABEL, hasTag, periodRange, type Period, type TxKind } from '../lib/finance'
@@ -64,12 +65,12 @@
   <section class="list col">
     <div class="row wrap">
       <h1 class="grow">Pohyby</h1>
-      <button class="btn primary" onclick={() => go('/pohyby/novy')}>+ Nový pohyb</button>
+      <button class="btn primary" onclick={() => go('/pohyby/novy')}><Icon name="add" />Nový pohyb</button>
     </div>
     <Pick options={accountOpts} value={account} onchange={(v) => (account = v)} />
     <div class="row">
       <input class="input grow" placeholder="Hledat" bind:value={query} title="Hledá v názvu, poznámce, štítcích, kategorii, účtu, ID a částce (např. „970“)." />
-      <button class="btn" class:primary={active > 0} onclick={() => (showFilters = !showFilters)}>Filtry{active ? ` (${active})` : ''}</button>
+      <button class="btn" class:primary={active > 0} onclick={() => (showFilters = !showFilters)}><Icon name="filter" />Filtry{active ? ` (${active})` : ''}</button>
     </div>
     {#if showFilters || active > 0}
       <div class="col card filters">
@@ -86,7 +87,7 @@
           <div class="chips">{#each tagCounts.slice(0, 20) as t}<button class="chip" class:on={tag === t} onclick={() => (tag = tag === t ? null : t)}>#{t}</button>{/each}</div>
         {/if}
         <div class="chips"><button class="chip" class:on={withReceipt} onclick={() => (withReceipt = !withReceipt)}>Jen s účtenkou / přílohou</button>
-          {#if active}<button class="btn text right" onclick={clear}>Zrušit filtry</button>{/if}</div>
+          {#if active}<button class="btn text right" onclick={clear}><Icon name="close" />Zrušit filtry</button>{/if}</div>
       </div>
     {/if}
     {#if query.trim() || active > 0}
@@ -102,7 +103,7 @@
           {/each}
         {/if}
       {/each}
-      {#if groups.length > limit}<button class="btn" onclick={() => (limit += 300)}>Načíst starší</button>{/if}
+      {#if groups.length > limit}<button class="btn" onclick={() => (limit += 300)}><Icon name="expand" />Načíst starší</button>{/if}
     </div>
   </section>
   {#if editing}

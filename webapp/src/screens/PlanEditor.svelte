@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../components/Icon.svelte'
   // Editor plánu (PlannedEditor): druh, účty, kategorie, pevná částka nebo vzorec, opakování, rozmezí, konec, navázání na výplatu, rozpis.
   import { untrack } from 'svelte'
   import { app, go } from '../lib/state.svelte'
@@ -103,7 +104,7 @@
 
 <div class="col">
   <div class="row"><h2 class="grow">{e ? 'Upravit plán' : 'Nový plán'}</h2>
-    <button class="icon-btn" aria-label="Zavřít" onclick={() => go(e ? '/plany/' + e.uid : '/plany')}>✕</button></div>
+    <button class="icon-btn" aria-label="Zavřít" onclick={() => go(e ? '/plany/' + e.uid : '/plany')}><Icon name="close" /></button></div>
   <div class="seg">{#each ['EXPENSE', 'INCOME', 'TRANSFER'] as k}<button class:on={kind === k} onclick={() => (kind = k as TxKind)}>{TX_KIND_LABEL[k as TxKind]}</button>{/each}</div>
   <label class="field"><span>Název</span><input class="input" bind:value={title} /></label>
   <Pick label={transfer ? 'Z účtu' : 'Účet'} value={accountId} onchange={(v) => (accountId = v)}
@@ -132,14 +133,14 @@
     <label class="field"><span>Platí od</span><input class="input" type="date" bind:value={start} /></label>
   {:else}
     <label class="field"><span>{recurrence === 'NONE' ? 'Datum' : 'První termín'}</span><input class="input" type="date" bind:value={start} /></label>
-    <select class="input" bind:value={recurrence} aria-label="Opakování">{#each Object.entries(RECURRENCE) as [k, [l]]}<option value={k}>{l}</option>{/each}</select>
+    <Pick ariaLabel="Opakování" value={recurrence} onchange={(v) => (recurrence = v)} options={Object.entries(RECURRENCE).map(([k, [l]]) => ({ value: k, label: l }))} />
     {#if recurrence !== 'NONE'}
       <label class="field"><span>Každých ({RECURRENCE[recurrence][1]})</span><input class="input" inputmode="numeric" bind:value={interval} /></label>
     {/if}
   {/if}
   <label class="field"><span>Rozmezí – může přijít až o N dní později</span><input class="input" inputmode="numeric" bind:value={windowDays} placeholder="0" /></label>
   {#if recurrence !== 'NONE' || followSrc}
-    <select class="input" bind:value={endType} aria-label="Konec">{#each Object.entries(END_TYPE).filter(([k]) => !followSrc || k !== 'COUNT') as [k, l]}<option value={k}>{l}</option>{/each}</select>
+    <Pick ariaLabel="Konec" value={endType} onchange={(v) => (endType = v)} options={Object.entries(END_TYPE).filter(([k]) => !followSrc || k !== 'COUNT').map(([k, l]) => ({ value: k, label: l }))} />
     {#if endType === 'DATE'}<label class="field"><span>Poslední termín</span><input class="input" type="date" bind:value={endDate} /></label>{/if}
     {#if endType === 'COUNT'}<label class="field"><span>Počet opakování</span><input class="input" inputmode="numeric" bind:value={endCount} /></label>{/if}
   {/if}
@@ -156,19 +157,19 @@
     {#each subs as x, i}
       <div class="row"><input class="input grow" placeholder="Položka" bind:value={x.name} />
         <input class="input num subw" placeholder="Částka" bind:value={x.expr} class:bad={!!subEvals[i]?.error} />
-        <button class="icon-btn" aria-label="Odebrat" onclick={() => subs.splice(i, 1)}>✕</button></div>
+        <button class="icon-btn" aria-label="Odebrat" onclick={() => subs.splice(i, 1)}><Icon name="close" /></button></div>
     {/each}
-    <div class="row wrap"><button class="btn" onclick={() => subs.push({ name: '', expr: '' })}>+ Přidat položku</button>
-      {#if subs.length && !useFormula}<button class="btn text" onclick={() => (amount = toInput(subSum, currency, s.decimalComma))}>Částka = součet ({formatMoney(subSum, currency, s.decimalComma)})</button>{/if}</div>
+    <div class="row wrap"><button class="btn" onclick={() => subs.push({ name: '', expr: '' })}><Icon name="add" />Přidat položku</button>
+      {#if subs.length && !useFormula}<button class="btn text" onclick={() => (amount = toInput(subSum, currency, s.decimalComma))}><Icon name="check" />Částka = součet ({formatMoney(subSum, currency, s.decimalComma)})</button>{/if}</div>
   {/if}
   {#if e}<label class="switch"><input type="checkbox" bind:checked={active} /> Aktivní</label>{/if}
   {#if error}<p class="err">{error}</p>{/if}
-  <div class="row"><button class="btn primary grow" onclick={save}>Uložit</button>
-    {#if e}<button class="btn danger" onclick={() => (confirmDelete = true)}>Smazat</button>{/if}</div>
+  <div class="row"><button class="btn primary grow" onclick={save}><Icon name="save" />Uložit</button>
+    {#if e}<button class="btn danger" onclick={() => (confirmDelete = true)}><Icon name="delete" />Smazat</button>{/if}</div>
   {#if confirmDelete && e}
     <div class="banner err col"><span>„{e.title}“ se smaže i s výjimkami. Už potvrzené pohyby zůstanou.{followers ? ` Navázané plány (${followers}) poběží dál samy se stejným opakováním.` : ''}</span>
-      <div class="row"><button class="btn danger" onclick={() => { deletePlanned(e.uid); go('/plany') }}>Smazat</button>
-        <button class="btn" onclick={() => (confirmDelete = false)}>Zrušit</button></div></div>
+      <div class="row"><button class="btn danger" onclick={() => { deletePlanned(e.uid); go('/plany') }}><Icon name="delete" />Smazat</button>
+        <button class="btn" onclick={() => (confirmDelete = false)}><Icon name="close" />Zrušit</button></div></div>
   {/if}
 </div>
 

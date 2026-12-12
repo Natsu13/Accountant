@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon from './Icon.svelte'
+  import DropZone from './DropZone.svelte'
   // Účtenka (fotka) a přílohy pohybu: zobrazení po dešifrování, nahrání z počítače (ui AttachmentsSection, ReceiptPreview).
   import { app } from '../lib/state.svelte'
   let { receipt = $bindable(), attachments = $bindable(), showReceipt = true }:
@@ -24,18 +26,9 @@
     } catch (e) { errors[name] = 'Soubor nejde načíst: ' + ((e as Error).message ?? e) }
   }
   $effect(() => { if (receipt && showReceipt) load(receipt) })
+  $effect(() => { for (const a of attachments) if (isImage(a)) load(a) })
 
-  function choose(accept: string): Promise<File | null> {
-    return new Promise((ok) => {
-      const i = document.createElement('input')
-      i.type = 'file'; i.accept = accept
-      i.onchange = () => ok(i.files?.[0] ?? null)
-      i.click()
-    })
-  }
-  async function upload(accept: string): Promise<string | null> {
-    const f = await choose(accept)
-    if (!f) return null
+  async function upload(f: File): Promise<string | null> {
     busy = true
     try {
       const name = `web_${Date.now()}_${f.name.replace(/[^\w.\-]+/g, '_')}`
@@ -45,6 +38,9 @@
       return name
     } catch (e) { alert('Nahrání selhalo: ' + ((e as Error).message ?? e)); return null } finally { busy = false }
   }
+  async function addAttachments(files: File[]) {
+    for (const f of files) { const n = await upload(f); if (n && !attachments.includes(n)) attachments = [...attachments, n] }
+  }
   async function open(name: string) { await load(name); if (urls[name]) window.open(urls[name], '_blank') }
 </script>
 
@@ -52,31 +48,46 @@
   <div class="col">
     <h3>Účtenka</h3>
     {#if receipt}
-      {#if urls[receipt]}
-        <button type="button" class="img" onclick={() => open(receipt!)} title="Otevřít v plné velikosti"><img src={urls[receipt]} alt="Účtenka" /></button>
-      {:else if errors[receipt]}<div class="banner">{errors[receipt]}</div>
-      {:else}<div class="muted small">Načítám účtenku…</div>{/if}
+      <div class="receipt">
+        {#if urls[receipt]}
+          <button type="button" class="img" onclick={() => open(receipt!)} title="Otevřít v plné velikosti"><img src={urls[receipt]} alt="Účtenka" /></button>
+        {:else if errors[receipt]}<div class="banner">{errors[receipt]}</div>
+        {:else}<div class="muted small">Načítám účtenku…</div>{/if}
+        <button type="button" class="icon-btn over" aria-label="Odebrat účtenku" title="Odebrat účtenku" onclick={() => (receipt = null)}><Icon name="delete" /></button>
+      </div>
     {/if}
-    <div class="row">
-      <button type="button" class="btn" disabled={busy} onclick={async () => { const n = await upload('image/*'); if (n) receipt = n }}>{receipt ? 'Vyměnit fotku' : 'Nahrát fotku účtenky'}</button>
-      {#if receipt}<button type="button" class="btn danger" onclick={() => (receipt = null)}>Odebrat</button>{/if}
-    </div>
+    <DropZone accept="image/*" label={receipt ? 'Vyměnit fotku účtenky' : 'Nahrát fotku účtenky'} hint="obrázek" compact={!!receipt} {busy}
+      onfiles={async ([f]) => { const n = await upload(f); if (n) receipt = n }} />
   </div>
 {/if}
 <div class="col">
   <h3>Přílohy</h3>
-  {#each attachments as a, i}
-    <div class="row">
-      <span>{isImage(a) ? '🖼' : mime(a) === 'application/pdf' ? '📄' : '📎'}</span>
-      <button type="button" class="btn text grow ell" style="justify-content:flex-start" onclick={() => open(a)}>{short(a)}</button>
-      {#if errors[a]}<span class="err small">{errors[a]}</span>{/if}
-      <button type="button" class="icon-btn" aria-label="Odebrat přílohu" onclick={() => (attachments = attachments.filter((_, j) => j !== i))}>✕</button>
+  {#if attachments.length}
+    <div class="files">
+      {#each attachments as a, i}
+        <div class="file">
+          <button type="button" class="thumb" onclick={() => open(a)} title="Otevřít">
+            {#if isImage(a) && urls[a]}<img src={urls[a]} alt="" />{:else}<Icon name={isImage(a) ? 'image' : 'file'} size={26} />{/if}
+          </button>
+          <button type="button" class="name ell" onclick={() => open(a)}>{short(a)}</button>
+          {#if errors[a]}<span class="err small">{errors[a]}</span>{/if}
+          <button type="button" class="icon-btn" aria-label="Odebrat přílohu" title="Odebrat" onclick={() => (attachments = attachments.filter((_, j) => j !== i))}><Icon name="close" /></button>
+        </div>
+      {/each}
     </div>
-  {/each}
-  <div><button type="button" class="btn" disabled={busy} onclick={async () => { const n = await upload('image/*,application/pdf'); if (n && !attachments.includes(n)) attachments = [...attachments, n] }}>{busy ? 'Nahrávám…' : '+ Přidat přílohu'}</button></div>
+  {/if}
+  <DropZone accept="image/*,application/pdf" multiple label="Přidat přílohy" hint="obrázky a PDF" compact={attachments.length > 0} {busy} onfiles={addAttachments} />
 </div>
 
 <style>
-  .img { border: 1px solid var(--outline); border-radius: 10px; padding: 0; background: var(--surface-2); cursor: zoom-in; max-width: 100%; overflow: hidden; }
+  .receipt { position: relative; width: fit-content; max-width: 100%; }
+  .receipt .over { position: absolute; top: 8px; right: 8px; background: var(--surface); box-shadow: 0 2px 8px #0003; }
+  .img { border: 1px solid var(--outline); border-radius: 14px; padding: 0; background: var(--surface-2); cursor: zoom-in; max-width: 100%; overflow: hidden; display: block; }
   .img img { display: block; max-width: 100%; max-height: 420px; margin: auto; }
+  .files { display: flex; flex-direction: column; gap: 6px; }
+  .file { display: flex; align-items: center; gap: 10px; padding: 6px; border: 1px solid var(--outline); border-radius: 12px; background: var(--surface); }
+  .thumb { width: 44px; height: 44px; border-radius: 8px; border: 0; background: var(--surface-3); display: grid; place-items: center; overflow: hidden; cursor: pointer; color: var(--muted); flex: none; padding: 0; }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .name { flex: 1; border: 0; background: none; text-align: left; cursor: pointer; padding: 0; color: var(--text); }
+  .name:hover { color: var(--primary); text-decoration: underline; }
 </style>

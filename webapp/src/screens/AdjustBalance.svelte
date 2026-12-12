@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../components/Icon.svelte'
   // Oprava zůstatku (AdjustBalanceDialog): nový zůstatek → pohyb „Oprava zůstatku“ s rozdílem.
   import { untrack } from 'svelte'
   import { app } from '../lib/state.svelte'
@@ -30,7 +31,7 @@
   <b>Opravit zůstatek</b>
   <AmountField bind:value currency={account.currency} label="Skutečný zůstatek" allowNegative />
   {#if diff != null && diff !== 0}<div class="small muted">Vznikne pohyb „Oprava zůstatku“ {diff > 0 ? '+' : ''}{formatMoney(diff, account.currency, comma)}</div>{/if}
-  <div class="row"><button class="btn primary" onclick={save} disabled={ev.minor == null}>Uložit</button><button class="btn" onclick={onclose}>Zrušit</button></div>
+  <div class="row"><button class="btn primary" onclick={save} disabled={ev.minor == null}><Icon name="save" />Uložit</button><button class="btn" onclick={onclose}><Icon name="close" />Zrušit</button></div>
 </div>
 
 <style>.adj { padding: 12px; background: var(--surface-2); }</style>

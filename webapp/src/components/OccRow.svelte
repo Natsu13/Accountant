@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte'
   // Řádek výskytu plánu (OccurrenceRow): termín, účet, stav, částka; potvrzení a výjimky termínu.
   import { app } from '../lib/state.svelte'
   import { evaluateAmount } from '../lib/calc'
@@ -70,15 +71,15 @@
       <button class="btn text" onclick={(e) => { e.stopPropagation(); show('confirm') }}>{transfer ? 'Převedeno' : p.kind === 'INCOME' ? 'Přišlo' : 'Zaplaceno'}</button>
     {/if}
     {#if showActions && o.status !== 'CONFIRMED'}
-      <button class="icon-btn" aria-label="Možnosti" onclick={(e) => { e.stopPropagation(); show('menu') }}>⋮</button>
+      <button class="icon-btn" aria-label="Možnosti" onclick={(e) => { e.stopPropagation(); show('menu') }}><Icon name="more" /></button>
     {/if}
   </div>
   {#if panel === 'menu'}
     <div class="chips pad">
       <button class="chip" onclick={() => { setException(o, { skip: !o.skipped }); panel = null }}>{o.skipped ? 'Obnovit' : 'Zrušit tento termín'}</button>
-      <button class="chip" onclick={() => show('move')}>Posunout datum</button>
-      <button class="chip" onclick={() => show('amount')}>Jiná částka pro tento termín</button>
-      {#if o.exceptionUid}<button class="chip" onclick={() => { setException(o, { skip: false, movedTo: null, amount: null }); panel = null }}>Vrátit podle pravidla</button>{/if}
+      <button class="chip" onclick={() => show('move')}><Icon name="event" />Posunout datum</button>
+      <button class="chip" onclick={() => show('amount')}><Icon name="edit" />Jiná částka pro tento termín</button>
+      {#if o.exceptionUid}<button class="chip" onclick={() => { setException(o, { skip: false, movedTo: null, amount: null }); panel = null }}><Icon name="undo" />Vrátit podle pravidla</button>{/if}
     </div>
   {:else if panel === 'confirm'}
     <div class="card col pad">
@@ -86,19 +87,19 @@
       <AmountField bind:value={expr} currency={cur} label="Skutečná částka" />
       <label class="field"><span>Datum</span><input class="input" type="date" bind:value={date} /></label>
       {#if err}<span class="err small">{err}</span>{/if}
-      <div class="row"><button class="btn primary" onclick={confirm}>Potvrdit</button><button class="btn" onclick={() => (panel = null)}>Zrušit</button></div>
+      <div class="row"><button class="btn primary" onclick={confirm}><Icon name="check" />Potvrdit</button><button class="btn" onclick={() => (panel = null)}><Icon name="close" />Zrušit</button></div>
     </div>
   {:else if panel === 'move'}
     <div class="card col pad">
       <label class="field"><span>Nové datum</span><input class="input" type="date" bind:value={date} /></label>
       {#if err}<span class="err small">{err}</span>{/if}
-      <div class="row"><button class="btn primary" onclick={move}>Uložit</button><button class="btn" onclick={() => (panel = null)}>Zrušit</button></div>
+      <div class="row"><button class="btn primary" onclick={move}><Icon name="save" />Uložit</button><button class="btn" onclick={() => (panel = null)}><Icon name="close" />Zrušit</button></div>
     </div>
   {:else if panel === 'amount'}
     <div class="card col pad">
       <AmountField bind:value={expr} currency={cur} label={`Částka pro ${when}`} />
       {#if err}<span class="err small">{err}</span>{/if}
-      <div class="row"><button class="btn primary" onclick={amount}>Uložit</button><button class="btn" onclick={() => (panel = null)}>Zrušit</button></div>
+      <div class="row"><button class="btn primary" onclick={amount}><Icon name="save" />Uložit</button><button class="btn" onclick={() => (panel = null)}><Icon name="close" />Zrušit</button></div>
     </div>
   {/if}
 </div>

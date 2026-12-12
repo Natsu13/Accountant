@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../components/Icon.svelte'
   // Kalendář (CalendarScreen): zůstatky ke konci dne (skutečné + nepotvrzené plány), barvy podle hranic, výpis dne.
   import { app, go } from '../lib/state.svelte'
   import { toJs } from '../lib/calc'
@@ -56,17 +57,17 @@
 
 <section class="col cal">
   <div class="row wrap"><h1 class="grow">Kalendář</h1>
-    <button class="btn" onclick={() => go('/vyhled')}>Výhled</button>
-    <button class="btn" onclick={() => go('/plany')}>Plánované</button></div>
+    <button class="btn" onclick={() => go('/vyhled')}><Icon name="chart" />Výhled</button>
+    <button class="btn" onclick={() => go('/plany')}><Icon name="repeat" />Plánované</button></div>
   <div class="row wrap top">
     <div class="grow"><ScopePicker value={s.calendarAccounts} onchange={(v) => setSetting('calendarAccounts', v)} /></div>
     <label class="switch"><input type="checkbox" checked={s.optimistic} onchange={(e) => setSetting('optimistic', String(e.currentTarget.checked))} /> Zobrazit i optimisticky (v závorce)</label>
   </div>
   <div class="row">
-    <button class="icon-btn" aria-label="Předchozí měsíc" onclick={() => shift(-1)}>‹</button>
+    <button class="icon-btn" aria-label="Předchozí měsíc" onclick={() => shift(-1)}><Icon name="left" /></button>
     <button class="grow plain center" onclick={goToday}><b>{MONTHS[ym.m - 1][0].toUpperCase() + MONTHS[ym.m - 1].slice(1)} {ym.y}</b></button>
-    <button class="icon-btn" aria-label="Další měsíc" onclick={() => shift(1)}>›</button>
-    <button class="btn text" onclick={goToday}>Dnes</button>
+    <button class="icon-btn" aria-label="Další měsíc" onclick={() => shift(1)}><Icon name="right" /></button>
+    <button class="btn text" onclick={goToday}><Icon name="today" />Dnes</button>
   </div>
   <div class="grid">
     {#each ['Po', 'Út', 'St', 'Čt', 'Pá', 'So', 'Ne'] as d, i}<div class="dow" class:err={i >= 5}>{d}</div>{/each}

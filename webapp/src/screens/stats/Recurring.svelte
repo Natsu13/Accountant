@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../../components/Icon.svelte'
   // Opakované pohyby bez plánu (Recurring.detect): vytvořit plán z historie, nebo skrýt (jen v tomhle prohlížeči, jako v aplikaci).
   import { app, go } from '../../lib/state.svelte'
   import { formatMoney } from '../../lib/money'
@@ -38,10 +39,10 @@
       <span class="num" class:inc={c.kind === 'INCOME'} class:err={c.kind === 'EXPENSE'}>{c.amountVaries ? '~' : ''}{formatMoney(c.amount, acc?.currency ?? 'CZK', comma)}</span></div>
     <span class="small">{c.periodLabel} · {c.count}× · naposledy {short(c.lastDay)} · další asi {short(c.nextDay)}</span>
     <span class="small muted row">{#if cat}<i class="dot" style:background={css(cat.color)}></i>{/if}{[acc?.name, cat?.name, c.amountVaries ? 'částka se mění' : null].filter(Boolean).join(' · ')}</span>
-    <div class="row"><button class="btn primary" onclick={() => create(c)}>Vytvořit plán</button>
-      <button class="btn" onclick={() => (dismissed = [...dismissed, c.key])}>Není to pravidelné</button></div>
+    <div class="row"><button class="btn primary" onclick={() => create(c)}><Icon name="add" />Vytvořit plán</button>
+      <button class="btn" onclick={() => (dismissed = [...dismissed, c.key])}><Icon name="hide" />Není to pravidelné</button></div>
   </div>
 {/each}
-{#if dismissed.length}<button class="btn" onclick={() => (dismissed = [])}>Znovu ukázat skryté ({dismissed.length})</button>{/if}
+{#if dismissed.length}<button class="btn" onclick={() => (dismissed = [])}><Icon name="show" />Znovu ukázat skryté ({dismissed.length})</button>{/if}
 
 <style>.narrow { max-width: 640px; } .item { padding: 12px; gap: 4px; max-width: 720px; }</style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../components/Icon.svelte'
   // Spořicí cíle (GoalsScreen + GoalEditScreen): průběh podle účtu nebo ručně, potřeba měsíčně, tempo a odhad.
   import { untrack } from 'svelte'
   import { app, go } from '../lib/state.svelte'
@@ -70,7 +71,7 @@
 <div class="split" class:editing={sel != null}>
   <section class="list col">
     <div class="row wrap"><h1 class="grow">Spořicí cíle</h1>
-      <button class="btn primary" onclick={() => go('/cile/novy')}>+ Nový cíl</button></div>
+      <button class="btn primary" onclick={() => go('/cile/novy')}><Icon name="add" />Nový cíl</button></div>
     {#if !goals.length}<p class="muted">Zatím žádný cíl. Přidej třeba „Dovolená 40 000 Kč do června“ – napoj ho na spořicí účet, nebo zapisuj naspořené ručně.</p>{/if}
     {#each shown as g (g.uid)}
       {@const f = g.fields}
@@ -99,9 +100,9 @@
           {#if f.accountId == null}
             {#if adjusting === g.uid}
               <AmountField bind:value={adjExpr} currency={cur} label="Přidat (záporně = ubrat)" allowNegative />
-              <div class="row"><button class="btn primary" onclick={() => { const v = evaluateAmount(adjExpr, cur, app.ctx!).minor; if (v) put('goals', g.uid, { ...g.fields, saved: Number(f.saved ?? 0) + v }); adjusting = null }}>Uložit</button>
-                <button class="btn" onclick={() => (adjusting = null)}>Zrušit</button></div>
-            {:else}<button class="btn" onclick={() => { adjExpr = ''; adjusting = g.uid }}>Přidat / ubrat</button>{/if}
+              <div class="row"><button class="btn primary" onclick={() => { const v = evaluateAmount(adjExpr, cur, app.ctx!).minor; if (v) put('goals', g.uid, { ...g.fields, saved: Number(f.saved ?? 0) + v }); adjusting = null }}><Icon name="save" />Uložit</button>
+                <button class="btn" onclick={() => (adjusting = null)}><Icon name="close" />Zrušit</button></div>
+            {:else}<button class="btn" onclick={() => { adjExpr = ''; adjusting = g.uid }}><Icon name="swap" />Přidat / ubrat</button>{/if}
           {/if}
         </div>
       {/if}
@@ -114,14 +115,14 @@
   {#if sel}
     <section class="editor card col">
       <div class="row"><h2 class="grow">{existing ? 'Upravit cíl' : 'Nový cíl'}</h2>
-        <button class="icon-btn" aria-label="Zavřít" onclick={() => go('/cile')}>✕</button></div>
+        <button class="icon-btn" aria-label="Zavřít" onclick={() => go('/cile')}><Icon name="close" /></button></div>
       <label class="field"><span>Název (např. Dovolená)</span><input class="input" bind:value={name} /></label>
       <AmountField bind:value={target} {currency} label="Cílová částka" />
       <div class="field"><span>Naspořeno</span>
         <div class="seg"><button class:on={linked} onclick={() => (linked = true)}>Zůstatek účtu</button><button class:on={!linked} onclick={() => (linked = false)}>Ručně</button></div></div>
       {#if linked}
         <Pick label="Účet" value={accountId} onchange={(v) => (accountId = v)} options={fin.accounts.filter((a) => !a.archived).map((a) => ({ value: a.uid as string | null, label: `${a.name} (${a.currency})`, color: a.color }))} />
-        <button class="btn text" onclick={newAccount}>+ Založit nový účet (obálku) pro tenhle cíl</button>
+        <button class="btn text" onclick={newAccount}><Icon name="add" />Založit nový účet (obálku) pro tenhle cíl</button>
         <span class="muted small">Vklady na cíl pak zapisuj jako převod na tenhle účet.</span>
       {:else}
         <AmountField bind:value={saved} {currency} label="Už naspořeno" />
@@ -132,12 +133,12 @@
       <label class="field"><span>Poznámka</span><textarea class="input" rows="2" bind:value={note}></textarea></label>
       {#if existing}<label class="switch"><input type="checkbox" bind:checked={archived} /> Archivovat (splněné nebo zrušené)</label>{/if}
       {#if error}<p class="err">{error}</p>{/if}
-      <div class="row"><button class="btn primary grow" onclick={save}>Uložit</button>
-        {#if existing}<button class="btn danger" onclick={() => (confirmDelete = true)}>Smazat</button>{/if}</div>
+      <div class="row"><button class="btn primary grow" onclick={save}><Icon name="save" />Uložit</button>
+        {#if existing}<button class="btn danger" onclick={() => (confirmDelete = true)}><Icon name="delete" />Smazat</button>{/if}</div>
       {#if confirmDelete && existing}
         <div class="banner err col"><span>„{existing.fields.name}“ se smaže. Peníze na účtu zůstanou.</span>
-          <div class="row"><button class="btn danger" onclick={() => { del('goals', existing!.uid); go('/cile') }}>Smazat</button>
-            <button class="btn" onclick={() => (confirmDelete = false)}>Zrušit</button></div></div>
+          <div class="row"><button class="btn danger" onclick={() => { del('goals', existing!.uid); go('/cile') }}><Icon name="delete" />Smazat</button>
+            <button class="btn" onclick={() => (confirmDelete = false)}><Icon name="close" />Zrušit</button></div></div>
       {/if}
     </section>
   {/if}

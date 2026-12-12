@@ -9,6 +9,7 @@
 </script>
 
 <script lang="ts">
+  import Icon from './Icon.svelte'
   // Pole „Účty“ (AccountScopePicker): v přehledu / všechny / vybrané zaškrtnutím.
   import { app } from '../lib/state.svelte'
   import { css } from '../lib/ui'
@@ -41,7 +42,7 @@
         <label class="switch"><input type="checkbox" checked={picked.has(a.uid)} onchange={() => toggle(a.uid)} />
           <span class="dot" style:background={css(a.color)}></span>{a.name} <span class="muted small">{a.currency}</span></label>
       {/each}
-      <button class="btn" onclick={() => (open = false)}>Hotovo</button>
+      <button class="btn" onclick={() => (open = false)}><Icon name="check" />Hotovo</button>
     </div>
   {/if}
 </div>

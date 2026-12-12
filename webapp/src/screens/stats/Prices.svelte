@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../../components/Icon.svelte'
   // Ceny z položek pohybů (Prices): hledání výrobku, souhrn, srovnání obchodů, jednotlivé nákupy.
   import { app, go } from '../../lib/state.svelte'
   import { formatMoney } from '../../lib/money'
@@ -22,7 +23,7 @@
 {#if detail && list.length}
   {@const last = list[0]}
   {@const cur = last.currency}
-  <div class="row"><button class="btn" onclick={() => (detail = null)}>‹ Zpět</button><h2 class="grow ell">{detail.exact ? last.name : `„${detail.q}“`}</h2></div>
+  <div class="row"><button class="btn" onclick={() => (detail = null)}><Icon name="back" />Zpět</button><h2 class="grow ell">{detail.exact ? last.name : `„${detail.q}“`}</h2></div>
   <div class="card col sum">
     <span>Naposledy <b>{formatMoney(last.price, last.currency, comma)}{per(last)}</b> · {last.shop} · {dmy(last.day)}</span>
     <span class="small muted">Nejlevněji {formatMoney(Math.min(...list.map((p) => p.price)), cur, comma)} · nejdráž {formatMoney(Math.max(...list.map((p) => p.price)), cur, comma)} · {list.length}× koupeno</span>

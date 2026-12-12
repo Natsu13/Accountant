@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../components/Icon.svelte'
   // Poznámky (NotesScreen + NoteEditScreen): počítání po řádcích (proměnné, měny, @id, $součty), připnutí, automatické ukládání.
   import { untrack } from 'svelte'
   import { app, go } from '../lib/state.svelte'
@@ -61,7 +62,7 @@
 
 <div class="split" class:editing={sel != null}>
   <section class="list col">
-    <div class="row wrap"><h1 class="grow">Poznámky</h1><button class="btn primary" onclick={() => go('/poznamky/nova')}>+ Nová poznámka</button></div>
+    <div class="row wrap"><h1 class="grow">Poznámky</h1><button class="btn primary" onclick={() => go('/poznamky/nova')}><Icon name="add" />Nová poznámka</button></div>
     <input class="input" placeholder="Hledat" bind:value={query} />
     {#if !fin.notes.length}<p class="muted">Zatím žádné poznámky. V poznámce můžeš počítat: vydaj = 125 Kč, dvojity = vydaj * 2, v_jenech = vydaj JPY.</p>{/if}
     {#each notes as n (n.uid)}
@@ -77,7 +78,7 @@
         <input class="input grow" placeholder="Název" bind:value={title} oninput={edit} />
         <button class="icon-btn" title={pinned ? 'Odepnout' : 'Připnout'} onclick={() => { pinned = !pinned; edit() }}>{pinned ? '📌' : '📍'}</button>
         <button class="icon-btn" title="Vložit odkaz (@účet, $součet)" onclick={() => { refQuery = ''; refs = !refs }}>@</button>
-        <button class="icon-btn" aria-label="Zavřít" onclick={() => { flush(); go('/poznamky') }}>✕</button>
+        <button class="icon-btn" aria-label="Zavřít" onclick={() => { flush(); go('/poznamky') }}><Icon name="close" /></button>
       </div>
       {#if refs}
         <div class="card col refs">
@@ -98,12 +99,12 @@
       </div>
       <div class="row small muted">
         <span class="grow">{dirty ? 'Ukládá se…' : uid ? 'Uloženo' + (fin.notes.find((n) => n.uid === uid)?.f.updatedAt ? ' ' + formatDateTime(Number(fin.notes.find((n) => n.uid === uid)!.f.updatedAt)) : '') : ''}</span>
-        {#if uid}<button class="btn danger" onclick={() => (confirmDelete = true)}>Smazat</button>{/if}
+        {#if uid}<button class="btn danger" onclick={() => (confirmDelete = true)}><Icon name="delete" />Smazat</button>{/if}
       </div>
       {#if confirmDelete && uid}
         <div class="banner err col"><span>Poznámka „{title || 'Bez názvu'}“ se smaže.</span>
-          <div class="row"><button class="btn danger" onclick={() => { clearTimeout(timer); dirty = false; del('notes', uid!); go('/poznamky') }}>Smazat</button>
-            <button class="btn" onclick={() => (confirmDelete = false)}>Zrušit</button></div></div>
+          <div class="row"><button class="btn danger" onclick={() => { clearTimeout(timer); dirty = false; del('notes', uid!); go('/poznamky') }}><Icon name="delete" />Smazat</button>
+            <button class="btn" onclick={() => (confirmDelete = false)}><Icon name="close" />Zrušit</button></div></div>
       {/if}
     </section>
   {/if}

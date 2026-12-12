@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../../components/Icon.svelte'
   // Měsíční přehled jako HTML ze sdíleného MonthlyReport: náhled, stažení, otevření v nové kartě.
   import { app } from '../../lib/state.svelte'
   import { toJs } from '../../lib/calc'
@@ -15,8 +16,8 @@
 
 <div class="row wrap">
   <div class="grow"><MonthNav bind:y bind:m /></div>
-  <button class="btn" onclick={download}>Stáhnout</button>
-  <button class="btn" onclick={open}>Otevřít v nové kartě</button>
+  <button class="btn" onclick={download}><Icon name="download" />Stáhnout</button>
+  <button class="btn" onclick={open}><Icon name="open" />Otevřít v nové kartě</button>
 </div>
 <iframe title="Měsíční přehled" sandbox="" srcdoc={html}></iframe>
 

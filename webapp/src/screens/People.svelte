@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../components/Icon.svelte'
   // Lidé a dluhy (PeopleScreen, PersonScreen, PersonEditScreen, HistoryScreen): součty podle směru, splatnost, položky, historie.
   import { untrack } from 'svelte'
   import { app, go } from '../lib/state.svelte'
@@ -88,7 +89,7 @@
   <section class="list col">
     <div class="row wrap">
       <h1 class="grow">Lidé a dluhy</h1>
-      <button class="btn primary" onclick={() => go('/lide/novy')}>+ Osoba</button>
+      <button class="btn primary" onclick={() => go('/lide/novy')}><Icon name="add" />Osoba</button>
     </div>
     <div class="row wrap">
       <div class="card grow tot"><div class="muted small">Dluží mi celkem</div><b class="num inc">{formatMoney(owed.sum, cur, comma)}</b></div>
@@ -97,8 +98,8 @@
     {#if owed.missing.length || iOwe.missing.length}<p class="muted small">Bez kurzu: {[...new Set([...owed.missing, ...iOwe.missing])].join(', ')}</p>{/if}
     <input class="input" placeholder="Hledat" bind:value={query} />
     <div class="chips">
-      <button class="chip" class:on={dueOnly} onclick={() => (dueOnly = !dueOnly)}>Splatné dnes / po splatnosti</button>
-      <button class="chip" class:on={hideArchived} onclick={() => (hideArchived = !hideArchived)}>Skrýt archiv</button>
+      <button class="chip" class:on={dueOnly} onclick={() => (dueOnly = !dueOnly)}><Icon name="event" />Splatné dnes / po splatnosti</button>
+      <button class="chip" class:on={hideArchived} onclick={() => (hideArchived = !hideArchived)}><Icon name="hide" />Skrýt archiv</button>
     </div>
     {#if !fin.persons.length}<p class="muted">Zatím tu nikdo není. Přidej osobu tlačítkem nahoře.</p>{/if}
     {#each rows as r (r.p.uid)}
@@ -119,7 +120,7 @@
   {#if mode === 'person-edit'}
     <section class="editor card col">
       <div class="row"><h2 class="grow">{person ? 'Upravit osobu' : 'Nová osoba'}</h2>
-        <button class="icon-btn" aria-label="Zavřít" onclick={() => go(person ? '/lide/' + person.uid : '/lide')}>✕</button></div>
+        <button class="icon-btn" aria-label="Zavřít" onclick={() => go(person ? '/lide/' + person.uid : '/lide')}><Icon name="close" /></button></div>
       <label class="field"><span>Jméno</span><input class="input" bind:value={name} /></label>
       <label class="field"><span>ID pro výpočty</span>
         <input class="input" class:bad={!!aliasError} value={alias} oninput={(e) => { alias = e.currentTarget.value.trim(); aliasEdited = true }} />
@@ -128,12 +129,12 @@
       <label class="field"><span>Poznámka</span><textarea class="input" rows="2" bind:value={note}></textarea></label>
       {#if person}<label class="switch"><input type="checkbox" bind:checked={archived} /> Archivovat (skrýt ze seznamu)</label>{/if}
       {#if error}<p class="err">{error}</p>{/if}
-      <div class="row"><button class="btn primary grow" onclick={savePerson}>Uložit</button>
-        {#if person}<button class="btn danger" onclick={() => (confirmDelete = true)}>Smazat</button>{/if}</div>
+      <div class="row"><button class="btn primary grow" onclick={savePerson}><Icon name="save" />Uložit</button>
+        {#if person}<button class="btn danger" onclick={() => (confirmDelete = true)}><Icon name="delete" />Smazat</button>{/if}</div>
       {#if confirmDelete && person}
         <div class="banner err col"><span>Smaže se „{person.name}“ i se všemi dluhy a historií. Nejde to vrátit.</span>
-          <div class="row"><button class="btn danger" onclick={() => { deletePerson(person!.uid); go('/lide') }}>Smazat</button>
-            <button class="btn" onclick={() => (confirmDelete = false)}>Zrušit</button></div></div>
+          <div class="row"><button class="btn danger" onclick={() => { deletePerson(person!.uid); go('/lide') }}><Icon name="delete" />Smazat</button>
+            <button class="btn" onclick={() => (confirmDelete = false)}><Icon name="close" />Zrušit</button></div></div>
       {/if}
     </section>
   {:else if mode === 'item' && person}
@@ -146,7 +147,7 @@
   {:else if mode === 'history' && person}
     <section class="editor card col">
       <div class="row"><h2 class="grow">Historie – {person.name}</h2>
-        <button class="icon-btn" aria-label="Zavřít" onclick={() => go('/lide/' + person!.uid)}>✕</button></div>
+        <button class="icon-btn" aria-label="Zavřít" onclick={() => go('/lide/' + person!.uid)}><Icon name="close" /></button></div>
       {#if !history.length}<p class="muted">Zatím žádné změny.</p>{/if}
       {#each history as h (h.uid)}
         <div class="hist">
@@ -161,9 +162,9 @@
       {#if !person}<p class="muted">Osoba neexistuje.</p>
       {:else}
         <div class="row"><span class="dot" style:background={css(person.color)}></span><h2 class="grow ell">{person.name}</h2>
-          <button class="btn text" onclick={() => go(`/lide/${person!.uid}/historie`)}>Historie</button>
-          <button class="btn text" onclick={() => go(`/lide/${person!.uid}/upravit`)}>Upravit</button>
-          <button class="icon-btn" aria-label="Zavřít" onclick={() => go('/lide')}>✕</button></div>
+          <button class="btn text" onclick={() => go(`/lide/${person!.uid}/historie`)}><Icon name="history" />Historie</button>
+          <button class="btn text" onclick={() => go(`/lide/${person!.uid}/upravit`)}><Icon name="edit" />Upravit</button>
+          <button class="icon-btn" aria-label="Zavřít" onclick={() => go('/lide')}><Icon name="close" /></button></div>
         <div class="seg">{#each ['OWED_TO_ME', 'I_OWE'] as d}<button class:on={dir === d} onclick={() => (dir = d as Direction)}>{DIRECTION_LABEL[d as Direction]}</button>{/each}</div>
         <div class="big num" class:inc={dir === 'OWED_TO_ME' && total.sum > 0} class:err={dir === 'I_OWE' && total.sum > 0}>{formatMoney(total.sum, cur, comma)}</div>
         {#if total.missing.length}<div class="muted small">Bez kurzu: {total.missing.join(', ')}</div>{/if}
@@ -176,8 +177,8 @@
             <div class="small">Další očekávaná splátka: {it?.title} – {formatMoney(next.remaining, it?.currency ?? cur, comma)}, {next.label}</div>{/if}
         {/if}
         <div class="row wrap">
-          <button class="btn primary" onclick={() => { sessionStorage.removeItem('debt.related'); go(`/lide/${person!.uid}/polozka/novy`) }}>+ Dluh</button>
-          <button class="btn" onclick={() => { sessionStorage.removeItem('debt.related'); go(`/lide/${person!.uid}/polozka/splatka`) }}>Zapsat splátku</button>
+          <button class="btn primary" onclick={() => { sessionStorage.removeItem('debt.related'); go(`/lide/${person!.uid}/polozka/novy`) }}><Icon name="add" />Dluh</button>
+          <button class="btn" onclick={() => { sessionStorage.removeItem('debt.related'); go(`/lide/${person!.uid}/polozka/splatka`) }}><Icon name="payments" />Zapsat splátku</button>
         </div>
         <input class="input" placeholder="Hledat v položkách" bind:value={iQuery} />
         <div class="chips">
@@ -198,7 +199,7 @@
             </button>
             <span class="num" class:inc={d.amount < 0}>{formatMoney(d.amount, d.currency, comma)}</span>
             {#if d.amount > 0}<button class="icon-btn" title={paid ? 'Zrušit značku zaplaceno' : 'Označit jako zaplacené'} onclick={() => setPaid(d.uid, !paid)}>{paid ? '☑' : '☐'}</button>
-              <button class="icon-btn" title="Zapsat splátku k této položce" onclick={() => { sessionStorage.setItem('debt.related', d.uid); go(`/lide/${person!.uid}/polozka/splatka`) }}>↩</button>{/if}
+              <button class="icon-btn" title="Zapsat splátku k této položce" onclick={() => { sessionStorage.setItem('debt.related', d.uid); go(`/lide/${person!.uid}/polozka/splatka`) }}><Icon name="undo" /></button>{/if}
           </div>
         {/each}
       {/if}

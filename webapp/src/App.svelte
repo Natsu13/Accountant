@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './components/Icon.svelte'
   import { app, go } from './lib/state.svelte'
   import { Session } from './lib/vault.svelte'
   import Login from './screens/Login.svelte'
@@ -18,6 +19,10 @@
   import Settings from './screens/Settings.svelte'
   import Stats from './screens/Stats.svelte'
   import { formatDateTime } from './lib/dates'
+  import { applyTheme } from './lib/theme'
+
+  // barvy podle ikony: poslední známá hned (i na přihlášení), pak ze sdíleného nastavení
+  $effect(() => { const icon = app.settings?.appIcon ?? localStorage.getItem('appIcon') ?? 'DEFAULT'; localStorage.setItem('appIcon', icon); applyTheme(icon) })
 
   const restored = Session.restore()
   if (restored) app.start(restored)
@@ -65,10 +70,10 @@
           {#if v && v.pending > 0} · neodesláno {v.pending}{/if}
         </span>
         <button class="icon-btn" title="Synchronizovat" onclick={() => v?.sync()} aria-label="Synchronizovat">
-          <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4z" /></svg>
+          <span class:spin={v?.syncing}><Icon name="sync" size={20} /></span>
         </button>
-        <button class="btn text" onclick={() => app.lock()}>Zamknout</button>
-        <button class="btn text" onclick={() => app.logout()}>Odhlásit</button>
+        <button class="btn text" onclick={() => app.lock()}><Icon name="lock" />Zamknout</button>
+        <button class="btn text" onclick={() => app.logout()}><Icon name="logout" />Odhlásit</button>
       </header>
       <main>
         {#if !app.fin || (!v?.loaded && v?.syncing)}
@@ -110,17 +115,20 @@
 {/if}
 
 <style>
-  .shell { display: flex; min-height: 100vh; }
+  .shell { display: flex; height: 100vh; height: 100dvh; overflow: hidden; }
   .rail { width: 92px; flex: none; background: var(--surface-2); display: flex; flex-direction: column; align-items: stretch; padding: 10px 6px; gap: 4px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
   .brand { font-weight: 700; font-size: .72rem; text-align: center; color: var(--primary); margin-bottom: 10px; }
   .rail a { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 7px 2px; border-radius: 14px; color: var(--muted); text-decoration: none; font-size: .74rem; }
   .rail a:hover { color: var(--text); background: var(--surface-3); }
   .rail a.on { color: var(--on-primary-c); background: var(--primary-c); font-weight: 600; }
-  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
   .status { display: flex; align-items: center; gap: 8px; padding: 6px 16px; border-bottom: 1px solid var(--outline); position: sticky; top: 0; background: var(--bg); z-index: 5; }
-  main { padding: 16px; flex: 1; min-height: 0; }
+  main { padding: 16px; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scroll-padding-top: 12px; }
+  .spin { display: inline-flex; animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
   @media (max-width: 640px) {
     .shell { flex-direction: column-reverse; }
+    .main { flex: 1; }
     .rail { width: 100%; height: auto; flex-direction: row; position: sticky; bottom: 0; top: auto; overflow-x: auto; padding: 4px; }
     .brand { display: none; }
     .rail a { min-width: 72px; }

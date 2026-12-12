@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../components/Icon.svelte'
   // Zamčený web: přihlášení je uložené, klíč trezoru ne. Heslo rozbalí klíč přímo v prohlížeči (bez serveru, funguje i offline).
   import { app } from '../lib/state.svelte'
   import { Session } from '../lib/vault.svelte'
@@ -24,7 +25,7 @@
     <label class="field"><span>Heslo</span><input class="input" type="password" bind:value={password} autocomplete="current-password" required autofocus /></label>
     {#if error}<div class="err small">{error}</div>{/if}
     <button class="btn primary" disabled={busy}>{busy ? 'Odemykám… (odvození klíče chvíli trvá)' : 'Odemknout'}</button>
-    <button type="button" class="btn text" onclick={() => app.logout()}>Odhlásit a smazat data z tohoto prohlížeče</button>
+    <button type="button" class="btn text" onclick={() => app.logout()}><Icon name="logout" />Odhlásit a smazat data z tohoto prohlížeče</button>
   </form>
 </div>
 

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Pick from '../components/Pick.svelte'
+  import Icon from '../components/Icon.svelte'
   // Typy účtů (AccountTypesScreen + AccountTypeEditScreen): název a vlastní pole (text, číslo, číslo účtu, datum, výběr).
   import { untrack } from 'svelte'
   import { app, go } from '../lib/state.svelte'
@@ -47,9 +49,9 @@
 <div class="split" class:editing={sel != null}>
   <section class="list col">
     <div class="row wrap">
-      <button class="btn text" onclick={() => go('/ucty')}>← Účty</button>
+      <button class="btn text" onclick={() => go('/ucty')}><Icon name="back" />Účty</button>
       <h1 class="grow">Typy účtů</h1>
-      <button class="btn primary" onclick={() => go('/typy/novy')}>+ Nový typ</button>
+      <button class="btn primary" onclick={() => go('/typy/novy')}><Icon name="add" />Nový typ</button>
     </div>
     {#each fin.types as t (t.uid)}
       <button class="list-row" class:sel={sel === t.uid} onclick={() => go('/typy/' + t.uid)}>
@@ -61,32 +63,32 @@
   {#if sel}
     <section class="editor card col">
       <div class="row"><h2 class="grow">{existing ? 'Upravit typ' : 'Nový typ účtu'}</h2>
-        <button class="icon-btn" aria-label="Zavřít" onclick={() => go('/typy')}>✕</button></div>
+        <button class="icon-btn" aria-label="Zavřít" onclick={() => go('/typy')}><Icon name="close" /></button></div>
       <label class="field"><span>Název</span><input class="input" bind:value={name} /></label>
       <div class="section-title">Vlastní pole</div>
       {#each fields as f, i}
         <div class="card col fieldbox">
           <div class="row">
             <input class="input grow" placeholder="Název pole" bind:value={f.label} />
-            <button class="icon-btn" aria-label="Odebrat pole" onclick={() => fields.splice(i, 1)}>✕</button>
+            <button class="icon-btn" aria-label="Odebrat pole" onclick={() => fields.splice(i, 1)}><Icon name="close" /></button>
           </div>
-          <select class="input" bind:value={f.kind}>{#each Object.entries(KINDS) as [k, l]}<option value={k}>{l}</option>{/each}</select>
+          <Pick value={f.kind} onchange={(v) => (f.kind = v as FieldKind)} options={Object.entries(KINDS).map(([k, l]) => ({ value: k, label: l }))} />
           {#if f.kind === 'SELECT'}<textarea class="input" rows="3" placeholder="Možnosti (každá na nový řádek)" bind:value={f.options}></textarea>{/if}
         </div>
       {/each}
-      <button class="btn" onclick={() => fields.push({ key: null, label: '', kind: 'TEXT', options: '' })}>+ Přidat pole</button>
+      <button class="btn" onclick={() => fields.push({ key: null, label: '', kind: 'TEXT', options: '' })}><Icon name="add" />Přidat pole</button>
       {#if error}<p class="err">{error}</p>{/if}
       <div class="row">
-        <button class="btn primary grow" onclick={save}>Uložit</button>
-        {#if existing}<button class="btn danger" onclick={() => (confirmDelete = true)}>Smazat</button>{/if}
+        <button class="btn primary grow" onclick={save}><Icon name="save" />Uložit</button>
+        {#if existing}<button class="btn danger" onclick={() => (confirmDelete = true)}><Icon name="delete" />Smazat</button>{/if}
       </div>
       {#if confirmDelete && existing}
         <div class="banner err col">
           {#if used}<span>Typ „{existing.name}“ používá {used} účtů. Nejdřív jim změň typ.</span>
-            <button class="btn" onclick={() => (confirmDelete = false)}>OK</button>
+            <button class="btn" onclick={() => (confirmDelete = false)}><Icon name="check" />OK</button>
           {:else}<span>Typ „{existing.name}“ se smaže.</span>
-            <div class="row"><button class="btn danger" onclick={() => { del('account_types', existing!.uid); go('/typy') }}>Smazat</button>
-              <button class="btn" onclick={() => (confirmDelete = false)}>Zrušit</button></div>{/if}
+            <div class="row"><button class="btn danger" onclick={() => { del('account_types', existing!.uid); go('/typy') }}><Icon name="delete" />Smazat</button>
+              <button class="btn" onclick={() => (confirmDelete = false)}><Icon name="close" />Zrušit</button></div>{/if}
         </div>
       {/if}
     </section>

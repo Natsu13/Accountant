@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../components/Icon.svelte'
   // Přehled: dlaždice z dashboard_widgets (stejné rozložení a nastavení jako v telefonu, mřížka 4 sloupce).
   import { app, go } from '../lib/state.svelte'
   import { PERIOD_LABEL, periodRange, type Account, type Period, type Tx, type Widget } from '../lib/finance'
@@ -146,7 +147,7 @@
 
 <div class="row" style="margin-bottom:12px">
   <h1 class="grow">Přehled</h1>
-  <button class="btn primary" onclick={() => go('/pohyby/novy')}>+ Pohyb</button>
+  <button class="btn primary" onclick={() => go('/pohyby/novy')}><Icon name="add" />Pohyb</button>
 </div>
 <div class="grid">
   {#each widgets as w (w.uid)}

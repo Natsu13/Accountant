@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../components/Icon.svelte'
   // Položka dluhu nebo splátka (DebtItemEditor): za co, částka výrazem, měna, splátka k položce, datum, splatnost, rozpis, štítky.
   import { untrack } from 'svelte'
   import { app, go } from '../lib/state.svelte'
@@ -67,7 +68,7 @@
 <div class="col">
   <div class="row">
     <h2 class="grow">{itemUid ? 'Upravit položku' : repayment ? 'Nová splátka' : 'Nový dluh'}</h2>
-    <button class="icon-btn" aria-label="Zavřít" onclick={back}>✕</button>
+    <button class="icon-btn" aria-label="Zavřít" onclick={back}><Icon name="close" /></button>
   </div>
   {#if person}<div class="muted">{person.name}</div>{/if}
   <div class="seg">
@@ -80,7 +81,7 @@
   <label class="field"><span>Za co</span><input class="input" bind:value={title} /></label>
   <div class="row top">
     <div class="grow"><AmountField bind:value={amount} {currency} label={repayment ? 'Splaceno' : 'Částka'} /></div>
-    <label class="field"><span>Měna</span><select class="input" bind:value={currency}>{#each currencies as c}<option value={c}>{c} ({symbol(c)})</option>{/each}</select></label>
+    <Pick label="Měna" value={currency} onchange={(v) => (currency = v)} options={currencies.map((c) => ({ value: c, label: `${c} (${symbol(c)})` }))} />
   </div>
   {#if repayment}
     <Pick label="Splátka k položce (nepovinné)" value={relatedId} onchange={(v) => { relatedId = v; const r = v ? fin.debts.find((d) => d.uid === v) : null; if (r) currency = r.currency }}
@@ -98,23 +99,23 @@
       <div class="row top">
         <input class="input grow" placeholder="Položka" bind:value={x.name} />
         <input class="input num sub" placeholder="Částka" bind:value={x.expr} class:bad={!!subEvals[i]?.error} />
-        <button class="icon-btn" aria-label="Odebrat" onclick={() => subs.splice(i, 1)}>✕</button>
+        <button class="icon-btn" aria-label="Odebrat" onclick={() => subs.splice(i, 1)}><Icon name="close" /></button>
       </div>
     {/each}
     <div class="row wrap">
-      <button class="btn" onclick={() => subs.push({ name: '', expr: '', box: null })}>+ Přidat do rozpisu</button>
-      {#if subs.length}<button class="btn text" onclick={() => (amount = toInput(subSum, currency, s.decimalComma))}>Částka = součet ({formatMoney(subSum, currency, s.decimalComma)})</button>{/if}
+      <button class="btn" onclick={() => subs.push({ name: '', expr: '', box: null })}><Icon name="add" />Přidat do rozpisu</button>
+      {#if subs.length}<button class="btn text" onclick={() => (amount = toInput(subSum, currency, s.decimalComma))}><Icon name="check" />Částka = součet ({formatMoney(subSum, currency, s.decimalComma)})</button>{/if}
     </div>
   {/if}
   {#if error}<p class="err">{error}</p>{/if}
   <div class="row">
-    <button class="btn primary grow" onclick={save}>Uložit</button>
-    {#if itemUid}<button class="btn danger" onclick={() => (confirmDelete = true)}>Smazat</button>{/if}
+    <button class="btn primary grow" onclick={save}><Icon name="save" />Uložit</button>
+    {#if itemUid}<button class="btn danger" onclick={() => (confirmDelete = true)}><Icon name="delete" />Smazat</button>{/if}
   </div>
   {#if confirmDelete && itemUid}
     <div class="banner err col"><span>Položka „{title}“ se smaže (zůstane v historii).</span>
-      <div class="row"><button class="btn danger" onclick={() => { deleteDebtItem(itemUid!); back() }}>Smazat</button>
-        <button class="btn" onclick={() => (confirmDelete = false)}>Zrušit</button></div></div>
+      <div class="row"><button class="btn danger" onclick={() => { deleteDebtItem(itemUid!); back() }}><Icon name="delete" />Smazat</button>
+        <button class="btn" onclick={() => (confirmDelete = false)}><Icon name="close" />Zrušit</button></div></div>
   {/if}
 </div>
 

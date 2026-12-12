@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Pick from '../components/Pick.svelte'
+  import Icon from '../components/Icon.svelte'
   // Výhled (ForecastScreen): zůstatek po dnech ve výchozí měně, nejnižší bod, plánované pohyby v horizontu.
   import { app, go } from '../lib/state.svelte'
   import { toJs } from '../lib/calc'
@@ -33,11 +35,11 @@
 </script>
 
 <section class="col fc">
-  <div class="row wrap"><h1 class="grow">Výhled</h1><button class="btn" onclick={() => go('/kalendar')}>Kalendář</button></div>
+  <div class="row wrap"><h1 class="grow">Výhled</h1><button class="btn" onclick={() => go('/kalendar')}><Icon name="today" />Kalendář</button></div>
   <div class="chips">{#each [30, 60, 90, 180, 365] as d}<button class="chip" class:on={days === d} onclick={() => (days = d)}>{d === 365 ? 'rok' : `${d} dní`}</button>{/each}</div>
   <div class="row wrap top">
     <div class="grow"><ScopePicker value={scope} onchange={(v) => (scope = v)} /></div>
-    <label class="field grow"><span>Počítat s</span><select class="input" bind:value={mode}>{#each Object.entries(MODES) as [k, l]}<option value={k}>{l}</option>{/each}</select></label>
+    <div class="grow"><Pick label="Počítat s" value={mode} onchange={(v) => (mode = v)} options={Object.entries(MODES).map(([k, l]) => ({ value: k, label: l }))} /></div>
   </div>
   {#if n}
     <svg viewBox="0 0 {W} {H}" class="chart" role="img" aria-label="Výhled zůstatku">

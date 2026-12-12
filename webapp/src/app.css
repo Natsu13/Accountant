@@ -1,12 +1,35 @@
 :root {
-  --primary: #2e6b4f; --on-primary: #fff; --primary-c: #b2f0cf; --on-primary-c: #002112;
-  --bg: #f6faf6; --surface: #ffffff; --surface-2: #eef3ee; --surface-3: #e3e9e4; --text: #171d1a; --muted: #5d6661;
-  --outline: #c1c9c3; --error: #ba1a1a; --error-c: #ffdad6; --income: #2e7d32; --warn: #8a6100;
+  /* Záložní paleta (prohlížeče bez relativních barev): modrá jako aplikace bez barev systému */
+  --primary: #3557a8; --on-primary: #fff; --primary-c: #dae2ff; --on-primary-c: #001848;
+  --bg: #f8f9fc; --surface: #ffffff; --surface-2: #eceef2; --surface-3: #e1e2e7; --text: #1a1b20; --muted: #5d5f68;
+  --outline: #c5c6d0; --error: #ba1a1a; --error-c: #ffdad6; --income: #2e7d32; --warn: #8a6100;
   --radius: 14px; font-family: system-ui, 'Segoe UI', Roboto, sans-serif; font-size: 15px; color: var(--text); background: var(--bg);
+  color-scheme: light dark;
+  --seed: #1e88e5;
 }
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }
 @media (prefers-color-scheme: dark) {
-  :root { --primary: #8fd5b2; --on-primary: #003823; --primary-c: #0f5237; --on-primary-c: #b2f0cf; --bg: #0f1512; --surface: #171d1a;
-    --surface-2: #1f2622; --surface-3: #29302c; --text: #dee4df; --muted: #a3ada7; --outline: #414944; --error: #ffb4ab; --error-c: #93000a; --income: #81c784; --warn: #f0c060; }
+  :root { --primary: #b1c5ff; --on-primary: #002c71; --primary-c: #1a3f8f; --on-primary-c: #dae2ff; --bg: #111318; --surface: #1d2024;
+    --surface-2: #282a2f; --surface-3: #33353a; --text: #e2e2e9; --muted: #a9abb4; --outline: #44464f; --error: #ffb4ab; --error-c: #93000a; --income: #81c784; --warn: #f0c060; }
+}
+/* Barvy z barvy ikony (sdílené nastavení appIcon, lib/theme.ts nastaví --seed); světlá / tmavá podle color-scheme */
+@supports (color: light-dark(oklch(from red l c h), red)) {
+  :root {
+    --primary: light-dark(oklch(from var(--seed) 0.5 min(c, 0.17) h), oklch(from var(--seed) 0.8 min(c, 0.12) h));
+    --on-primary: light-dark(#fff, oklch(from var(--seed) 0.25 min(c, 0.1) h));
+    --primary-c: light-dark(oklch(from var(--seed) 0.92 min(c, 0.06) h), oklch(from var(--seed) 0.36 min(c, 0.1) h));
+    --on-primary-c: light-dark(oklch(from var(--seed) 0.25 min(c, 0.1) h), oklch(from var(--seed) 0.93 min(c, 0.05) h));
+    --bg: light-dark(oklch(from var(--seed) 0.985 min(c, 0.008) h), oklch(from var(--seed) 0.17 min(c, 0.012) h));
+    --surface: light-dark(#fff, oklch(from var(--seed) 0.21 min(c, 0.014) h));
+    --surface-2: light-dark(oklch(from var(--seed) 0.955 min(c, 0.014) h), oklch(from var(--seed) 0.245 min(c, 0.016) h));
+    --surface-3: light-dark(oklch(from var(--seed) 0.92 min(c, 0.018) h), oklch(from var(--seed) 0.29 min(c, 0.018) h));
+    --text: light-dark(oklch(from var(--seed) 0.2 0.01 h), oklch(from var(--seed) 0.93 0.008 h));
+    --muted: light-dark(oklch(from var(--seed) 0.46 0.015 h), oklch(from var(--seed) 0.74 0.014 h));
+    --outline: light-dark(oklch(from var(--seed) 0.84 0.016 h), oklch(from var(--seed) 0.38 0.016 h));
+    --error: light-dark(#ba1a1a, #ffb4ab); --error-c: light-dark(#ffdad6, #93000a);
+    --income: light-dark(#2e7d32, #81c784); --warn: light-dark(#8a6100, #f0c060);
+  }
 }
 * { box-sizing: border-box; }
 body { margin: 0; }
@@ -58,7 +81,7 @@ dialog::backdrop { background: #0006; }
 /* Seznam vlevo, detail / editor vpravo (na úzkém displeji jen jedno z nich). */
 .split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
 .split.editing { grid-template-columns: minmax(0, 1fr) minmax(360px, 520px); }
-.editor { position: sticky; top: 60px; max-height: calc(100vh - 76px); overflow-y: auto; }
+.editor { position: sticky; top: 0; max-height: calc(100dvh - 92px); overflow-y: auto; overscroll-behavior: contain; }
 @media (max-width: 900px) {
   .split.editing { grid-template-columns: 1fr; }
   .split.editing .list { display: none; }
@@ -71,3 +94,33 @@ dialog::backdrop { background: #0006; }
 button.list-row { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
 button.list-row:hover { background: var(--surface-2); }
 button.list-row.sel { background: var(--primary-c); }
+
+/* Zaškrtávátka jako přepínače Material 3 (Switch v aplikaci) */
+input[type='checkbox'] {
+  appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 44px; height: 26px; margin: 0;
+  border-radius: 13px; border: 2px solid var(--outline); background: var(--surface-3); cursor: pointer;
+  transition: background .18s, border-color .18s;
+}
+input[type='checkbox']::before {
+  content: ''; position: absolute; top: 50%; left: 4px; width: 14px; height: 14px; border-radius: 50%; background: var(--muted);
+  transform: translateY(-50%); transition: left .18s cubic-bezier(.2, 0, 0, 1), width .18s, height .18s, background .18s;
+}
+input[type='checkbox']:checked { background: var(--primary); border-color: var(--primary); }
+input[type='checkbox']:checked::before { left: 20px; width: 18px; height: 18px; background: var(--on-primary); }
+input[type='checkbox']:active::before { width: 22px; height: 22px; }
+input[type='checkbox']:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+input[type='checkbox']:disabled { opacity: .45; cursor: default; }
+
+/* Moderní posuvníky; rolují se panely, ne celá stránka */
+* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--muted) 40%, transparent); border-radius: 8px; border: 3px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--muted) 70%, transparent); }
+.scroll-y { overflow-y: auto; overscroll-behavior: contain; }
+
+/* Datum a čas: ikona kalendáře v barvách motivu */
+input[type='date']::-webkit-calendar-picker-indicator, input[type='datetime-local']::-webkit-calendar-picker-indicator { cursor: pointer; opacity: .7; }
+input[type='date']::-webkit-calendar-picker-indicator:hover { opacity: 1; }
+::selection { background: color-mix(in srgb, var(--primary) 30%, transparent); }
+.btn, .chip, .icon-btn, .list-row, .seg button { transition: background .15s, color .15s, border-color .15s, filter .15s; }

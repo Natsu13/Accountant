@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Pick from '../components/Pick.svelte'
+  import Icon from '../components/Icon.svelte'
   // Plánované pohyby (PlannedListScreen + PlannedDetailScreen): termíny, filtry, vyřízené, detail s pauzou a historií ceny.
   import { app, go } from '../lib/state.svelte'
   import { hasTag, parseTags, TX_KIND_LABEL, type Planned, type TxKind } from '../lib/finance'
@@ -60,7 +62,7 @@
   <section class="list col">
     <div class="row wrap">
       <h1 class="grow">Plánované</h1>
-      <button class="btn primary" onclick={() => { sessionStorage.removeItem('plan.follow'); go('/plany/novy') }}>+ Nový plán</button>
+      <button class="btn primary" onclick={() => { sessionStorage.removeItem('plan.follow'); go('/plany/novy') }}><Icon name="add" />Nový plán</button>
     </div>
     <div class="seg">
       <button class:on={view === 'plans'} onclick={() => (view = 'plans')}>Plány</button>
@@ -75,9 +77,8 @@
       {#each ['Vše', 'Jednorázové', 'Opakované'] as l, i}<button class="chip" class:on={repeat === i} onclick={() => (repeat = i)}>{l}</button>{/each}
     </div>
     <div class="row wrap">
-      <select class="input auto" value={accountId ?? ''} onchange={(e) => (accountId = e.currentTarget.value || null)} aria-label="Účet">
-        <option value="">Všechny účty</option>{#each fin.accounts.filter((a) => !a.archived) as a}<option value={a.uid}>{a.name}</option>{/each}
-      </select>
+      <Pick wide={false} ariaLabel="Účet" value={accountId ?? ''} onchange={(v) => (accountId = v || null)}
+        options={[{ value: '', label: 'Všechny účty' }, ...fin.accounts.filter((a) => !a.archived).map((a) => ({ value: a.uid, label: a.name, color: a.color }))]} />
       {#each allTags as tg}<button class="chip" class:on={tag === tg} onclick={() => (tag = tag === tg ? null : tg)}>#{tg}</button>{/each}
     </div>
     {#if !fin.planned.length}
@@ -111,11 +112,11 @@
               <span class="num muted">{p.useFormula ? 'vzorec' : formatMoney(p.amount, curOf(p), comma)}</span>
             </button>
           {/each}
-          <button class="btn danger" onclick={() => (confirmCleanup = true)}>Smazat vyřízené plány ({finished.length})</button>
+          <button class="btn danger" onclick={() => (confirmCleanup = true)}><Icon name="deleteSweep" />Smazat vyřízené plány ({finished.length})</button>
           {#if confirmCleanup}
             <div class="banner err col"><span>Smaže se {finished.length} vyřízených plánů. Potvrzené pohyby zůstanou.</span>
-              <div class="row"><button class="btn danger" onclick={() => { finished.forEach((p) => deletePlanned(p.uid)); confirmCleanup = false }}>Smazat</button>
-                <button class="btn" onclick={() => (confirmCleanup = false)}>Zrušit</button></div></div>
+              <div class="row"><button class="btn danger" onclick={() => { finished.forEach((p) => deletePlanned(p.uid)); confirmCleanup = false }}><Icon name="delete" />Smazat</button>
+                <button class="btn" onclick={() => (confirmCleanup = false)}><Icon name="close" />Zrušit</button></div></div>
           {/if}
         {/if}
       {/if}
@@ -132,8 +133,8 @@
       {:else}
         {@const cur = curOf(plan)}
         <div class="row"><span class="dot" style:background={css(colorOf(plan))}></span><h2 class="grow ell">{plan.title}</h2>
-          <button class="btn text" onclick={() => go(`/plany/${plan!.uid}/upravit`)}>Upravit</button>
-          <button class="icon-btn" aria-label="Zavřít" onclick={() => go('/plany')}>✕</button></div>
+          <button class="btn text" onclick={() => go(`/plany/${plan!.uid}/upravit`)}><Icon name="edit" />Upravit</button>
+          <button class="icon-btn" aria-label="Zavřít" onclick={() => go('/plany')}><Icon name="close" /></button></div>
         <div class="muted small">{TX_KIND_LABEL[plan.kind]} · {plan.accountId ? fin.accountById.get(plan.accountId)?.name ?? '?' : '?'}{plan.f.toAccountId ? ' → ' + (fin.accountById.get(plan.f.toAccountId as string)?.name ?? '?') : ''}{plan.categoryId ? ' · ' + (fin.categoryById.get(plan.categoryId)?.name ?? '') : ''} · @{plan.alias}</div>
         {#if plan.useFormula}<div><b>Vzorec: {plan.expression}</b></div>{/if}
         <div class="big num">≈ {formatMoney(future[0]?.amount ?? plan.amount, cur, comma)}</div>
@@ -146,9 +147,9 @@
         <div class="row wrap">
           {#if paused}
             <span class="small">Pozastaveno od {formatDay(fromEpochDay(Number(plan.f.pausedFrom)))}{plan.f.pausedUntil != null ? ' do ' + formatDay(fromEpochDay(Number(plan.f.pausedUntil))) : ' do odvolání'}</span>
-            <button class="btn primary" onclick={() => pausePlanned(plan!.uid, null, null)}>Obnovit</button>
+            <button class="btn primary" onclick={() => pausePlanned(plan!.uid, null, null)}><Icon name="restore" />Obnovit</button>
           {:else}
-            <button class="btn" onclick={() => { pFrom = isoDay(today()); pUntil = ''; pauseOpen = !pauseOpen }}>Pozastavit</button>
+            <button class="btn" onclick={() => { pFrom = isoDay(today()); pUntil = ''; pauseOpen = !pauseOpen }}><Icon name="pause" />Pozastavit</button>
           {/if}
         </div>
         {#if pauseOpen && !paused}
@@ -156,8 +157,8 @@
             <label class="field"><span>Od</span><input class="input" type="date" bind:value={pFrom} /></label>
             <label class="field"><span>Do (prázdné = do odvolání)</span><input class="input" type="date" bind:value={pUntil} /></label>
             <span class="muted small">Termíny v pauze se nebudou počítat do kalendáře ani připomínat.</span>
-            <div class="row"><button class="btn primary" onclick={() => { const f = parseDay(pFrom), u = pUntil ? parseDay(pUntil) : null; if (f) pausePlanned(plan!.uid, toEpochDay(f), u ? toEpochDay(u) : null); pauseOpen = false }}>Pozastavit</button>
-              <button class="btn" onclick={() => (pauseOpen = false)}>Zrušit</button></div>
+            <div class="row"><button class="btn primary" onclick={() => { const f = parseDay(pFrom), u = pUntil ? parseDay(pUntil) : null; if (f) pausePlanned(plan!.uid, toEpochDay(f), u ? toEpochDay(u) : null); pauseOpen = false }}><Icon name="pause" />Pozastavit</button>
+              <button class="btn" onclick={() => (pauseOpen = false)}><Icon name="close" />Zrušit</button></div>
           </div>
         {/if}
 
@@ -172,7 +173,7 @@
             {@const sent = linked.filter((l) => l.accountId === plan!.accountId && !l.useFormula && (l.kind === 'TRANSFER' || l.kind === 'EXPENSE')).reduce((a, l) => a + l.amount, 0)}
             {#if linked.length}<div class="small">Zůstane na účtu: {formatMoney(plan.amount - sent, cur, comma)}</div>{/if}
           {/if}
-          {#if plan.kind === 'INCOME'}<button class="btn text" onclick={() => { sessionStorage.setItem('plan.follow', plan!.uid); go('/plany/novy') }}>+ Přidat převod po výplatě</button>{/if}
+          {#if plan.kind === 'INCOME'}<button class="btn text" onclick={() => { sessionStorage.setItem('plan.follow', plan!.uid); go('/plany/novy') }}><Icon name="add" />Přidat převod po výplatě</button>{/if}
         {/if}
 
         {#if changes.length}
@@ -199,6 +200,5 @@
   .col0 { display: flex; flex-direction: column; min-width: 0; }
   .big { font-size: 1.5rem; font-weight: 600; }
   .sep { width: 8px; }
-  .auto { width: auto; }
   .pad { padding: 10px; }
 </style>

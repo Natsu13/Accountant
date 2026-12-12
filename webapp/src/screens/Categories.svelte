@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../components/Icon.svelte'
   // Kategorie (CategoriesScreen + CategoryEditScreen): výdaje / příjmy, dvě úrovně, barva, měsíční rozpočet.
   import { untrack } from 'svelte'
   import { app, go } from '../lib/state.svelte'
@@ -71,7 +72,7 @@
   <section class="list col">
     <div class="row wrap">
       <h1 class="grow">Kategorie</h1>
-      <button class="btn primary" onclick={() => go('/kategorie/novy')}>+ Nová kategorie</button>
+      <button class="btn primary" onclick={() => go('/kategorie/novy')}><Icon name="add" />Nová kategorie</button>
     </div>
     <div class="seg">
       <button class:on={listKind === 'EXPENSE'} onclick={() => (listKind = 'EXPENSE')}>Výdaje</button>
@@ -89,7 +90,7 @@
   {#if sel}
     <section class="editor card col">
       <div class="row"><h2 class="grow">{existing ? 'Upravit kategorii' : 'Nová kategorie'}</h2>
-        <button class="icon-btn" aria-label="Zavřít" onclick={() => go('/kategorie')}>✕</button></div>
+        <button class="icon-btn" aria-label="Zavřít" onclick={() => go('/kategorie')}><Icon name="close" /></button></div>
       <label class="field"><span>Název</span><input class="input" bind:value={name} /></label>
       <div class="seg">
         <button class:on={kind === 'EXPENSE'} onclick={() => { kind = 'EXPENSE'; parentId = null }}>Výdaje</button>
@@ -106,13 +107,13 @@
       <div class="field"><span>Barva</span><ColorPick value={color} onchange={(c) => (color = c)} /></div>
       {#if error}<p class="err">{error}</p>{/if}
       <div class="row">
-        <button class="btn primary grow" onclick={save}>Uložit</button>
-        {#if existing}<button class="btn danger" onclick={() => (confirmDelete = true)}>Smazat</button>{/if}
+        <button class="btn primary grow" onclick={save}><Icon name="save" />Uložit</button>
+        {#if existing}<button class="btn danger" onclick={() => (confirmDelete = true)}><Icon name="delete" />Smazat</button>{/if}
       </div>
       {#if confirmDelete && existing}
         <div class="banner err col">
           <span>Kategorie „{existing.name}“ se smaže.{used ? ` ${used} pohybů zůstane bez kategorie.` : ''}{hasChildren ? ' Podkategorie se stanou hlavními.' : ''}</span>
-          <div class="row"><button class="btn danger" onclick={remove}>Smazat</button><button class="btn" onclick={() => (confirmDelete = false)}>Zrušit</button></div>
+          <div class="row"><button class="btn danger" onclick={remove}><Icon name="delete" />Smazat</button><button class="btn" onclick={() => (confirmDelete = false)}><Icon name="close" />Zrušit</button></div>
         </div>
       {/if}
     </section>

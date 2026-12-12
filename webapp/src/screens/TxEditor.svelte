@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../components/Icon.svelte'
   // Úprava pohybu — stejná pole, výchozí hodnoty a kontroly jako TransactionEditor v aplikaci.
   import { untrack } from 'svelte'
   import { app } from '../lib/state.svelte'
@@ -160,8 +161,8 @@
 <form class="col" onsubmit={(e) => { e.preventDefault(); save() }}>
   <div class="row">
     <h2 class="grow">{existing ? 'Upravit pohyb' : 'Nový pohyb'}</h2>
-    {#if existing}<button type="button" class="btn danger" onclick={() => (confirmDelete = true)}>Smazat</button>{/if}
-    <button type="button" class="icon-btn" aria-label="Zavřít" onclick={() => onDone(existing?.uid ?? null)}>✕</button>
+    {#if existing}<button type="button" class="btn danger" onclick={() => (confirmDelete = true)}><Icon name="delete" />Smazat</button>{/if}
+    <button type="button" class="icon-btn" aria-label="Zavřít" onclick={() => onDone(existing?.uid ?? null)}><Icon name="close" /></button>
   </div>
 
   {#if kind === 'ADJUSTMENT'}
@@ -207,7 +208,7 @@
       {#each items as it, i}
         <div class="item">
           <div class="row"><input class="input grow" placeholder="Položka" bind:value={it.name} />
-            <button type="button" class="icon-btn" aria-label="Odebrat položku" onclick={() => items.splice(i, 1)}>✕</button></div>
+            <button type="button" class="icon-btn" aria-label="Odebrat položku" onclick={() => items.splice(i, 1)}><Icon name="close" /></button></div>
           <div class="row" style="align-items:flex-start;padding-right:42px">
             <label class="field" style="flex:.8"><span>Množství</span><input class="input" class:bad={parseQty(it.qty) == null} placeholder="1 / 0,5 kg" bind:value={it.qty} /></label>
             <div class="grow"><AmountField bind:value={it.expr} {currency} label="Cena" allowNegative hint="" /></div>
@@ -215,8 +216,8 @@
         </div>
       {/each}
       <div class="row wrap">
-        <button type="button" class="btn" onclick={() => items.push({ name: '', expr: '', qty: '', box: null, f: {} })}>+ Přidat položku</button>
-        {#if items.length}<button type="button" class="btn text" onclick={() => (amount = toInput(itemsSum, currency, comma))}>Částka = součet ({formatMoney(itemsSum, currency, comma)})</button>{/if}
+        <button type="button" class="btn" onclick={() => items.push({ name: '', expr: '', qty: '', box: null, f: {} })}><Icon name="add" />Přidat položku</button>
+        {#if items.length}<button type="button" class="btn text" onclick={() => (amount = toInput(itemsSum, currency, comma))}><Icon name="check" />Částka = součet ({formatMoney(itemsSum, currency, comma)})</button>{/if}
       </div>
     {/if}
     <p class="hint">Skenování účtenky a rozpoznání položek je v telefonu.</p>
@@ -225,7 +226,7 @@
   <Files bind:receipt bind:attachments showReceipt={kind === 'EXPENSE'} />
 
   {#if error}<div class="err">{error}</div>{/if}
-  <div class="row"><button class="btn primary grow">Uložit</button></div>
+  <div class="row"><button class="btn primary grow"><Icon name="save" />Uložit</button></div>
 </form>
 
 {#if confirmDelete && existing}
@@ -233,8 +234,8 @@
     <h2>Smazat pohyb?</h2>
     <p>„{existing.title}“ se smaže. Nejde to vrátit.</p>
     <div class="row" style="justify-content:flex-end">
-      <button class="btn" onclick={() => (confirmDelete = false)}>Zrušit</button>
-      <button class="btn primary" onclick={remove}>Smazat</button>
+      <button class="btn" onclick={() => (confirmDelete = false)}><Icon name="close" />Zrušit</button>
+      <button class="btn primary" onclick={remove}><Icon name="delete" />Smazat</button>
     </div>
   </dialog>
 {/if}

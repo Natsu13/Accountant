@@ -198,6 +198,8 @@ export interface Settings {
   totalRed: number | null; totalGreen: number | null; optimistic: boolean; reminderDays: number
   /** overview | all | uids:a,b */
   calendarAccounts: string; raw: Record<string, string>
+  /** Barva ikony (AppIcon.name), na webu i barvy rozhraní */
+  appIcon: string
 }
 
 export function readSettings(v: Vault): Settings {
@@ -210,7 +212,7 @@ export function readSettings(v: Vault): Settings {
     accountGroup: raw.accountGroup ?? 'TYPE', accountSort: raw.accountSort ?? 'CUSTOM', ratesPer100: (raw.ratesPer100 ?? 'true') === 'true',
     totalRed: raw.thresholdsSet === 'true' ? (raw.totalRed != null ? Number(raw.totalRed) : null) : 100_000,
     totalGreen: raw.thresholdsSet === 'true' ? (raw.totalGreen != null ? Number(raw.totalGreen) : null) : 2_000_000,
-    optimistic: raw.optimistic === 'true', reminderDays: Number(raw.reminderDays ?? 3) || 3, calendarAccounts: raw.calendarAccounts ?? 'overview', raw,
+    optimistic: raw.optimistic === 'true', reminderDays: Number(raw.reminderDays ?? 3) || 3, calendarAccounts: raw.calendarAccounts ?? 'overview', appIcon: raw.appIcon || 'DEFAULT', raw,
   }
 }
 

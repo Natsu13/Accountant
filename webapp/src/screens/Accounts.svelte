@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Pick from '../components/Pick.svelte'
+  import Icon from '../components/Icon.svelte'
   // Účty (AccountsScreen + AccountDetailScreen): seskupení a řazení jako v aplikaci, součty skupin, detail s pohyby.
   import { app, go } from '../lib/state.svelte'
   import { jsonCol, type Account } from '../lib/finance'
@@ -70,16 +72,12 @@
   <section class="list col">
     <div class="row wrap">
       <h1 class="grow">Účty</h1>
-      <button class="btn" onclick={() => go('/typy')}>Typy účtů</button>
-      <button class="btn primary" onclick={() => go('/ucty/novy')}>+ Nový účet</button>
+      <button class="btn" onclick={() => go('/typy')}><Icon name="category" />Typy účtů</button>
+      <button class="btn primary" onclick={() => go('/ucty/novy')}><Icon name="add" />Nový účet</button>
     </div>
     <div class="row wrap">
-      <select class="input" value={s.accountGroup} onchange={(e) => setSetting('accountGroup', e.currentTarget.value)} aria-label="Seskupení">
-        {#each Object.entries(GROUPS) as [k, l]}<option value={k}>{l}</option>{/each}
-      </select>
-      <select class="input" value={s.accountSort} onchange={(e) => setSetting('accountSort', e.currentTarget.value)} aria-label="Řazení">
-        {#each Object.entries(SORTS) as [k, l]}<option value={k}>{l}</option>{/each}
-      </select>
+      <Pick wide={false} ariaLabel="Seskupení" value={s.accountGroup} onchange={(v) => setSetting('accountGroup', v)} options={Object.entries(GROUPS).map(([k, l]) => ({ value: k, label: l }))} />
+      <Pick wide={false} ariaLabel="Řazení" value={s.accountSort} onchange={(v) => setSetting('accountSort', v)} options={Object.entries(SORTS).map(([k, l]) => ({ value: k, label: l }))} />
     </div>
     {#if !active.length}<p class="muted">Zatím žádný účet.</p>{/if}
     {#each nonEmpty as [name, list]}
@@ -126,7 +124,7 @@
         <div class="row">
           <span class="dot" style:background={css(acc.color)}></span>
           <h2 class="grow ell">{acc.name}</h2>
-          <button class="icon-btn" aria-label="Zavřít" onclick={() => go('/ucty')}>✕</button>
+          <button class="icon-btn" aria-label="Zavřít" onclick={() => go('/ucty')}><Icon name="close" /></button>
         </div>
         <div class="muted small">@{acc.alias} · {accType?.name ?? 'bez typu'} · {acc.currency}{acc.archived ? ' · archivovaný' : ''}</div>
         <div class="big num" class:err={fin.balance(acc.uid) < 0}>{formatMoney(fin.balance(acc.uid), acc.currency, comma)}</div>
@@ -143,8 +141,8 @@
         {#if acc.note}<p class="small">{acc.note}</p>{/if}
         <div class="muted small">Počáteční zůstatek {formatMoney(acc.initialBalance, acc.currency, comma)}</div>
         <div class="row wrap">
-          <button class="btn" onclick={() => go(`/ucty/${acc!.uid}/upravit`)}>Upravit</button>
-          <button class="btn" onclick={() => (adjusting = true)}>Opravit zůstatek</button>
+          <button class="btn" onclick={() => go(`/ucty/${acc!.uid}/upravit`)}><Icon name="edit" />Upravit</button>
+          <button class="btn" onclick={() => (adjusting = true)}><Icon name="tune" />Opravit zůstatek</button>
           <button class="btn" onclick={() => { sessionStorage.setItem('tx.account', acc!.uid); go('/pohyby') }}>Pohyby</button>
         </div>
         {#if adjusting}<AdjustBalance account={acc} onclose={() => (adjusting = false)} />{/if}
@@ -153,7 +151,7 @@
         {#each accTxs.slice(0, limit) as t (t.uid)}
           <TxRow {t} {fin} {comma} perspective={acc.uid} onclick={() => go('/pohyby/' + t.uid)} />
         {/each}
-        {#if accTxs.length > limit}<button class="btn text" onclick={() => (limit += 200)}>Zobrazit další</button>{/if}
+        {#if accTxs.length > limit}<button class="btn text" onclick={() => (limit += 200)}><Icon name="expand" />Zobrazit další</button>{/if}
       {/if}
     </section>
   {/if}
@@ -163,5 +161,4 @@
   .col0 { display: flex; flex-direction: column; min-width: 0; }
   .big { font-size: 1.7rem; font-weight: 600; }
   .sel-text { user-select: all; }
-  select.input { width: auto; }
 </style>

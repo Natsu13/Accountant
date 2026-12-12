@@ -1,10 +1,18 @@
 <script lang="ts">
+  import Pick from '../components/Pick.svelte'
+  import Icon from '../components/Icon.svelte'
   // Nastavení společná pro všechna zařízení (SharedSync.SHARED_KEYS): měna, desetinná čárka, rozpočty, kurzy, barvy kalendáře, upozornění.
   import { app } from '../lib/state.svelte'
   import { evaluateAmount } from '../lib/calc'
   import { ALL_CURRENCIES, COMMON, symbol, toInput } from '../lib/money'
   import { setSetting } from '../lib/records'
   import AmountField from '../components/AmountField.svelte'
+  import DropZone from '../components/DropZone.svelte'
+  import { APP_ICONS, applyTheme, themeMode, type ThemeMode } from '../lib/theme'
+
+  // --- vzhled: barva ikony se synchronizuje (telefon ji použije pro ikonu), světlý / tmavý režim jen tady
+  let mode = $state<ThemeMode>(themeMode())
+  function setMode(m: ThemeMode) { mode = m; localStorage.setItem('theme', m); applyTheme(app.settings!.appIcon, m) }
   import { applyBackup, parseBackup, type ParsedBackup } from '../lib/backup'
   import { formatDateTime } from '../lib/dates'
 
@@ -17,8 +25,7 @@
     planned: 'plánů', notes: 'poznámek', goals: 'cílů', dashboard_widgets: 'dlaždic' }
   let backup = $state<ParsedBackup | null>(null), fileName = $state(''), sure = $state(false)
   let importing = $state<string | null>(null), importErr = $state<string | null>(null), imported = $state<string | null>(null)
-  async function pick(e: Event & { currentTarget: HTMLInputElement }) {
-    const f = e.currentTarget.files?.[0]
+  async function pick(f: File | undefined) {
     backup = null; importErr = null; imported = null; sure = false
     if (!f) return
     fileName = f.name
@@ -61,13 +68,30 @@
   <h1>Nastavení</h1>
   <p class="muted small">Tato nastavení jsou společná pro web i aplikaci a synchronizují se.</p>
 
+  <div class="section-title">Vzhled</div>
+  <div class="field"><span>Barva (ikona aplikace v telefonu a barvy webu)</span>
+    <div class="icons">
+      {#each APP_ICONS as [key, name, color]}
+        <button type="button" class="appicon" class:on={s.appIcon === key} title={name} aria-label={name} onclick={() => setSetting('appIcon', key)}
+          style:background={color ?? 'conic-gradient(#e53935, #fb8c00, #fdd835, #43a047, #1e88e5, #8e24aa, #e53935)'}>
+          {#if s.appIcon === key}<Icon name="check" size={20} />{/if}
+        </button>
+      {/each}
+    </div>
+    <span class="hint">{APP_ICONS.find((x) => x[0] === s.appIcon)?.[1]}{s.appIcon === 'DYNAMIC' ? ' – na webu modrá jako aplikace bez barev systému' : ''}. Telefon změní ikonu při dalším spuštění aplikace.</span>
+  </div>
+  <div class="field"><span>Režim (jen tento prohlížeč)</span>
+    <div class="seg">
+      {#each [['system', 'Podle systému', 'auto'], ['light', 'Světlý', 'light'], ['dark', 'Tmavý', 'dark']] as [k, l, ic]}
+        <button type="button" class:on={mode === k} onclick={() => setMode(k as ThemeMode)}><Icon name={ic as 'auto'} />{l}</button>
+      {/each}
+    </div>
+  </div>
+
   <div class="section-title">Peníze</div>
-  <label class="field"><span>Výchozí měna</span>
-    <select class="input" value={s.defaultCurrency} onchange={(e) => setSetting('defaultCurrency', e.currentTarget.value)}>
-      {#each currencies as c}<option value={c}>{c} ({symbol(c)})</option>{/each}</select></label>
-  <label class="field"><span>Desetinný oddělovač</span>
-    <select class="input" value={s.raw.decimalMode ?? 'SYSTEM'} onchange={(e) => setSetting('decimalMode', e.currentTarget.value)}>
-      <option value="SYSTEM">Podle systému</option><option value="COMMA">Čárka (12,50)</option><option value="DOT">Tečka (12.50)</option></select></label>
+  <Pick label="Výchozí měna" value={s.defaultCurrency} onchange={(v) => setSetting('defaultCurrency', v)} options={currencies.map((c) => ({ value: c, label: `${c} (${symbol(c)})` }))} />
+  <Pick label="Desetinný oddělovač" value={s.raw.decimalMode ?? 'SYSTEM'} onchange={(v) => setSetting('decimalMode', v)}
+    options={[{ value: 'SYSTEM', label: 'Podle systému' }, { value: 'COMMA', label: 'Čárka (12,50)' }, { value: 'DOT', label: 'Tečka (12.50)' }]} />
 
   <div class="section-title">Kurzy</div>
   <label class="switch"><input type="checkbox" checked={s.ratesPer100} onchange={(e) => setSetting('ratesPer100', String(e.currentTarget.checked))} />
@@ -77,8 +101,7 @@
 
   <div class="section-title">Rozpočty</div>
   <label class="field"><span>Rozpočtový měsíc začíná dnem</span>
-    <select class="input" value={String(s.budgetStartDay)} onchange={(e) => setSetting('budgetStartDay', e.currentTarget.value)}>
-      {#each Array.from({ length: 28 }, (_, i) => i + 1) as d}<option value={String(d)}>{d}.</option>{/each}</select>
+    <Pick value={String(s.budgetStartDay)} onchange={(v) => setSetting('budgetStartDay', v)} options={Array.from({ length: 28 }, (_, i) => ({ value: String(i + 1), label: `${i + 1}.` }))} />
     <span class="hint">Např. 15, když ti 15. chodí výplata: rozpočet pak běží od 15. do 14. dalšího měsíce.</span></label>
 
   <div class="section-title">Plánované pohyby</div>
@@ -90,20 +113,19 @@
   <AmountField bind:value={green} currency={s.defaultCurrency} label="Zelená nad" hint="Mezi hranicemi přechod do oranžové" />
   <span class="muted small">Vlastní hranice jde nastavit i u každého účtu. Den se obarví podle nejhoršího z nich.</span>
   {#if err}<p class="err">{err}</p>{/if}
-  <div class="row"><button class="btn primary" onclick={saveThresholds}>Uložit hranice</button>{#if saved}<span class="muted small">Uloženo</span>{/if}</div>
+  <div class="row"><button class="btn primary" onclick={saveThresholds}><Icon name="save" />Uložit hranice</button>{#if saved}<span class="muted small">Uloženo</span>{/if}</div>
   <label class="switch"><input type="checkbox" checked={s.optimistic} onchange={(e) => setSetting('optimistic', String(e.currentTarget.checked))} />
     V kalendáři ukazovat i optimistický zůstatek (v závorce)</label>
 
 
   <div class="section-title">Tento prohlížeč</div>
   <label class="field"><span>Zamknout po nečinnosti</span>
-    <select class="input" bind:value={lockMinutes}>
-      <option value="0">Nikdy</option>{#each [1, 5, 15, 30, 60] as m}<option value={String(m)}>{m} min</option>{/each}</select>
+    <Pick value={lockMinutes} onchange={(v) => (lockMinutes = v)} options={[{ value: '0', label: 'Nikdy' }, ...[1, 5, 15, 30, 60].map((m) => ({ value: String(m), label: `${m} min` }))]} />
     <span class="hint">Zamčený web zapomene klíč i data v paměti, odemkne se heslem. Platí jen pro tenhle prohlížeč.</span></label>
 
   <div class="section-title">Import zálohy z aplikace</div>
   <p class="muted small">ZIP z aplikace (Více → Export a import), nebo starší JSON. <b>Nahradí všechna data</b> – na webu i v telefonu po synchronizaci.</p>
-  <input type="file" accept=".zip,.json,application/zip,application/json" onchange={pick} disabled={!!importing} />
+  <DropZone accept=".zip,.json" label="Vybrat soubor zálohy" hint="ZIP nebo JSON" busy={!!importing} onfiles={([f]) => pick(f)} />
   {#if backup}
     <div class="card col imp">
       <b>{fileName}</b>
@@ -117,4 +139,11 @@
   {#if imported}<p class="inc">{imported}</p>{/if}
 </section>
 
-<style>.narrow { max-width: 640px; } .imp { padding: 12px; gap: 6px; }</style>
+<style>
+  .icons { display: flex; flex-wrap: wrap; gap: 10px; }
+  .appicon { width: 40px; height: 40px; border-radius: 12px; border: 0; cursor: pointer; color: #fff; display: grid; place-items: center;
+    box-shadow: inset 0 0 0 1px #0002; transition: transform .12s, box-shadow .12s; }
+  .appicon:hover { transform: scale(1.08); }
+  .appicon.on { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--text); }
+  .seg button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .narrow { max-width: 640px; } .imp { padding: 12px; gap: 6px; }</style>
