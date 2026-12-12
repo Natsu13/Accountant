@@ -28,6 +28,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Print
@@ -157,6 +158,10 @@ private fun ColumnScope.LoggedInView(state: cz.natsu.accountant.sync.SyncAccount
     var confirmLogout by remember { mutableStateOf(false) }
     // po doběhnutí synchronizace obnovit údaje (čas, chyba)
     LaunchedEffect(running) { if (!running) onChange() }
+    // oznámení správce serveru (/.well-known)
+    var serverInfo by remember { mutableStateOf<JsonObject?>(null) }
+    LaunchedEffect(state.server) { serverInfo = runCatching { withContext(Dispatchers.IO) { SyncApi(state.server).info() } }.getOrNull() }
+    serverInfo?.let { ServerMessageCard(it) }
 
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -211,6 +216,17 @@ private fun ColumnScope.LoggedInView(state: cz.natsu.accountant.sync.SyncAccount
         },
         dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text("Zrušit") } },
     )
+}
+
+/** Krátké stáří synchronizace pro ikonku v liště: 5s, 3m, 2h, starší jako datum „12. 12.“ (stejně jako web). */
+fun syncAgeShort(ms: Long, now: Long = System.currentTimeMillis()): String {
+    val s = ((now - ms) / 1000).coerceAtLeast(0)
+    return when {
+        s < 60 -> "${s}s"
+        s < 3600 -> "${s / 60}m"
+        s < 86400 -> "${s / 3600}h"
+        else -> java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).toLocalDate().let { "${it.dayOfMonth}. ${it.monthValue}." }
+    }
 }
 
 fun lastSyncText(ms: Long): String =
@@ -297,8 +313,33 @@ private fun ColumnScope.SignInView(onRegistered: (RecoveryInfo) -> Unit, onLogge
     }
 }
 
+/** Oznámení správce serveru (např. plánovaná údržba); nic, když žádné není. */
+@Composable
+fun ServerMessageCard(info: JsonObject) {
+    val text = (info["message"] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
+    if (text.isNullOrEmpty()) return
+    val warn = info["messageLevel"]?.jsonPrimitive?.content == "warn"
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = androidx.compose.material3.CardDefaults.cardColors(
+            containerColor = if (warn) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = if (warn) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+        ),
+    ) {
+        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(if (warn) Icons.Default.Warning else Icons.Default.Campaign, null,
+                tint = if (warn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Oznámení serveru", style = MaterialTheme.typography.titleSmall)
+                Text(text, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+}
+
 @Composable
 private fun ServerInfoCard(i: JsonObject, url: String) {
+    ServerMessageCard(i)
     fun s(k: String) = i[k]?.jsonPrimitive?.content
     val tls = url.startsWith("https://")
     Card(Modifier.fillMaxWidth()) {

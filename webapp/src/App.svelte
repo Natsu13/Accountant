@@ -23,7 +23,7 @@
   import Rates from './screens/Rates.svelte'
   import ReceiptSearch from './screens/ReceiptSearch.svelte'
   import Admin from './screens/Admin.svelte'
-  import { formatDateTime } from './lib/dates'
+  import { ageShort, formatDateTime } from './lib/dates'
   import { applyTheme } from './lib/theme'
 
   // barvy podle ikony: poslední známá hned (i na přihlášení), pak ze sdíleného nastavení
@@ -49,8 +49,12 @@
   let page = $derived(app.route.split('/')[1] ?? '')
   let more = $state(false)
   let dismissed = $state(localStorage.getItem('srvMsgHidden'))
+  // čas pro štítek stáří synchronizace (na mobilu místo textu)
+  let now = $state(Date.now())
+  $effect(() => { const t = setInterval(() => (now = Date.now()), 1000); return () => clearInterval(t) })
   const isOn = (path: string) => ('/' + page) === path || (path === '/ucty' && (page === 'typy' || page === 'import-banky')) || (path === '/kalendar' && page === 'vyhled') || (path === '/pohyby' && page === 'uctenka') || (path === '/nastaveni' && (page === 'synchronizace' || page === 'kurzy' || page === 'sprava')) || (path === '/' && page === '')
   let v = $derived(app.vault)
+  let syncTitle = $derived(v?.syncing ? 'Synchronizuji…' : v?.lastError ? `Chyba synchronizace: ${v.lastError}` : v?.lastSync ? `Synchronizováno ${formatDateTime(v.lastSync)} – synchronizovat` : 'Synchronizovat')
 </script>
 
 {#if !app.session && app.locked}
@@ -84,8 +88,10 @@
           {#if v && v.pending > 0} · neodesláno {v.pending}{/if}
           {#if v && v.conflictLog.length} · <span class="err">konflikty {v.conflictLog.length}</span>{/if}
         </a>
-        <button class="icon-btn" title="Synchronizovat" onclick={() => v?.sync()} aria-label="Synchronizovat">
+        <button class="icon-btn syncbtn" title={syncTitle} onclick={() => v?.sync()} aria-label={syncTitle}>
           <span class:spin={v?.syncing}><Icon name="sync" size={20} /></span>
+          {#if !v?.syncing && v?.lastError}<span class="age bad" aria-hidden="true">✕</span>
+          {:else if !v?.syncing && v?.lastSync}<span class="age" aria-hidden="true">{ageShort(v.lastSync, now)}</span>{/if}
         </button>
         <button class="btn text hb" title="Zamknout" aria-label="Zamknout" onclick={() => app.lock()}><Icon name="lock" /><span>Zamknout</span></button>
         <button class="btn text hb" title="Odhlásit" aria-label="Odhlásit" onclick={() => app.logout()}><Icon name="logout" /><span>Odhlásit</span></button>
@@ -155,7 +161,15 @@
     .status { padding: 4px 8px; gap: 2px; }
     .status .email { display: none; }
     .status .hb { padding: 7px 8px; } .status .hb span { display: none; }
+    .status .statuslink { display: none; }
+    .status .syncbtn { margin-left: auto; }
+    .status .age { display: block; }
   }
+  .syncbtn { position: relative; }
+  .age { display: none; position: absolute; right: -2px; bottom: 0; min-width: 16px; padding: 0 4px; border-radius: 8px;
+    font-size: .62rem; font-weight: 700; line-height: 15px; text-align: center; white-space: nowrap;
+    background: var(--surface-3); color: var(--text); pointer-events: none; }
+  .age.bad { background: var(--error); color: #fff; }
   .statuslink:hover { text-decoration: underline; }
   .shell { display: flex; height: 100vh; height: 100dvh; overflow: hidden; }
   .rail { width: 92px; flex: none; background: var(--surface-2); display: flex; flex-direction: column; align-items: stretch; padding: 10px 6px; gap: 4px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }

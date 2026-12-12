@@ -52,3 +52,13 @@ export const isoDay = (x: Day) => `${x.y}-${String(x.m).padStart(2, '0')}-${Stri
 export const holidayName = (x: Day): string | null => K.holidayName(x.y, x.m, x.d) ?? null
 export const isWorkingDay = (x: Day) => dayOfWeek(x) < 6 && !holidayName(x)
 export const workingDays = (y: number, m: number) => K.workingDays(y, m)
+
+/** Krátké stáří (ikonka synchronizace na mobilu): 5s, 3m, 2h, starší jako datum „12. 12.“. */
+export function ageShort(ms: number, now = Date.now()): string {
+  const s = Math.max(0, Math.floor((now - ms) / 1000))
+  if (s < 60) return `${s}s`
+  if (s < 3600) return `${Math.floor(s / 60)}m`
+  if (s < 86400) return `${Math.floor(s / 3600)}h`
+  const t = new Date(ms)
+  return `${t.getDate()}. ${t.getMonth() + 1}.`
+}

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.ShowChart
@@ -64,6 +65,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.size
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material.icons.filled.Sync
@@ -178,6 +180,7 @@ fun HomeToolbar(nav: NavController, editing: Boolean, onToggleEdit: () -> Unit) 
         val (label, icon) = describeSlot(slot.key, q) ?: return@forEach
         IconButton(onClick = { run(slot.key) }, enabled = !(slot.key == QuickAction.SYNC.key && syncing)) {
             if (slot.key == QuickAction.SYNC.key && syncing) androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            else if (slot.key == QuickAction.SYNC.key) SyncStatusIcon(icon, label, syncing)
             else Icon(icon, label)
         }
     }
@@ -192,6 +195,40 @@ fun HomeToolbar(nav: NavController, editing: Boolean, onToggleEdit: () -> Unit) 
         }
     }
     if (convert) QuickConvertDialog { convert = false }
+}
+
+/**
+ * Ikona synchronizace se štítkem: jak dávno proběhla (5s, 3m, 2h, datum), při chybě křížek.
+ * Bez přihlášení k serveru jen ikona.
+ */
+@Composable
+private fun SyncStatusIcon(icon: ImageVector, label: String, syncing: Boolean) {
+    val account = LocalContainer.current.syncAccount
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    val st = remember(syncing, now / 30_000) { account.state()?.takeIf { account.isLoggedIn } }
+    val last = st?.lastSync ?: 0L
+    LaunchedEffect(last) {
+        while (true) {
+            now = System.currentTimeMillis()
+            kotlinx.coroutines.delay(if (last > 0 && now - last < 60_000) 1_000 else 30_000)
+        }
+    }
+    val desc = when {
+        st == null -> label
+        st.lastError != null -> "Chyba synchronizace: ${st.lastError}"
+        last > 0 -> "Synchronizováno před ${cz.natsu.accountant.ui.screens.syncAgeShort(last, now)}"
+        else -> label
+    }
+    androidx.compose.material3.BadgedBox(badge = {
+        when {
+            st == null -> {}
+            st.lastError != null -> androidx.compose.material3.Badge { Icon(Icons.Default.Close, null, Modifier.size(10.dp)) }
+            last > 0 -> androidx.compose.material3.Badge(
+                containerColor = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+                contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onPrimary,
+            ) { Text(cz.natsu.accountant.ui.screens.syncAgeShort(last, now)) }
+        }
+    }) { Icon(icon, desc) }
 }
 
 /**

@@ -16,3 +16,16 @@ describe('parseCnbYear', () => {
     expect(t.USD).toEqual([{ day: Math.floor(Date.UTC(2026, 0, 5) / 86400000), rate: 23.5 }])
   })
 })
+
+import { ageShort } from '../src/lib/dates'
+describe('ageShort', () => {
+  it('s, m, h, pak datum', () => {
+    const now = new Date(2026, 11, 12, 17, 0, 0).getTime()
+    expect(ageShort(now - 5_000, now)).toBe('5s')
+    expect(ageShort(now - 59_000, now)).toBe('59s')
+    expect(ageShort(now - 3 * 60_000, now)).toBe('3m')
+    expect(ageShort(now - 2 * 3600_000, now)).toBe('2h')
+    expect(ageShort(new Date(2026, 11, 10, 9, 0).getTime(), now)).toBe('10. 12.')
+    expect(ageShort(now + 5_000, now)).toBe('0s')
+  })
+})
