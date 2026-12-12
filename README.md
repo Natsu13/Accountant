@@ -60,7 +60,8 @@ cd Accountant/server
 docker compose up -d
 ```
 
-Pak v aplikaci **Více → Synchronizace → Vlastní server** → `https://tvoje-domena` → **Nový účet**.
+Nejjednodušší je **oficiální server** `https://accountant.natsu.cz` (v aplikaci **Více → Synchronizace**, je první v nabídce; web je na stejné adrese).
+S vlastním serverem: **Více → Synchronizace → Vlastní server** → `https://tvoje-domena` → **Nový účet**.
 Ulož si **klíč pro obnovení**: bez hesla i bez klíče data obnovit nejde. První účet je správce serveru.
 
 Webová verze (`webapp/`, Svelte) umí skoro totéž co aplikace (kromě skenování účtenek fotoaparátem) a běží na stejné adrese jako server.

@@ -7,7 +7,9 @@ package cz.natsu.accountant.sync
 object SyncServers {
     data class Server(val name: String, val url: String, val note: String)
 
-    val OFFICIAL: List<Server> = emptyList()
+    val OFFICIAL: List<Server> = listOf(
+        Server("Accountant (oficiální)", "https://accountant.natsu.cz", "Server autora aplikace, zdarma. Data jsou šifrovaná, server je nevidí."),
+    )
 
     /** Doplní schéma (https://, v domácí síti http://) a odstraní koncové lomítko. */
     fun normalize(input: String): String {
