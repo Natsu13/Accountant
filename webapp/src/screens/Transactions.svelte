@@ -65,6 +65,7 @@
   <section class="list col">
     <div class="row wrap">
       <h1 class="grow">Pohyby</h1>
+      <button class="btn" onclick={() => go('/uctenka')} title="Najít účtenku podle kódu"><Icon name="search" />Účtenka</button>
       <button class="btn primary" onclick={() => go('/pohyby/novy')}><Icon name="add" />Nový pohyb</button>
     </div>
     <Pick options={accountOpts} value={account} onchange={(v) => (account = v)} />

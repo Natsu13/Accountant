@@ -52,6 +52,8 @@ export class Api {
   prelogin = (email: string) => this.call('POST', '/v1/auth/prelogin', { email }, false)
   login = (email: string, authKey: Uint8Array, totp: string | null, device: string) =>
     this.call('POST', '/v1/auth/login', { email, authKey: b64(authKey), ...(totp ? { totp } : {}), device }, false)
+  recover = (email: string, recoveryAuth: Uint8Array, device: string) =>
+    this.call('POST', '/v1/auth/recover', { email, recoveryAuth: b64(recoveryAuth), device }, false)
   logout = () => this.call('POST', '/v1/auth/logout')
   account = () => this.call('GET', '/v1/account')
   sessions = () => this.call('GET', '/v1/account/sessions')

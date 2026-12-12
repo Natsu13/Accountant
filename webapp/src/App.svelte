@@ -21,6 +21,7 @@
   import BankImport from './screens/BankImport.svelte'
   import Sync from './screens/Sync.svelte'
   import Rates from './screens/Rates.svelte'
+  import ReceiptSearch from './screens/ReceiptSearch.svelte'
   import { formatDateTime } from './lib/dates'
   import { applyTheme } from './lib/theme'
 
@@ -46,7 +47,7 @@
   ]
   let page = $derived(app.route.split('/')[1] ?? '')
   let more = $state(false)
-  const isOn = (path: string) => ('/' + page) === path || (path === '/ucty' && (page === 'typy' || page === 'import-banky')) || (path === '/kalendar' && page === 'vyhled') || (path === '/nastaveni' && (page === 'synchronizace' || page === 'kurzy')) || (path === '/' && page === '')
+  const isOn = (path: string) => ('/' + page) === path || (path === '/ucty' && (page === 'typy' || page === 'import-banky')) || (path === '/kalendar' && page === 'vyhled') || (path === '/pohyby' && page === 'uctenka') || (path === '/nastaveni' && (page === 'synchronizace' || page === 'kurzy')) || (path === '/' && page === '')
   let v = $derived(app.vault)
 </script>
 
@@ -114,6 +115,8 @@
           <Forecast />
         {:else if page === 'poznamky'}
           <Notes />
+        {:else if page === 'uctenka'}
+          <ReceiptSearch />
         {:else if page === 'kurzy'}
           <Rates code={app.route.split('/')[2] || null} />
         {:else if page === 'synchronizace'}

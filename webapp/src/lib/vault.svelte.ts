@@ -106,6 +106,28 @@ export class Session {
     for (const k of KEYS) localStorage.removeItem(P + k)
   }
 
+  /**
+   * Zapomenuté heslo (SyncAuth.recover): klíčem pro obnovení se odemknou klíče trezorů a zabalí novým heslem.
+   * Server pak ukončí všechna přihlášení; přihlásit se je potřeba znovu novým heslem.
+   */
+  static async recover(server: string, email: string, recoveryKey: string, newPassword: string) {
+    await C.init()
+    let rk: Uint8Array
+    try { rk = C.recoveryDecode(recoveryKey) } catch { throw new Error('Klíč pro obnovení má špatný tvar – zkontroluj, že je opsaný celý (11 skupin po 5 znacích).') }
+    const api0 = new Api(server)
+    const res = await api0.recover(email, C.recoveryAuth(rk), 'Web (obnovení)')
+    const salt = C.randomBytes(16)
+    const keys = C.derivePassword(newPassword, salt)
+    const wraps = (res.vaults as { id: string; wrapRecovery: string | null }[]).map((v) => {
+      if (!v.wrapRecovery) throw new Error('Trezor nemá klíč pro obnovení – heslo tak obnovit nejde.')
+      const mk = C.unwrapKey(rk, C.unb64(v.wrapRecovery), 'recovery', v.id)
+      return { vaultId: v.id, wrap: C.b64(C.wrapKey(keys.kek, mk, 'password', v.id)) }
+    })
+    const api = new Api(server, { access: res.accessToken, refresh: res.refreshToken ?? '' })
+    await api.changePassword({ authKey: C.b64(keys.authKey), kdf: { alg: 'argon2id13', ops: C.OPS_DEFAULT, mem: C.MEM_DEFAULT, salt: C.b64(salt) }, wraps })
+    Session.clear()
+  }
+
   static async login(server: string, email: string, password: string, totp: string | null, remember = false): Promise<Session> {
     await C.init()
     const api = new Api(server)

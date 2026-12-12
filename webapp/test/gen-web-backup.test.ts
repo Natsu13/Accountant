@@ -1,3 +1,4 @@
+// @ts-nocheck – běží jen v Node (vitest), typy Node web nemá
 // Jednorázově: vytvoří app/src/test/resources/backup-from-web.json (export zálohy z webu) pro WebBackupImportTest v aplikaci.
 import { it } from 'vitest'
 import { writeFileSync } from 'node:fs'
