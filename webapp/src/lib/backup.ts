@@ -74,7 +74,9 @@ export function toRecords(data: any, newUid: () => string = () => crypto.randomU
           const out: Record<string, unknown> = {}
           for (const [k, x] of Object.entries(c)) {
             const t = WIDGET_CONFIG_REFS[k]
-            if (!t) out[k] = x
+            if (k === 'accounts' && String(x).startsWith('ids:'))
+              out[k] = 'uids:' + String(x).slice(4).split(',').map((y) => ref('accounts', Number(y))).filter(Boolean).join(',')
+            else if (!t) out[k] = x
             else { const u = ref(t, Number(x)); if (u) out[k] = u }
           }
           f[col] = JSON.stringify(out)

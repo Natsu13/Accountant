@@ -85,7 +85,7 @@ class SyncE2ETest {
         a.insert("transaction_items", "transactionId" to tx, "name" to "Rohlík", "amount" to -390L, "categoryId" to sub,
             "expression" to "", "sortOrder" to 0)
         a.insert("dashboard_widgets", "type" to "ACCOUNT", "width" to 2, "height" to 1, "sortOrder" to 0,
-            "config" to """{"accountId":"$acc","period":"THIS_MONTH"}""")
+            "config" to """{"accountId":"$acc","period":"THIS_MONTH","accounts":"ids:$acc"}""")
 
         val r1 = a.sync()
         assertEquals(7, r1.pushed)
@@ -103,7 +103,7 @@ class SyncE2ETest {
         assertEquals("Jídlo", b.str("SELECT p.name FROM categories c JOIN categories p ON p.id = c.parentId WHERE c.name = 'Obědy'"))
         assertEquals("Rohlík", b.str("SELECT i.name FROM transaction_items i JOIN transactions t ON t.id = i.transactionId"))
         val bAcc = b.long("SELECT id FROM accounts")
-        assertEquals("""{"accountId":"$bAcc","period":"THIS_MONTH"}""", b.str("SELECT config FROM dashboard_widgets"))
+        assertEquals("""{"accountId":"$bAcc","period":"THIS_MONTH","accounts":"ids:$bAcc"}""", b.str("SELECT config FROM dashboard_widgets"))
         // cesta k účtence přepsaná na složku zařízení B
         assertEquals(File(b.dir, "abc.jpg").absolutePath, b.str("SELECT receiptImage FROM transactions"))
         assertEquals(0, b.long("SELECT COUNT(*) FROM sync_meta WHERE dirty = 1"))

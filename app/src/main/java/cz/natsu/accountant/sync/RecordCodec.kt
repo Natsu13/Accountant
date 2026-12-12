@@ -75,6 +75,17 @@ class RecordCodec(private val db: SupportSQLiteDatabase, private val receiptsDir
     private fun mapConfig(text: String, export: Boolean): String {
         val obj = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return text
         val out = obj.mapValues { (k, v) ->
+            // Výběr účtů dlaždice: v telefonu „ids:1,2“ (místní id), v záznamu „uids:…“
+            if (k == "accounts") {
+                val s = (v as? JsonPrimitive)?.content ?: return@mapValues v
+                return@mapValues JsonPrimitive(when {
+                    export && s.startsWith("ids:") ->
+                        "uids:" + s.removePrefix("ids:").split(',').mapNotNull { it.toLongOrNull()?.let { id -> uidOf("accounts", id) } }.joinToString(",")
+                    !export && s.startsWith("uids:") ->
+                        "ids:" + s.removePrefix("uids:").split(',').mapNotNull { localIdOf("accounts", it) }.joinToString(",")
+                    else -> s
+                })
+            }
             val target = SyncSchema.WIDGET_CONFIG_REFS[k] ?: return@mapValues v
             val s = (v as? JsonPrimitive)?.content ?: return@mapValues v
             val mapped = if (export) s.toLongOrNull()?.let { uidOf(target, it) } else localIdOf(target, s)?.toString()
