@@ -135,6 +135,58 @@ class WebModel(recordsJson: String) {
         }.toString()
     }
 
+    /** Nabídka odkazů do poznámek (@účet, @osoba, @plán, $součty). */
+    fun refOptions(): Array<JsRefOption> = fin.refOptions().map { JsRefOption(it.token, it.label, it.section) }.toTypedArray()
+
+    // ---------- kalendář a výhled ----------
+
+    private fun accountsOf(uids: Array<String>): List<Account> {
+        val ids = uids.mapNotNull { id("accounts", it) }.toSet()
+        return fin.accounts.filter { it.id in ids }
+    }
+
+    private fun occFor(from: LocalDate, to: LocalDate, ctx: JsCalcContext): List<Occurrence> {
+        val f = fin
+        val base = ctx.toCtx()
+        return Occurrences.build(f.planned, f.plannedExceptions, f.transactions, from, to, f.priceChanges, f.planned) { p, d -> PlanAmount.formula(p, d, f, base) }
+    }
+
+    /** Zůstatky ke konci dnů [fromDay, toDay] pro účty [accountUids] (kalendář). */
+    fun calendar(fromDay: Int, toDay: Int, accountUids: Array<String>, optimistic: Boolean, ctx: JsCalcContext,
+                 defaultCurrency: String, totalRed: Double?, totalGreen: Double?): Array<JsDay> {
+        val accounts = accountsOf(accountUids)
+        val today = todayDate()
+        val from = dateOfEpochDay(fromDay.toLong()); val to = dateOfEpochDay(toDay.toLong())
+        val occ = occFor(minOf(from, today).plusYears(-1), to, ctx)
+        val days = (fromDay..toDay).map { dateOfEpochDay(it.toLong()) }
+        val proj = DayProjection.project(fin, accounts, occ, days, today, optimistic, defaultCurrency, totalRed?.toLong(), totalGreen?.toLong(), ctx.toCtx().rates)
+        return days.map { d ->
+            val b = proj[d]
+            JsDay(d.toEpochDay().toInt(), b?.total?.toDouble(), b?.ratio?.toDouble(),
+                accounts.map { uid(it.id) ?: "" }.toTypedArray(), accounts.map { (b?.byAccount?.get(it.id) ?: 0L).toDouble() }.toTypedArray())
+        }.toTypedArray()
+    }
+
+    fun compact(minor: Double, currency: String, decimalComma: Boolean) = DayProjection.compact(minor.toLong(), currency, decimalComma)
+
+    /** Výhled na [days] dní: řada zůstatků, nejnižší bod, plánované pohyby. [mode] = NONE / AVERAGE / BUDGET. */
+    fun forecast(accountUids: Array<String>, days: Int, mode: String, ctx: JsCalcContext, currency: String, budgetStartDay: Int): JsForecast {
+        val accounts = accountsOf(accountUids)
+        val today = todayDate()
+        val occ = occFor(today.plusYears(-1), today.plusDays(days.toLong()), ctx)
+        val m = SpendingMode.entries.firstOrNull { it.name == mode } ?: SpendingMode.NONE
+        val r = ForecastRun.compute(fin, accounts, occ, today, days, m, currency, ctx.toCtx().rates, budgetStartDay)
+        val ids = accounts.map { it.id }.toSet()
+        return JsForecast(
+            r.series.map { it.first.toEpochDay().toInt() }.toTypedArray(), r.series.map { it.second.toDouble() }.toTypedArray(),
+            r.low?.date?.toEpochDay()?.toInt(), r.low?.value?.toDouble(),
+            r.events.map { (d, o) ->
+                JsEvent(d.toEpochDay().toInt(), uid(o.planned.id) ?: "", o.planned.title, o.signIn(ids), (o.amount ?: 0L).toDouble(),
+                    fin.accountById[o.planned.accountId]?.currency ?: "CZK")
+            }.toTypedArray(), r.dailySpending.toDouble(),
+        )
+    }
+
     // ---------- rozpočty a cíle ----------
 
     /** Rozpočtový měsíc, do kterého patří dnešek: [rok, měsíc]. */
@@ -173,3 +225,15 @@ class JsGoal(
 
 @JsExport
 class JsPlanAmount(val amount: Double?, val error: String?)
+
+@JsExport
+class JsDay(val day: Int, val total: Double?, val ratio: Double?, val accountUids: Array<String>, val balances: Array<Double>)
+
+@JsExport
+class JsEvent(val day: Int, val planUid: String, val title: String, val sign: Int, val amount: Double, val currency: String)
+
+@JsExport
+class JsForecast(val days: Array<Int>, val values: Array<Double>, val lowDay: Int?, val lowValue: Double?, val events: Array<JsEvent>, val dailySpending: Double)
+
+@JsExport
+class JsRefOption(val token: String, val label: String, val group: String)

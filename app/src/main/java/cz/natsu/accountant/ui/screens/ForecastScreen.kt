@@ -49,15 +49,7 @@ import cz.natsu.accountant.ui.rememberRates
 import cz.natsu.accountant.ui.rememberSettings
 import java.time.LocalDate
 
-/** Výhled: zůstatky po dnech (ve výchozí měně), nejnižší bod a pohyby, které ho tvoří. */
-class ForecastResult(
-    val series: List<Pair<LocalDate, Long>>,
-    val low: Forecast.Low?,
-    /** Plánované pohyby v horizontu s dnem, kdy se započítají. */
-    val events: List<Pair<LocalDate, Occurrence>>,
-    /** Běžná útrata za den (pro popisek), v nejmenší jednotce. */
-    val dailySpending: Long,
-)
+typealias ForecastResult = cz.natsu.accountant.data.ForecastResult
 
 @Composable
 fun rememberForecast(scope: AccountScope, days: Int, mode: SpendingMode): ForecastResult {
@@ -70,19 +62,7 @@ fun rememberForecast(scope: AccountScope, days: Int, mode: SpendingMode): Foreca
     val dates = remember(today, days) { (0..days).map { today.plusDays(it.toLong()) } }
     val occ = rememberOccurrences(today.minusYears(1), dates.last()).filter { it.touches(ids) }
     return remember(fin, occ, s, rates, dates, mode, ids) {
-        val proj = projectDays(fin, accounts, occ, dates, today, false, s, rates)
-        val base = dates.mapNotNull { d -> proj[d]?.total?.let { d to it } }
-        val cur = s.defaultCurrency
-        val avg = if (mode == SpendingMode.AVERAGE) Forecast.averageDaily(fin, ids, today, cur, rates) else 0L
-        val perDay: (LocalDate) -> Long = when (mode) {
-            SpendingMode.NONE -> { _ -> 0L }
-            SpendingMode.AVERAGE -> { _ -> avg }
-            SpendingMode.BUDGET -> Forecast.budgetDaily(fin, today, cur, rates, s.budgetStartDay)
-        }
-        val series = Forecast.withSpending(base, today, perDay)
-        val events = occ.filter { it.signIn(ids) != 0 }.mapNotNull { o -> Projection.effectiveDay(o, today, false)?.takeIf { it <= dates.last() }?.let { it to o } }
-            .sortedBy { it.first }
-        ForecastResult(series, Forecast.lowest(series, today), events, perDay(today.plusDays(1)))
+        cz.natsu.accountant.data.ForecastRun.compute(fin, accounts, occ, today, days, mode, s.defaultCurrency, rates, s.budgetStartDay)
     }
 }
 

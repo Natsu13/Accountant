@@ -192,7 +192,13 @@ function readTx(r: Rec): Tx {
 // ---------- sdílená nastavení (SharedSync: záznam „shared“, hodnoty jako text) ----------
 
 export const SETTINGS_UID = '00000000-0000-4000-8000-000000000001'
-export interface Settings { defaultCurrency: string; decimalComma: boolean; budgetStartDay: number; accountGroup: string; accountSort: string; ratesPer100: boolean; raw: Record<string, string> }
+export interface Settings {
+  defaultCurrency: string; decimalComma: boolean; budgetStartDay: number; accountGroup: string; accountSort: string; ratesPer100: boolean
+  /** Hranice barev součtu (nejmenší jednotka); null = bez barev. Výchozí jako v aplikaci, dokud je uživatel nenastaví. */
+  totalRed: number | null; totalGreen: number | null; optimistic: boolean; reminderDays: number
+  /** overview | all | uids:a,b */
+  calendarAccounts: string; raw: Record<string, string>
+}
 
 export function readSettings(v: Vault): Settings {
   const raw = (v.get('shared', SETTINGS_UID)?.fields ?? {}) as Record<string, string>
@@ -201,7 +207,10 @@ export function readSettings(v: Vault): Settings {
     defaultCurrency: raw.defaultCurrency || 'CZK',
     decimalComma: mode === 'COMMA' || (mode !== 'DOT' && (0.5).toLocaleString().includes(',')),
     budgetStartDay: Number(raw.budgetStartDay ?? 1) || 1,
-    accountGroup: raw.accountGroup ?? 'TYPE', accountSort: raw.accountSort ?? 'CUSTOM', ratesPer100: raw.ratesPer100 === 'true', raw,
+    accountGroup: raw.accountGroup ?? 'TYPE', accountSort: raw.accountSort ?? 'CUSTOM', ratesPer100: (raw.ratesPer100 ?? 'true') === 'true',
+    totalRed: raw.thresholdsSet === 'true' ? (raw.totalRed != null ? Number(raw.totalRed) : null) : 100_000,
+    totalGreen: raw.thresholdsSet === 'true' ? (raw.totalGreen != null ? Number(raw.totalGreen) : null) : 2_000_000,
+    optimistic: raw.optimistic === 'true', reminderDays: Number(raw.reminderDays ?? 3) || 3, calendarAccounts: raw.calendarAccounts ?? 'overview', raw,
   }
 }
 

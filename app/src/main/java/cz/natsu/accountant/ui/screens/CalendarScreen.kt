@@ -81,47 +81,14 @@ import java.time.YearMonth
 import java.time.format.TextStyle
 import java.util.Locale
 
-/** Zůstatky účtů ke konci dne: skutečné pohyby do toho dne + (od dneška) nepotvrzené plány. */
-class DayBalances(val byAccount: Map<Long, Long>, val total: Long?, val ratio: Float?)
+typealias DayBalances = cz.natsu.accountant.data.DayBalances
 
 fun projectDays(
     fin: FinanceState, accounts: List<Account>, occ: List<Occurrence>, days: List<LocalDate>,
     today: LocalDate, optimistic: Boolean, settings: AppSettings, rates: RateProvider,
-): Map<LocalDate, DayBalances> {
-    val deltas = Projection.deltas(occ, today, optimistic)
-    val txByDay = fin.transactions.groupBy { it.timestamp.toLocalDate() }
-    val sortedTxDays = txByDay.keys.sorted()
-    val out = HashMap<LocalDate, DayBalances>()
-    for (day in days) {
-        val txs = sortedTxDays.takeWhile { it <= day }.flatMap { txByDay.getValue(it) }
-        val bal = Balances.compute(accounts, txs).toMutableMap()
-        if (day >= today) {
-            for ((d, m) in deltas) if (d <= day) for ((acc, v) in m) bal.computeIfPresent(acc) { _, b -> b + v }
-        }
-        // Součet ve výchozí měně
-        var total: BigDecimal? = BigDecimal.ZERO
-        for (a in accounts) {
-            total = try {
-                total?.add(convert(Money.fromMinor(bal[a.id] ?: 0, a.currency), a.currency, settings.defaultCurrency, rates))
-            } catch (e: CalcException) {
-                null
-            }
-        }
-        val totalMinor = total?.let { Money.toMinor(it, settings.defaultCurrency) }
-        // Barva: nejhorší z poměru součtu a poměrů jednotlivých účtů (podle jejich hranic)
-        val ratios = buildList {
-            if (totalMinor != null) ratioOf(totalMinor, settings.totalRed, settings.totalGreen)?.let { add(it) }
-            for (a in accounts) ratioOf(bal[a.id] ?: 0, a.redBelow, a.greenAbove)?.let { add(it) }
-        }
-        out[day] = DayBalances(bal, totalMinor, ratios.minOrNull())
-    }
-    return out
-}
-
-private fun ratioOf(v: Long, red: Long?, green: Long?): Float? {
-    if (red == null || green == null || green <= red) return null
-    return ((v - red).toFloat() / (green - red)).coerceIn(0f, 1f)
-}
+): Map<LocalDate, DayBalances> = cz.natsu.accountant.data.DayProjection.project(
+    fin, accounts, occ, days, today, optimistic, settings.defaultCurrency, settings.totalRed, settings.totalGreen, rates,
+)
 
 private val RED = Color(0xFFE53935)
 private val AMBER = Color(0xFFFFB300)
@@ -129,18 +96,8 @@ private val GREEN = Color(0xFF43A047)
 
 fun ratioColor(r: Float): Color = if (r < 0.5f) lerp(RED, AMBER, r * 2) else lerp(AMBER, GREEN, (r - 0.5f) * 2)
 
-/** 12 345 → „12,3k“, 1 234 567 → „1,2M“ (z nejmenší jednotky měny). */
-fun compact(minor: Long, currency: String, decimalComma: Boolean): String {
-    val v = Money.fromMinor(minor, currency).toDouble()
-    val a = kotlin.math.abs(v)
-    val s = when {
-        a >= 1_000_000 -> String.format(Locale.ROOT, "%.1fM", v / 1_000_000)
-        a >= 10_000 -> String.format(Locale.ROOT, "%.0fk", v / 1_000)
-        a >= 1_000 -> String.format(Locale.ROOT, "%.1fk", v / 1_000)
-        else -> String.format(Locale.ROOT, "%.0f", v)
-    }
-    return if (decimalComma) s.replace('.', ',') else s
-}
+fun compact(minor: Long, currency: String, decimalComma: Boolean): String =
+    cz.natsu.accountant.data.DayProjection.compact(minor, currency, decimalComma)
 
 private val ALL = Account(id = -1, alias = "", name = "Celkem", typeId = 0, currency = "", color = 0)
 

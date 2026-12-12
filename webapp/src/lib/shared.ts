@@ -4,4 +4,4 @@ import { Shared, JsCalcContext, JsValue, WebModel } from 'accountant-shared'
 
 export const K = Shared.getInstance()
 export { JsCalcContext, JsValue, WebModel }
-export type { JsOcc, JsBudget, JsGoal } from 'accountant-shared'
+export type { JsOcc, JsBudget, JsGoal, JsDay, JsForecast, JsEvent, JsRefOption } from 'accountant-shared'

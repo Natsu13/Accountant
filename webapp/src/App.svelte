@@ -11,6 +11,10 @@
   import Plans from './screens/Plans.svelte'
   import Budgets from './screens/Budgets.svelte'
   import Goals from './screens/Goals.svelte'
+  import Calendar from './screens/Calendar.svelte'
+  import Forecast from './screens/Forecast.svelte'
+  import Notes from './screens/Notes.svelte'
+  import Settings from './screens/Settings.svelte'
   import { formatDateTime } from './lib/dates'
 
   const restored = Session.restore()
@@ -20,11 +24,14 @@
     { path: '/', label: 'Přehled', icon: 'M3 13h8V3H3zm0 8h8v-6H3zm10 0h8V11h-8zm0-18v6h8V3z' },
     { path: '/pohyby', label: 'Pohyby', icon: 'M3 6h18v2H3zm0 5h18v2H3zm0 5h12v2H3z' },
     { path: '/ucty', label: 'Účty', icon: 'M21 7H3V5h18zm0 2H3v10h18zM5 13h6v2H5z' },
+    { path: '/kalendar', label: 'Kalendář', icon: 'M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2m0 16H5V9h14zM7 11h5v5H7z' },
     { path: '/plany', label: 'Plány', icon: 'M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2m0 16H5V10h14zm-9-8H7v3h3z' },
     { path: '/rozpocty', label: 'Rozpočty', icon: 'M11 2v20a10 10 0 0 1 0-20m2 0v9h9a10 10 0 0 0-9-9m0 11v9a10 10 0 0 0 9-9z' },
     { path: '/cile', label: 'Cíle', icon: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20m0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16m0-14a6 6 0 1 0 0 12 6 6 0 0 0 0-12m0 10a4 4 0 1 1 0-8 4 4 0 0 1 0 8m0-6a2 2 0 1 0 0 4 2 2 0 0 0 0-4' },
+    { path: '/poznamky', label: 'Poznámky', icon: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zm2 16H8v-2h8zm0-4H8v-2h8zm-3-5V3.5L18.5 9z' },
     { path: '/kategorie', label: 'Kategorie', icon: 'M12 2 6.5 11h11zm5.5 11a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9M3 13.5h8v8H3z' },
     { path: '/lide', label: 'Lidé', icon: 'M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6m-8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6m0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5C15 14.17 10.33 13 8 13m8 0c-.29 0-.62.02-.97.05C16.19 13.89 17 15.02 17 16.5V19h6v-2.5c0-2.33-4.67-3.5-7-3.5' },
+    { path: '/nastaveni', label: 'Nastavení', icon: 'M19.14 12.94a7 7 0 0 0 0-1.88l2.03-1.58-1.92-3.32-2.39.96a7 7 0 0 0-1.62-.94L14.88 3.6h-3.84l-.36 2.54a7 7 0 0 0-1.62.94l-2.39-.96-1.92 3.32 2.03 1.58a7 7 0 0 0 0 1.88l-2.03 1.58 1.92 3.32 2.39-.96c.5.38 1.04.7 1.62.94l.36 2.54h3.84l.36-2.54a7 7 0 0 0 1.62-.94l2.39.96 1.92-3.32zM12.96 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7' },
   ]
   let page = $derived(app.route.split('/')[1] ?? '')
   let v = $derived(app.vault)
@@ -37,7 +44,7 @@
     <nav class="rail">
       <div class="brand">Accountant</div>
       {#each pages as p}
-        <a href={'#' + p.path} class:on={('/' + page) === p.path || (p.path === '/ucty' && page === 'typy') || (p.path === '/' && page === '')}>
+        <a href={'#' + p.path} class:on={('/' + page) === p.path || (p.path === '/ucty' && page === 'typy') || (p.path === '/kalendar' && page === 'vyhled') || (p.path === '/' && page === '')}>
           <svg viewBox="0 0 24 24" width="22" height="22"><path d={p.icon} fill="currentColor" /></svg>
           <span>{p.label}</span>
         </a>
@@ -78,6 +85,14 @@
           <Budgets />
         {:else if page === 'cile'}
           <Goals />
+        {:else if page === 'kalendar'}
+          <Calendar />
+        {:else if page === 'vyhled'}
+          <Forecast />
+        {:else if page === 'poznamky'}
+          <Notes />
+        {:else if page === 'nastaveni'}
+          <Settings />
         {:else}
           <p>Stránka neexistuje. <a href="#/" onclick={() => go('/')}>Přehled</a></p>
         {/if}
