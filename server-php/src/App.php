@@ -1012,11 +1012,14 @@ final class App
 
     private function serveWeb(string $path): void
     {
-        $root = $this->cfg->web_dir !== '' ? realpath($this->cfg->web_dir) : false;
+        // web_dir, jinak web nahraný přímo do public/ (vedle index.php)
+        $root = realpath($this->cfg->web_dir !== '' ? $this->cfg->web_dir : __DIR__ . '/../public');
         if ($root === false) throw new ApiError(404, 'not_found');
         $rel = $path === '/' ? '/index.html' : $path;
         $file = realpath($root . $rel);
-        if ($file === false || !str_starts_with(str_replace('\\', '/', $file), str_replace('\\', '/', $root)) || !is_file($file))
+        $name = basename($rel);
+        if ($file === false || !str_starts_with(str_replace('\\', '/', $file), str_replace('\\', '/', $root) . '/') || !is_file($file)
+            || str_starts_with($name, '.') || str_ends_with(strtolower($name), '.php'))
             throw new ApiError(404, 'not_found');
         $types = ['html' => 'text/html; charset=utf-8', 'js' => 'text/javascript', 'mjs' => 'text/javascript', 'css' => 'text/css',
             'json' => 'application/json', 'webmanifest' => 'application/manifest+json', 'svg' => 'image/svg+xml', 'png' => 'image/png',
