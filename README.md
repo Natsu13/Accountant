@@ -1,7 +1,8 @@
 # Accountant
 
-Osobní účetnictví pro Android. Účty, pohyby, plánované platby a příjmy, rozpočty, výhled zůstatku
-a import výpisů z banky. Všechno běží v telefonu, data nikam neodcházejí (kromě stažení kurzů ČNB).
+Osobní účetnictví pro Android a web. Účty, pohyby, plánované platby a příjmy, rozpočty, výhled zůstatku
+a import výpisů z banky. Všechno běží v telefonu. Volitelně jde data synchronizovat přes vlastní server
+mezi telefony a webem, a to šifrovaně (end-to-end): server obsah nikdy nevidí.
 
 <p>
   <img src="docs/screenshots/home.png" width="240" alt="Přehled">
@@ -46,6 +47,25 @@ a import výpisů z banky. Všechno běží v telefonu, data nikam neodcházejí
 
 Snímky jsou z emulátoru s testovacími daty.
 
+## Synchronizace a webová verze
+
+Synchronizace je volitelná a potřebuje vlastní server ([`server/`](server/), Python, jde i přes Docker).
+Nejrychlejší cesta na serveru s doménou a Dockerem:
+
+```bash
+git clone https://github.com/Natsu13/Accountant.git
+cd Accountant/server
+# v Caddyfile nastav svou doménu, v docker-compose.yml režim single / multi
+docker compose up -d
+```
+
+Pak v aplikaci **Více → Synchronizace → Vlastní server** → `https://tvoje-domena` → **Nový účet**.
+Ulož si **klíč pro obnovení**: bez hesla i bez klíče data obnovit nejde. První účet je správce serveru.
+
+Webová verze (`webapp/`, Svelte) umí skoro totéž co aplikace (kromě skenování účtenek fotoaparátem) a běží na stejné adrese jako server.
+Celý návod (zkouška v domácí síti, HTTPS, web, služba systemd, konfigurace, zálohy):
+[`server/README.md`](server/README.md).
+
 ## Instalace
 
 APK je v [Releases](../../releases). Průběžné buildy z každého pushe jsou v [Actions](../../actions) → běh → Artifacts.
@@ -56,6 +76,14 @@ Kotlin, Jetpack Compose (Material 3), Room, WorkManager, Glance, CameraX + ML Ki
 
 ```sh
 ./gradlew assembleDebug testDebugUnitTest
+```
+
+Web a server:
+
+```sh
+./gradlew :shared:jsBrowserProductionLibraryDistribution    # sdílená logika pro web
+cd webapp && npm ci && npm test && npm run build
+cd ../server && pip install -e .[dev] && pytest
 ```
 
 Podpis release klíčem: na počítači z `local.properties` (není v gitu):

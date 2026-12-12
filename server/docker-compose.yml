@@ -8,8 +8,11 @@ services:
       ACCOUNTANT_MODE: single          # nebo multi
       ACCOUNTANT_REGISTRATION: invite  # pro multi: open / invite / closed
       ACCOUNTANT_TRUST_PROXY: "true"
+      # Webová verze: nejdřív ji sestav (viz README), pak odkomentuj tyto dva řádky
+      # ACCOUNTANT_WEB_DIR: /web
     volumes:
       - ./data:/data
+      # - ../webapp/dist:/web:ro
   caddy:
     image: caddy:2
     restart: unless-stopped

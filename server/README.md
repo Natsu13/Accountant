@@ -1,46 +1,131 @@
 # Accountant server
 
-Synchronizační server pro aplikaci Accountant. Je to **šifrovaný sklad**: data se šifrují v aplikaci
-a ve webu (end-to-end), server je nikdy nevidí — ukládá jen šifrované balíčky, hashe a pořadí změn.
+Synchronizační server pro aplikaci Accountant a webovou verzi. Je to **šifrovaný sklad**: data se šifrují
+v aplikaci a v prohlížeči (end-to-end), server je nikdy nevidí. Ukládá jen šifrované balíčky, hashe a pořadí změn.
 Návrh: [`docs/sync-design.md`](../docs/sync-design.md), formát: [`docs/crypto-format.md`](../docs/crypto-format.md).
 
-Nároky: Python 3.10+, SQLite, v klidu kolem 50 MB RAM.
+Nároky: Python 3.10+, SQLite (je součástí Pythonu), v klidu kolem 50 MB RAM. Stačí malý VPS, Raspberry Pi nebo NAS.
 
-## Spuštění
+## Zprovoznění krok za krokem
+
+### 1. Rychlá zkouška na vlastním počítači (bez HTTPS)
 
 ```bash
+cd server
+python -m venv .venv
+. .venv/bin/activate              # Windows: .venv\Scripts\activate
 pip install .
-accountant-server init-config            # vytvoří accountant.toml
-accountant-server -c accountant.toml serve
+ACCOUNTANT_MODE=multi ACCOUNTANT_REGISTRATION=open ACCOUNTANT_HOST=0.0.0.0 accountant-server serve
 ```
 
-Nebo Docker + Caddy s automatickým HTTPS: uprav doménu v `Caddyfile` a `docker compose up -d`.
+Server poběží na portu `8765`. Data ukládá do `./data`.
 
-**HTTPS je povinné.** Aplikace se bez HTTPS připojí jen k `localhost` a adresám v domácí síti.
-Buď nastav `tls_cert` / `tls_key`, nebo server dej za reverzní proxy (Caddy, nginx) a zapni `trust_proxy`.
+Bez HTTPS se aplikace připojí jen k adrese v domácí síti (`192.168.x.x`, `10.x.x.x`, `localhost`).
+V aplikaci: **Více → Synchronizace → Vlastní server** → `http://192.168.1.10:8765` (IP adresa počítače) → **Ověřit server** → **Nový účet**.
+Emulátor Androidu vidí počítač na adrese `http://10.0.2.2:8765`.
 
-## Režimy
+### 2. Server na internetu: Docker + Caddy (automatické HTTPS)
 
-| `mode` | chování |
-|---|---|
-| `single` | první registrovaný účet je vlastník, pak se registrace zavře |
-| `multi` | víc lidí; `registration` = `open` / `invite` / `closed` |
-
-Každé nastavení jde přepsat proměnnou prostředí `ACCOUNTANT_<NÁZEV>` (např. `ACCOUNTANT_MODE=multi`).
-
-### Web
-
-Webová verze (TypeScript, `webapp/`) běží na stejné adrese jako API, takže není potřeba CORS:
+Potřebuješ doménu (např. `ucetnictvi.example.cz`) nasměrovanou na server a otevřené porty 80 a 443.
 
 ```bash
-./gradlew :shared:jsBrowserProductionLibraryDistribution   # sdílená logika z Kotlinu
-cd webapp && npm ci && npm run build               # nový web (TypeScript)
-ACCOUNTANT_WEB_DIR=webapp/dist accountant-server serve
+git clone https://github.com/Natsu13/Accountant.git
+cd Accountant/server
 ```
 
-Bez `web_dir` server web neservíruje. Data se dešifrují až v prohlížeči. Kurzy ČNB stahuje server pro přihlášené (`/v1/rates/cnb`, cache 30 min).
+1. V `Caddyfile` přepiš `accountant.example.cz` na svou doménu.
+2. V `docker-compose.yml` nastav režim: `ACCOUNTANT_MODE: single` (jen ty) nebo `multi` (víc lidí).
+3. Spusť:
 
-## Správa
+```bash
+docker compose up -d
+docker compose logs -f accountant      # kontrola, že běží
+```
+
+Caddy sám získá certifikát Let's Encrypt. Data jsou ve složce `server/data`.
+Aktualizace: `git pull && docker compose up -d --build`.
+
+### 3. Webová verze (volitelné)
+
+Web běží na stejné adrese jako API. K sestavení potřebuješ JDK 17+ (kvůli sdílené logice v Kotlinu) a Node.js 20+:
+
+```bash
+./gradlew :shared:jsBrowserProductionLibraryDistribution   # sdílená logika z Kotlinu → JS
+cd webapp && npm ci && npm run build                        # výsledek je ve webapp/dist
+```
+
+- **Bez Dockeru:** `ACCOUNTANT_WEB_DIR=../webapp/dist accountant-server serve`
+- **S Dockerem:** v `docker-compose.yml` odkomentuj řádky s `ACCOUNTANT_WEB_DIR` a `../webapp/dist:/web:ro`
+  a dej `docker compose up -d`.
+
+Web pak otevřeš na `https://tvoje-domena/`. Data se dešifrují až v prohlížeči.
+
+### 4. První účet = správce
+
+První registrovaný účet je automaticky **správce serveru**. Na webu má v **Nastavení → Server → Správa serveru**:
+
+- přehled (místo na disku, velikost dat, aktivní uživatelé, neúspěšná přihlášení),
+- **oznámení pro uživatele** (zobrazí se na webu i v aplikaci v Synchronizaci),
+- registraci (otevřená / jen s pozvánkou / zavřená) a pozvánky,
+- uživatele: kolik zabírají místa, kvóty, blokace, odhlášení, smazání,
+- log přihlášení.
+
+V režimu `single` se po prvním účtu registrace sama zavře.
+
+### Bez Dockeru jako služba (Linux, systemd)
+
+```bash
+sudo useradd -r -m -d /opt/accountant accountant
+sudo -u accountant python3 -m venv /opt/accountant/venv
+sudo -u accountant /opt/accountant/venv/bin/pip install ./server
+sudo -u accountant /opt/accountant/venv/bin/accountant-server init-config /opt/accountant/accountant.toml
+```
+
+V `accountant.toml` nastav `data_dir = "/opt/accountant/data"`, `mode` a případně `web_dir`.
+Pak vytvoř `/etc/systemd/system/accountant.service`:
+
+```ini
+[Unit]
+Description=Accountant server
+After=network.target
+
+[Service]
+User=accountant
+ExecStart=/opt/accountant/venv/bin/accountant-server -c /opt/accountant/accountant.toml serve
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo systemctl enable --now accountant
+```
+
+HTTPS řeš reverzní proxy (Caddy: `ucetnictvi.example.cz { reverse_proxy 127.0.0.1:8765 }`, nginx podobně)
+a v konfiguraci zapni `trust_proxy = true`. Nebo nastav `tls_cert` / `tls_key` přímo.
+
+## Konfigurace
+
+`accountant-server init-config` vytvoří `accountant.toml` se všemi volbami. Každou jde přepsat proměnnou
+prostředí `ACCOUNTANT_<NÁZEV>` (např. `ACCOUNTANT_MODE=multi`).
+
+| volba | výchozí | význam |
+|---|---|---|
+| `mode` | `single` | `single` = jeden vlastník, `multi` = víc lidí |
+| `registration` | `invite` | jen `multi`: `open` / `invite` / `closed` (jde měnit i ve Správě serveru) |
+| `data_dir` | `./data` | databáze, šifrované soubory a tajemství serveru |
+| `host`, `port` | `127.0.0.1`, `8765` | kde server poslouchá (`0.0.0.0` = ze sítě) |
+| `tls_cert`, `tls_key` | prázdné | certifikát pro HTTPS bez proxy |
+| `trust_proxy` | `false` | věřit `X-Forwarded-For/Proto` od reverzní proxy |
+| `web_dir` | prázdné | složka se sestaveným webem (`webapp/dist`) |
+| `default_quota_mb` | `2048` | místo na uživatele, `0` = bez limitu |
+| `max_upload_mb` | `25` | největší soubor (fotka účtenky, příloha) |
+| `name` | `Accountant server` | název, který uvidí aplikace |
+
+**HTTPS je na internetu povinné.** Aplikace se bez něj připojí jen k adresám v domácí síti.
+
+## Správa z příkazové řádky
 
 ```bash
 accountant-server verify                 # ověří, že vše uložené je šifrované
@@ -51,16 +136,22 @@ accountant-server invite create --days 7 --note "pro Petra"
 accountant-server purge                  # staré tombstony a prošlé relace (běží i samo 1× denně)
 ```
 
-Správce vidí jen e-maily, velikosti a časy — obsah dat ne.
+S Dockerem: `docker compose exec accountant accountant-server users list`.
+
+Správce vidí jen e-maily, velikosti a časy, obsah dat ne.
 
 ## API
 
 Popis všech endpointů: `/v1/docs` (OpenAPI). Informace o serveru pro aplikaci: `/.well-known/accountant`.
+Kurzy ČNB stahuje server pro přihlášené (`/v1/rates/cnb`, `/v1/rates/cnb/{rok}`), prohlížeč je kvůli CORS stáhnout neumí.
 
 ## Zálohy serveru
 
-Stačí kopírovat složku `data/` (SQLite v režimu WAL: pro konzistentní kopii použij `sqlite3 accountant.db ".backup záloha.db"`).
-Data jsou šifrovaná, zálohu je bezpečné uložit kamkoliv.
+Stačí kopírovat složku `data/`. SQLite běží v režimu WAL, takže pro konzistentní kopii použij
+`sqlite3 accountant.db ".backup záloha.db"`. Data jsou šifrovaná, zálohu je bezpečné uložit kamkoliv.
+Soubor `server.secret` patří k záloze (bez něj se změní falešné soli pro neexistující účty).
+
+Pozor: když uživatel zapomene heslo i **klíč pro obnovení**, jeho data nejde obnovit ani ze zálohy serveru.
 
 ## Testy
 
