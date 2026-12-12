@@ -138,6 +138,7 @@ export class Vault {
     const k = key(collection, uid)
     const old = this.recs.get(k)
     this.set(k, { collection, uid, seq: old?.seq ?? 0, time: Date.now(), fields, base: old?.base ?? null, dirty: true, deleted: false })
+    this.changed()
   }
 
   delete(collection: string, uid: string) {
@@ -145,6 +146,17 @@ export class Vault {
     const old = this.recs.get(k)
     if (!old) return
     this.set(k, { ...old, time: Date.now(), dirty: true, deleted: true })
+    this.changed()
+  }
+
+  // Místní změnu hned uložit do offline kopie (jinak by ji zavření stránky před synchronizací ztratilo) a brzy odeslat.
+  private saveTimer: ReturnType<typeof setTimeout> | undefined
+  private syncTimer: ReturnType<typeof setTimeout> | undefined
+  private changed() {
+    clearTimeout(this.saveTimer)
+    this.saveTimer = setTimeout(() => this.persist().catch((e) => console.warn(e)), 150)
+    clearTimeout(this.syncTimer)
+    this.syncTimer = setTimeout(() => this.sync().catch(() => {}), 2000)
   }
 
   private set(k: string, r: Rec | null) {

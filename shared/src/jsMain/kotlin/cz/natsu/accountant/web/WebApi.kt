@@ -73,6 +73,13 @@ object Shared {
             l.statements.map { JsStatement(it.name, it.value?.js(), it.error, it.errorPos, it.errorEnd) }.toTypedArray()
         }.toTypedArray()
 
+    /** Obarvení poznámky: trojice [začátek, konec, druh (pořadí SyntaxKind)]. */
+    fun noteSyntax(text: String, decimalComma: Boolean): IntArray =
+        NoteSyntax.spans(text, decimalComma).flatMap { listOf(it.start, it.end, it.kind.ordinal) }.toIntArray()
+    fun noteSyntaxKinds(): Array<String> = SyntaxKind.entries.map { it.name }.toTypedArray()
+    fun noteVariables(text: String): Array<String> = NoteSyntax.defined(text).toTypedArray()
+    fun noteFunctions(): Array<String> = NoteSyntax.FUNCTIONS.toTypedArray()
+
     /** Převod částky (text) kurzy; null = chybí kurz. */
     fun convert(amount: String, from: String, to: String, rates: (String) -> String?): String? = try {
         convert(decimal(amount), from, to, RateProvider { c -> if (c == "CZK") DECIMAL_ONE else rates(c)?.let(::decimal) }).dPlain()

@@ -7,12 +7,9 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
-import cz.natsu.accountant.calc.CalcException
-import cz.natsu.accountant.calc.Currencies
-import cz.natsu.accountant.calc.Lexer
 import cz.natsu.accountant.calc.LineResult
-import cz.natsu.accountant.calc.Parser
-import cz.natsu.accountant.calc.T
+import cz.natsu.accountant.calc.NoteSyntax
+import cz.natsu.accountant.calc.SyntaxKind
 
 /** Barvy zvýraznění poznámky (jako v editoru kódu). */
 data class NoteColors(
@@ -28,46 +25,30 @@ object NoteHighlighter {
     fun highlight(text: String, decimalComma: Boolean, results: List<LineResult>, c: NoteColors): AnnotatedString =
         buildAnnotatedString {
             append(text)
-            // Proměnné definované kdekoli v poznámce (pro rozlišení proměnná × měna)
-            val defined = text.split('\n').mapNotNull { line ->
-                Regex("^\\s*([\\p{L}_][\\p{L}\\p{N}_]*)\\s*=").find(line)?.groupValues?.get(1)
-            }.toSet()
+            for (sp in NoteSyntax.spans(text, decimalComma)) {
+                val st = when (sp.kind) {
+                    SyntaxKind.NUMBER -> SpanStyle(color = c.number)
+                    SyntaxKind.REF -> SpanStyle(color = c.ref, fontWeight = FontWeight.SemiBold)
+                    SyntaxKind.CURRENCY -> SpanStyle(color = c.currency)
+                    SyntaxKind.OPERATOR -> SpanStyle(color = c.operator)
+                    SyntaxKind.ASSIGN -> SpanStyle(color = c.assign, fontWeight = FontWeight.SemiBold)
+                    SyntaxKind.FUNCTION -> SpanStyle(color = c.function, fontStyle = FontStyle.Italic)
+                    SyntaxKind.VARIABLE -> SpanStyle(color = c.variable)
+                    SyntaxKind.KEYWORD -> SpanStyle(color = c.operator, fontStyle = FontStyle.Italic)
+                    SyntaxKind.COMMENT -> SpanStyle(color = c.comment, fontStyle = FontStyle.Italic)
+                    SyntaxKind.ERROR -> SpanStyle(color = c.error)
+                }
+                addStyle(st, sp.start, sp.end)
+            }
             var offset = 0
-            text.split('\n').forEachIndexed { i, line ->
+            text.split("\n").forEachIndexed { i, line ->
                 val base = offset
                 offset += line.length + 1
                 fun style(s: SpanStyle, from: Int, to: Int) {
                     if (to > from) addStyle(s, base + from, base + minOf(to, line.length))
                 }
                 val hash = line.indexOf('#')
-                if (hash >= 0) style(SpanStyle(color = c.comment, fontStyle = FontStyle.Italic), hash, line.length)
                 val code = if (hash >= 0) line.substring(0, hash) else line
-                val tokens = try {
-                    Lexer(code, decimalComma).tokens()
-                } catch (e: CalcException) {
-                    style(SpanStyle(color = c.error), e.pos ?: 0, code.length)
-                    return@forEachIndexed
-                }
-                tokens.forEachIndexed { k, t ->
-                    val next = tokens.getOrNull(k + 1)
-                    val s = when (t.type) {
-                        T.NUM -> SpanStyle(color = c.number)
-                        T.REF -> SpanStyle(color = c.ref, fontWeight = FontWeight.SemiBold)
-                        T.CUR -> SpanStyle(color = c.currency)
-                        T.SYM -> SpanStyle(color = c.operator)
-                        T.IDENT -> when {
-                            k == 0 && next?.type == T.SYM && next.text == "=" ->
-                                SpanStyle(color = c.assign, fontWeight = FontWeight.SemiBold)
-                            next?.type == T.SYM && next.text == "(" -> SpanStyle(color = c.function, fontStyle = FontStyle.Italic)
-                            t.text in defined -> SpanStyle(color = c.variable)
-                            t.text.lowercase() in Parser.CONVERSION_WORDS -> SpanStyle(color = c.operator, fontStyle = FontStyle.Italic)
-                            Currencies.resolve(t.text) != null -> SpanStyle(color = c.currency)
-                            else -> SpanStyle(color = c.variable)
-                        }
-                        T.EOF -> null
-                    }
-                    if (s != null) style(s, t.pos, t.end)
-                }
                 // Místo chyby: červeně a podtrženě
                 results.getOrNull(i)?.statements?.forEach { st ->
                     val p = st.errorPos ?: return@forEach
