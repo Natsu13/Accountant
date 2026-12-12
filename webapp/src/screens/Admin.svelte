@@ -86,8 +86,8 @@
       <div class="tiles">
         <div class="card tile"><span>Uživatelé</span><b>{ov.users}</b><small>{ov.activeUsers24h} aktivních za 24 h{ov.blockedUsers ? ` · ${ov.blockedUsers} blokovaných` : ''}</small></div>
         <div class="card tile"><span>Data uživatelů</span><b>{bytes(ov.usedBytes)}</b><small>{plural(ov.records, 'záznam', 'záznamy', 'záznamů')} · {plural(ov.blobs, 'soubor', 'soubory', 'souborů')}</small></div>
-        <div class="card tile"><span>Volné místo na disku</span><b>{bytes(ov.diskFree)}</b><small>z {bytes(ov.diskTotal)}</small>
-          <div class="bar"><i class:warn={ov.diskFree / ov.diskTotal < 0.1} style:width="{(1 - ov.diskFree / ov.diskTotal) * 100}%"></i></div></div>
+        {#if ov.diskTotal > 0}<div class="card tile"><span>Volné místo na disku</span><b>{bytes(ov.diskFree)}</b><small>z {bytes(ov.diskTotal)}</small>
+          <div class="bar"><i class:warn={ov.diskFree / ov.diskTotal < 0.1} style:width="{(1 - ov.diskFree / ov.diskTotal) * 100}%"></i></div></div>{/if}
         <div class="card tile"><span>Neúspěšná přihlášení</span><b class:err={ov.failedLogins24h > 20}>{ov.failedLogins24h}</b><small>za posledních 24 h</small></div>
       </div>
       <div class="grid">

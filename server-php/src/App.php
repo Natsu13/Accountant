@@ -858,11 +858,20 @@ final class App
 
     // ---------- administrace (jen admin; obsah dat je šifrovaný, admin vidí jen čísla) ----------
 
+    /** Funkce, kterou hosting nevypnul (disable_functions). */
+    private static function can(string $fn): bool
+    {
+        return function_exists($fn) && !in_array($fn, array_map('trim', explode(',', (string)ini_get('disable_functions'))), true);
+    }
+
     private static function dirSize(string $dir): int
     {
         if (!is_dir($dir)) return 0;
         $total = 0;
-        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS)) as $f) $total += $f->getSize();
+        try {
+            foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS)) as $f) $total += $f->getSize();
+        } catch (\Throwable) {
+        }
         return $total;
     }
 
@@ -877,9 +886,10 @@ final class App
             'name' => $this->cfg->name, 'version' => self::VERSION, 'api' => self::API_VERSION, 'mode' => $this->cfg->mode,
             'registration' => $this->registrationState(), 'registrationConfig' => $this->cfg->registration,
             'started' => (int)$this->setting('installed', (string)time()), 'startedIsInstall' => true, 'now' => time(),
-            'runtime' => 'PHP ' . PHP_VERSION, 'os' => PHP_OS_FAMILY . ' ' . php_uname('r'),
+            'runtime' => 'PHP ' . PHP_VERSION, 'os' => PHP_OS_FAMILY . (self::can('php_uname') ? ' ' . php_uname('r') : ''),
             'dataDir' => $this->cfg->dataPath(), 'dbBytes' => $dbBytes, 'blobBytes' => self::dirSize($this->cfg->blobPath()),
-            'diskFree' => (int)(@disk_free_space($this->cfg->dataPath()) ?: 0), 'diskTotal' => (int)(@disk_total_space($this->cfg->dataPath()) ?: 0),
+            'diskFree' => self::can('disk_free_space') ? (int)(@disk_free_space($this->cfg->dataPath()) ?: 0) : 0,
+            'diskTotal' => self::can('disk_total_space') ? (int)(@disk_total_space($this->cfg->dataPath()) ?: 0) : 0,
             'defaultQuotaMb' => $this->cfg->default_quota_mb, 'maxUploadMb' => $this->cfg->max_upload_mb,
             'users' => (int)$this->one('SELECT COUNT(*) FROM users'), 'blockedUsers' => (int)$this->one('SELECT COUNT(*) FROM users WHERE blocked = 1'),
             'vaults' => (int)$this->one('SELECT COUNT(*) FROM vaults'), 'usedBytes' => (int)$this->one('SELECT COALESCE(SUM(used_bytes), 0) FROM vaults'),
