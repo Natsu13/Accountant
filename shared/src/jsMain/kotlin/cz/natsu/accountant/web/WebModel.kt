@@ -9,8 +9,11 @@ import cz.natsu.accountant.num.DECIMAL_ONE
 import cz.natsu.accountant.num.decimal
 import cz.natsu.accountant.num.dPlain
 import cz.natsu.accountant.sync.RecordModel
-import cz.natsu.accountant.time.toEpochDay
+import cz.natsu.accountant.time.*
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -92,4 +95,81 @@ class WebModel(recordsJson: String) {
         item(uid, itemJson)?.let { DebtLog(decimalComma).paid(it) } ?: ""
 
     fun formatMinor(minor: Double, currency: String, decimalComma: Boolean) = Money.format(minor.toLong(), currency, decimalComma)
+
+    // ---------- plány ----------
+
+    /** Výskyty plánů ve dnech [fromDay, toDay] (epoch day); [planUid] = jen jeden plán. */
+    fun occurrences(fromDay: Int, toDay: Int, ctx: JsCalcContext, planUid: String?): Array<JsOcc> {
+        val f = fin
+        val base = ctx.toCtx()
+        val plans = if (planUid == null) f.planned else f.planned.filter { it.id == id("planned", planUid) }
+        val today = todayDate()
+        return Occurrences.build(plans, f.plannedExceptions, f.transactions, dateOfEpochDay(fromDay.toLong()), dateOfEpochDay(toDay.toLong()),
+            f.priceChanges, f.planned) { p, d -> PlanAmount.formula(p, d, f, base) }.map { o ->
+            val st = o.status(today)
+            JsOcc(uid(o.planned.id) ?: "", o.original.toEpochDay().toInt(), o.date.toEpochDay().toInt(), o.windowEnd.toEpochDay().toInt(),
+                o.amount?.toDouble(), o.amountError, o.skipped, uid(o.confirmedTx?.id), st.name, st.label,
+                o.exception?.let { uid(it.id) }, o.exception?.movedTo?.toInt(), o.exception?.amount?.toDouble())
+        }.toTypedArray()
+    }
+
+    fun planDescribe(planUid: String): String = id("planned", planUid)?.let { pid -> f0(pid) }?.let { Schedule.describe(it) } ?: ""
+    private fun f0(pid: Long) = fin.planned.firstOrNull { it.id == pid }
+
+    /** Náhled vzorce plánu k [epochDay] v měně účtu: [částka nebo null, chyba nebo null]. */
+    fun planFormula(expression: String, accountUid: String, epochDay: Int, ctx: JsCalcContext): JsPlanAmount {
+        val acc = id("accounts", accountUid) ?: return JsPlanAmount(null, "Vyber účet")
+        val p = PlannedPayment(alias = "", title = "", kind = TxKind.EXPENSE, accountId = acc, expression = expression, startDate = 0)
+        val (a, e) = PlanAmount.formula(p, dateOfEpochDay(epochDay.toLong()), fin, ctx.toCtx())
+        return JsPlanAmount(a?.toDouble(), e)
+    }
+
+    /** Pole navázaného plánu po smazání zdroje (Schedule.detach) jako JSON se sloupci záznamu. */
+    fun planDetach(followerUid: String, srcUid: String): String {
+        val f = id("planned", followerUid)?.let { f0(it) } ?: return "{}"
+        val src = id("planned", srcUid)?.let { f0(it) } ?: return "{}"
+        val d = Schedule.detach(f, src, todayDate())
+        return buildJsonObject {
+            put("followsPlanId", JsonNull); put("followDays", 0); put("startDate", d.startDate); put("recurrence", d.recurrence.name)
+            put("interval", d.interval); put("windowDays", d.windowDays); put("workdayOnly", if (d.workdayOnly) 1 else 0); put("active", if (d.active) 1 else 0)
+        }.toString()
+    }
+
+    // ---------- rozpočty a cíle ----------
+
+    /** Rozpočtový měsíc, do kterého patří dnešek: [rok, měsíc]. */
+    fun budgetMonth(startDay: Int): Array<Int> = Budgets.monthOf(todayDate(), startDay).let { arrayOf(it.year, it.monthValue) }
+
+    fun budgetPeriod(year: Int, month: Int, startDay: Int): Array<Int> =
+        Budgets.period(yearMonth(year, month), startDay).let { arrayOf(it.start.toEpochDay().toInt(), it.endInclusive.toEpochDay().toInt()) }
+
+    fun budgets(year: Int, month: Int, rates: (String) -> String?, startDay: Int): Array<JsBudget> =
+        Budgets.compute(fin, yearMonth(year, month), jsRates(rates), startDay).map {
+            JsBudget(uid(it.category.id) ?: "", it.currency, it.limit.toDouble(), it.spent.toDouble(), it.projected.toDouble())
+        }.toTypedArray()
+
+    fun goals(rates: (String) -> String?): Array<JsGoal> = m.all<Goal>("goals").map { g ->
+        val p = Goals.progress(g, fin, jsRates(rates))
+        JsGoal(uid(g.id) ?: "", p.current.toDouble(), p.remaining.toDouble(), p.ratio, p.perMonthNeeded?.toDouble(), p.pacePerMonth?.toDouble(),
+            p.eta?.toEpochDay()?.toInt(), p.state.name, p.state.label)
+    }.toTypedArray()
 }
+
+@JsExport
+class JsOcc(
+    val planUid: String, val original: Int, val date: Int, val windowEnd: Int, val amount: Double?, val amountError: String?,
+    val skipped: Boolean, val confirmedTxUid: String?, val status: String, val statusLabel: String,
+    val exceptionUid: String?, val movedTo: Int?, val exceptionAmount: Double?,
+)
+
+@JsExport
+class JsBudget(val categoryUid: String, val currency: String, val limit: Double, val spent: Double, val projected: Double)
+
+@JsExport
+class JsGoal(
+    val goalUid: String, val current: Double, val remaining: Double, val ratio: Double, val perMonthNeeded: Double?,
+    val pacePerMonth: Double?, val etaDay: Int?, val state: String, val stateLabel: String,
+)
+
+@JsExport
+class JsPlanAmount(val amount: Double?, val error: String?)

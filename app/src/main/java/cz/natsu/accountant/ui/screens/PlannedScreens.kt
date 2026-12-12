@@ -116,19 +116,8 @@ import java.time.ZoneId
 // ---------------- Výpočet výskytů ----------------
 
 /** Částka výskytu se vzorcem: spočítá se k datu výskytu v měně účtu. */
-fun formulaAmount(p: PlannedPayment, date: LocalDate, fin: FinanceState, base: CalcContext): Pair<Long?, String?> {
-    val cur = fin.accountById[p.accountId]?.currency ?: "CZK"
-    return try {
-        val v = Calc.evaluateExpression(p.expression, base.copy(date = date, defaultCurrency = cur))
-            ?: return null to "Prázdný vzorec"
-        val amount = if (v.currency == null || v.currency == cur) v.amount else convert(v.amount, v.currency!!, cur, base.rates)
-        Money.toMinor(amount, cur) to null
-    } catch (e: CalcException) {
-        null to e.message
-    } catch (e: ArithmeticException) {
-        null to "Číslo je příliš velké"
-    }
-}
+fun formulaAmount(p: PlannedPayment, date: LocalDate, fin: FinanceState, base: CalcContext): Pair<Long?, String?> =
+    cz.natsu.accountant.data.PlanAmount.formula(p, date, fin, base)
 
 /** Výskyty všech plánů v [from, to]. */
 @Composable

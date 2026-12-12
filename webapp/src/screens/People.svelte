@@ -58,7 +58,7 @@
   }))
   let total = $derived(sum(items))
   let dueList = $derived(person ? fin.model.dueEntries(person.uid).filter((e) => fin.debts.find((d) => d.uid === e.itemUid)?.direction === dir) : [])
-  let history = $derived(pid ? app.vault!.all('debt_history').filter((r) => r.fields.personId === pid).sort((a, b) => num(b.fields.timestamp) - num(a.fields.timestamp)) : [])
+  let history = $derived(pid && fin ? app.vault!.all('debt_history').filter((r) => r.fields.personId === pid).sort((a, b) => num(b.fields.timestamp) - num(a.fields.timestamp)) : [])
   const ACTIONS: Record<string, string> = { CREATED: 'Přidáno', UPDATED: 'Změněno', DELETED: 'Smazáno', PAID: 'Označeno jako zaplacené', UNPAID: 'Zrušena značka zaplaceno' }
 
   // ---------- editor osoby ----------

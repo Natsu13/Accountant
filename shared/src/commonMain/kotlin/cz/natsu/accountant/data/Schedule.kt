@@ -209,3 +209,21 @@ object Projection {
         return out
     }
 }
+
+/** Částka výskytu plánu se vzorcem nebo s cizí měnou: výraz se spočítá k datu výskytu v měně účtu. Vrací (částka, chyba). */
+object PlanAmount {
+    fun formula(p: PlannedPayment, date: LocalDate, fin: FinanceState, base: cz.natsu.accountant.calc.CalcContext): Pair<Long?, String?> {
+        val cur = fin.accountById[p.accountId]?.currency ?: "CZK"
+        return try {
+            val v = cz.natsu.accountant.calc.Calc.evaluateExpression(p.expression, base.copy(date = date, defaultCurrency = cur))
+                ?: return null to "Prázdný vzorec"
+            val amount = if (v.currency == null || v.currency == cur) v.amount
+            else cz.natsu.accountant.calc.convert(v.amount, v.currency!!, cur, base.rates)
+            cz.natsu.accountant.money.Money.toMinor(amount, cur) to null
+        } catch (e: cz.natsu.accountant.calc.CalcException) {
+            null to e.message
+        } catch (e: ArithmeticException) {
+            null to "Číslo je příliš velké"
+        }
+    }
+}

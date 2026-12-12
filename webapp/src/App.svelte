@@ -8,6 +8,9 @@
   import AccountTypes from './screens/AccountTypes.svelte'
   import Categories from './screens/Categories.svelte'
   import People from './screens/People.svelte'
+  import Plans from './screens/Plans.svelte'
+  import Budgets from './screens/Budgets.svelte'
+  import Goals from './screens/Goals.svelte'
   import { formatDateTime } from './lib/dates'
 
   const restored = Session.restore()
@@ -17,6 +20,9 @@
     { path: '/', label: 'Přehled', icon: 'M3 13h8V3H3zm0 8h8v-6H3zm10 0h8V11h-8zm0-18v6h8V3z' },
     { path: '/pohyby', label: 'Pohyby', icon: 'M3 6h18v2H3zm0 5h18v2H3zm0 5h12v2H3z' },
     { path: '/ucty', label: 'Účty', icon: 'M21 7H3V5h18zm0 2H3v10h18zM5 13h6v2H5z' },
+    { path: '/plany', label: 'Plány', icon: 'M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2m0 16H5V10h14zm-9-8H7v3h3z' },
+    { path: '/rozpocty', label: 'Rozpočty', icon: 'M11 2v20a10 10 0 0 1 0-20m2 0v9h9a10 10 0 0 0-9-9m0 11v9a10 10 0 0 0 9-9z' },
+    { path: '/cile', label: 'Cíle', icon: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20m0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16m0-14a6 6 0 1 0 0 12 6 6 0 0 0 0-12m0 10a4 4 0 1 1 0-8 4 4 0 0 1 0 8m0-6a2 2 0 1 0 0 4 2 2 0 0 0 0-4' },
     { path: '/kategorie', label: 'Kategorie', icon: 'M12 2 6.5 11h11zm5.5 11a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9M3 13.5h8v8H3z' },
     { path: '/lide', label: 'Lidé', icon: 'M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6m-8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6m0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5C15 14.17 10.33 13 8 13m8 0c-.29 0-.62.02-.97.05C16.19 13.89 17 15.02 17 16.5V19h6v-2.5c0-2.33-4.67-3.5-7-3.5' },
   ]
@@ -66,6 +72,12 @@
           <Categories />
         {:else if page === 'lide'}
           <People />
+        {:else if page === 'plany'}
+          <Plans />
+        {:else if page === 'rozpocty'}
+          <Budgets />
+        {:else if page === 'cile'}
+          <Goals />
         {:else}
           <p>Stránka neexistuje. <a href="#/" onclick={() => go('/')}>Přehled</a></p>
         {/if}

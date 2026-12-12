@@ -31,7 +31,7 @@ class JsCalcContext(
     val year: Int = 0, val month: Int = 0, val day: Int = 0,
 )
 
-private fun JsCalcContext.toCtx() = CalcContext(
+internal fun JsCalcContext.toCtx() = CalcContext(
     rates = RateProvider { code -> if (code == "CZK") DECIMAL_ONE else rates(code)?.let(::decimal) },
     decimalComma = decimalComma,
     defaultCurrency = defaultCurrency,

@@ -29,7 +29,7 @@ export interface CalcContext {
 const jsRates = (r: Rates) => (code: string) => r(code)?.toPlain() ?? null
 const fromJs = (v: JsValue | null | undefined): Value | null => (v ? { amount: Dec.parse(v.amount), currency: v.currency ?? null } : null)
 
-function toJs(ctx: CalcContext): JsCalcContext {
+export function toJs(ctx: CalcContext): JsCalcContext {
   const d = ctx.date
   return new JsCalcContext(
     jsRates(ctx.rates), ctx.decimalComma, ctx.defaultCurrency,
