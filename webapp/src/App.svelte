@@ -15,6 +15,7 @@
   import Forecast from './screens/Forecast.svelte'
   import Notes from './screens/Notes.svelte'
   import Settings from './screens/Settings.svelte'
+  import Stats from './screens/Stats.svelte'
   import { formatDateTime } from './lib/dates'
 
   const restored = Session.restore()
@@ -28,6 +29,7 @@
     { path: '/plany', label: 'Plány', icon: 'M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2m0 16H5V10h14zm-9-8H7v3h3z' },
     { path: '/rozpocty', label: 'Rozpočty', icon: 'M11 2v20a10 10 0 0 1 0-20m2 0v9h9a10 10 0 0 0-9-9m0 11v9a10 10 0 0 0 9-9z' },
     { path: '/cile', label: 'Cíle', icon: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20m0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16m0-14a6 6 0 1 0 0 12 6 6 0 0 0 0-12m0 10a4 4 0 1 1 0-8 4 4 0 0 1 0 8m0-6a2 2 0 1 0 0 4 2 2 0 0 0 0-4' },
+    { path: '/statistiky', label: 'Statistiky', icon: 'M3 13h4v8H3zm7-6h4v14h-4zm7 3h4v11h-4zM3 3h18v2H3z' },
     { path: '/poznamky', label: 'Poznámky', icon: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zm2 16H8v-2h8zm0-4H8v-2h8zm-3-5V3.5L18.5 9z' },
     { path: '/kategorie', label: 'Kategorie', icon: 'M12 2 6.5 11h11zm5.5 11a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9M3 13.5h8v8H3z' },
     { path: '/lide', label: 'Lidé', icon: 'M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6m-8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6m0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5C15 14.17 10.33 13 8 13m8 0c-.29 0-.62.02-.97.05C16.19 13.89 17 15.02 17 16.5V19h6v-2.5c0-2.33-4.67-3.5-7-3.5' },
@@ -93,6 +95,8 @@
           <Notes />
         {:else if page === 'nastaveni'}
           <Settings />
+        {:else if page === 'statistiky'}
+          <Stats />
         {:else}
           <p>Stránka neexistuje. <a href="#/" onclick={() => go('/')}>Přehled</a></p>
         {/if}

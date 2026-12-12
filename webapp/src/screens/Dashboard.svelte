@@ -4,8 +4,10 @@
   import { PERIOD_LABEL, periodRange, type Account, type Period, type Tx, type Widget } from '../lib/finance'
   import { Dec } from '../lib/decimal'
   import { formatAmount, formatMoney, fromMinor } from '../lib/money'
-  import { convert, evaluateDocument } from '../lib/calc'
-  import { dayOfMs, plusMonths, today } from '../lib/dates'
+  import { convert, evaluateDocument, toJs } from '../lib/calc'
+  import { dayOfMs, fromEpochDay, plusMonths, toEpochDay, today } from '../lib/dates'
+  import { occurrences, type Occ } from '../lib/plans'
+  import OccRow from '../components/OccRow.svelte'
   import { css, foldSlices, plural, type Slice } from '../lib/ui'
   import Donut from '../components/Donut.svelte'
   import Columns from '../components/Columns.svelte'
@@ -18,8 +20,6 @@
     GOALS: 'Spořicí cíle', DEBTS_DUE: 'Očekávané splátky',
   }
   const TX_TILES = new Set(['PIE_CATEGORIES', 'PIE_INCOME_EXPENSE', 'MONTHLY', 'RECENT'])
-  /** Dlaždice, jejichž výpočty (plány, rozpočty, cíle, splatnosti) web zatím nemá. */
-  const PENDING_PORT: Record<string, string> = { FORECAST: 'plánů', PENDING: 'plánů', NEXT_PAYMENT: 'plánů', BUDGETS: 'rozpočtů', GOALS: 'cílů', DEBTS_DUE: 'dluhů' }
 
   let fin = $derived(app.fin!)
   // Bez uložených dlaždic: výchozí rozložení jako DashboardDao.seedIfEmpty (jen zobrazení, nic se nezapisuje)
@@ -108,6 +108,40 @@
       ?? (() => { const p = fin.planned.find((x) => x.alias === a); return p?.categoryId ? fin.categoryById.get(p.categoryId)?.color : undefined })() ?? null
   }
   const ROW = 64, GAP = 10
+
+  // --- plány, výhled, rozpočty, cíle, splátky (HomeScreen: PENDING, NEXT_PAYMENT, FORECAST, BUDGETS, GOALS, DEBTS_DUE)
+  const T = toEpochDay(today())
+  const ratesFn = (c: string) => app.rates(c)?.toPlain() ?? null
+  const touches = (o: Occ, ids: Set<string>) => {
+    const p = fin.planned.find((x) => x.uid === o.planUid)
+    return !!p && ((!!p.accountId && ids.has(p.accountId)) || (p.kind === 'TRANSFER' && ids.has(p.f.toAccountId as string)))
+  }
+  let occYear = $derived(fin && occurrences(T - 365, T + 180))
+  function pending(ids: Set<string>): Occ[] {
+    const occ = occYear.filter((o) => o.date <= T + 7 && touches(o, ids))
+    return [...occ.filter((o) => o.status === 'DUE' || o.status === 'OVERDUE'), ...occ.filter((o) => o.date > T && !o.confirmedTxUid && !o.skipped)]
+  }
+  function nextPayments(ids: Set<string>): Occ[] {
+    return occYear.filter((o) => {
+      const p = fin.planned.find((x) => x.uid === o.planUid)
+      return !!p && p.kind === 'EXPENSE' && !!p.accountId && ids.has(p.accountId) && !o.confirmedTxUid && !o.skipped && o.windowEnd >= T && o.date >= T
+    }).sort((a, b) => a.date - b.date)
+  }
+  const inDays = (o: Occ) => { const d = o.date - T; return d <= 0 ? 'dnes' : d === 1 ? 'zítra' : d < 5 ? `za ${d} dny` : `za ${d} dní` }
+  const planOf = (o: Occ) => fin.planned.find((x) => x.uid === o.planUid)!
+  const occCur = (o: Occ) => { const p = planOf(o); return (p.accountId && fin.accountById.get(p.accountId)?.currency) || cur }
+  const short = (d: number) => { const x = fromEpochDay(d); return `${x.d}. ${x.m}.` }
+  function spark(w: Widget, ids: Set<string>) {
+    const f = fin.model.forecast([...ids], Number(w.config.days) || 30, w.config.spend || 'NONE', toJs(app.ctx!), cur, s.budgetStartDay || 1)
+    const v = f.values, n = v.length, lo = Math.min(...v), hi = Math.max(...v), W = 400, H = 100
+    const y = (x: number) => H - 4 - ((x - lo) / Math.max(1, hi - lo)) * (H - 8)
+    return { f, n, W, H, path: v.map((x, i) => `${i ? 'L' : 'M'}${((i / Math.max(1, n - 1)) * W).toFixed(1)},${y(x).toFixed(1)}`).join('') }
+  }
+  let budgetRows = $derived.by(() => { const m = fin.model.budgetMonth(s.budgetStartDay || 1); return [...fin.model.budgets(m[0], m[1], ratesFn, s.budgetStartDay || 1)] })
+  let goalRows = $derived(fin && app.vault!.all('goals').filter((g) => !Number(g.fields.archived ?? 0))
+    .sort((a, b) => Number(a.fields.sortOrder ?? 0) - Number(b.fields.sortOrder ?? 0)))
+  let goalProgress = $derived(new Map([...fin.model.goals(ratesFn)].map((p) => [p.goalUid, p])))
+  const budgetColor = (r: number) => (r >= 1 ? '#e53935' : r >= 0.8 ? '#fb8c00' : '#43a047')
 </script>
 
 <div class="row" style="margin-bottom:12px">
@@ -196,8 +230,78 @@
           {#if !n || !w.config.value}<span class="small">Vyber poznámku a hodnotu v nastavení dlaždice</span>
           {:else if !o}<span class="small err">Hodnota „{w.config.value.replace(/^#/, '')}“ už v poznámce není</span>
           {:else}<div class="big num">{formatAmount(o.value.amount, o.value.currency, dc)}</div>{#if w.height > 1}<div class="small muted">{n.title}</div>{/if}{/if}
-        {:else if PENDING_PORT[w.type]}
-          <span class="small muted">Tahle dlaždice se na webu doplní spolu s obrazovkou {PENDING_PORT[w.type]}.</span>
+        {:else if w.type === 'FORECAST'}
+          {@const g = spark(w, ids)}
+          {#if g.n}
+            <button class="plain col0" onclick={() => go('/vyhled')}>
+              {#if w.height >= 2}<svg viewBox="0 0 {g.W} {g.H}" preserveAspectRatio="none" class="spark"><path d={g.path} /></svg>{/if}
+              <div class="row small"><span class="grow muted">Za {g.n - 1} dní</span><b class="num" class:err={g.f.values[g.n - 1] < 0}>{formatMoney(g.f.values[g.n - 1], cur, dc)}</b></div>
+              {#if g.f.lowDay != null && g.f.lowValue != null}<div class="row small"><span class="grow muted">Nejníž {short(g.f.lowDay)}</span>
+                <span class="num" class:err={s.totalRed != null && g.f.lowValue < s.totalRed}>{formatMoney(g.f.lowValue, cur, dc)}</span></div>{/if}
+            </button>
+          {:else}<span class="small muted">Žádné účty</span>{/if}
+        {:else if w.type === 'PENDING'}
+          {@const list = pending(ids)}
+          {#if !list.length}<span class="muted">Nic nečeká ✓</span>{/if}
+          <div class="scroll">{#each list as o (o.planUid + ':' + o.original)}<OccRow {o} showActions={false} onopen={() => go('/plany/' + o.planUid)} />{/each}</div>
+        {:else if w.type === 'NEXT_PAYMENT'}
+          {@const next = nextPayments(ids)}
+          {@const narrow = w.width < 3}
+          {@const more = Number(w.config.count) >= 0 && w.config.count != null && w.config.count !== '' ? Number(w.config.count) : narrow ? Math.max(0, (w.height - 2) * 2) : Math.max(0, (w.height - 1) * 3 - 1)}
+          {#if !next.length}<span class="muted">Žádná platba v příštím půlroce</span>
+          {:else}
+            <div class="scroll">
+              <button class="plain col0" onclick={() => go('/plany/' + next[0].planUid)}>
+                <span class="strong ell">{planOf(next[0]).title}</span>
+                {#if next[0].amount != null}<span class="big num">{formatMoney(next[0].amount, occCur(next[0]), dc)}</span>{/if}
+                <span class="small" class:err={next[0].date <= T} class:muted={next[0].date > T}>{inDays(next[0])} · {short(next[0].date)}</span>
+              </button>
+              {#each next.slice(1, 1 + more) as o (o.planUid + ':' + o.original)}
+                <button class="plain row small line" onclick={() => go('/plany/' + o.planUid)}>
+                  <span class="grow ell">{planOf(o).title}</span><span class="muted">{inDays(o)}</span>
+                  {#if !narrow && o.amount != null}<span class="num">{formatMoney(o.amount, occCur(o), dc)}</span>{/if}
+                </button>
+              {/each}
+            </div>
+          {/if}
+        {:else if w.type === 'BUDGETS'}
+          {#if !budgetRows.length}<span class="muted small">Žádné rozpočty – nastav je u kategorií</span>{/if}
+          <button class="plain scroll col0" onclick={() => go('/rozpocty')}>
+            {#each budgetRows.slice(0, Math.max(1, w.height * 2)) as b (b.categoryUid)}
+              {@const r = b.limit > 0 ? b.spent / b.limit : 0}
+              {@const c = fin.categoryById.get(b.categoryUid)}
+              <div class="row small"><span class="grow ell">{c?.name ?? '?'}</span><span class="num">{formatMoney(b.spent, b.currency, dc)} / {formatMoney(b.limit, b.currency, dc)}</span></div>
+              <div class="bar"><div style:width="{Math.min(100, r * 100)}%" style:background={budgetColor(r)}></div></div>
+            {/each}
+          </button>
+        {:else if w.type === 'GOALS'}
+          {#if !goalRows.length}<span class="muted small">Žádné spořicí cíle</span>{/if}
+          <button class="plain scroll col0" onclick={() => go('/cile')}>
+            {#each goalRows.slice(0, Math.max(1, w.height + Math.floor(w.height / 2))) as g (g.uid)}
+              {@const p = goalProgress.get(g.uid)}
+              <div class="row small"><span class="grow ell">{g.fields.name}</span><span class="num">{p ? Math.floor(p.ratio * 100) : 0} %</span></div>
+              <div class="bar"><div style:width="{Math.min(100, (p?.ratio ?? 0) * 100)}%" style:background={css(Number(g.fields.color ?? 0xff43a047))}></div></div>
+            {/each}
+          </button>
+        {:else if w.type === 'DEBTS_DUE'}
+          {@const person = fin.persons.find((x) => x.uid === w.config.personId)}
+          {@const due = [...fin.model.dueEntries(person?.uid ?? null)]}
+          {@const overdue = due.filter((e) => e.state === 'OVERDUE').length}
+          {@const limit = Number(w.config.count) > 0 ? Number(w.config.count) : Math.max(1, w.height * 3 - 2)}
+          <div class="scroll col0">
+            {#if person}<span class="small muted">{person.name}</span>{/if}
+            {#if !due.length}<span class="muted">Žádné očekávané splátky</span>{/if}
+            {#if overdue}<b class="err small">⚠ Po splatnosti: {overdue}</b>{/if}
+            {#each due.slice(0, limit) as e (e.itemUid)}
+              {@const d = fin.debts.find((x) => x.uid === e.itemUid)}
+              <button class="plain row small line due" class:over={e.state === 'OVERDUE'} class:today={e.state === 'TODAY'} onclick={() => go('/lide/' + (d?.personId ?? ''))}>
+                <span class="grow col0"><span class="ell">{!person && d ? (fin.persons.find((x) => x.uid === d.personId)?.name ?? '') + ': ' : ''}{d?.title ?? ''}</span>
+                  <span class="muted" class:err={e.state === 'OVERDUE'}>{e.label}</span></span>
+                <span class="num err">{formatMoney(e.remaining, d?.currency ?? cur, dc)}</span>
+              </button>
+            {/each}
+            {#if due.length > limit}<span class="small muted">+ {due.length - limit} další</span>{/if}
+          </div>
         {:else}
           <span class="small muted">Neznámá dlaždice {w.type}</span>
         {/if}
@@ -215,6 +319,12 @@
   .big { font-size: 1.35rem; font-weight: 600; } .big.huge { font-size: 2rem; }
   .strong { font-weight: 600; font-size: 1.05rem; }
   .scroll { overflow-y: auto; flex: 1; min-height: 0; align-self: stretch; }
+  .plain { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; width: 100%; }
+  .col0 { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+  .spark { width: 100%; height: 48px; } .spark path { fill: none; stroke: var(--primary); stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+  .bar { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; margin-bottom: 4px; }
+  .bar div { height: 100%; border-radius: 3px; }
+  .due { border-radius: 6px; padding: 2px 4px; } .due.over { background: color-mix(in srgb, #e53935 22%, transparent); } .due.today { background: color-mix(in srgb, #fb8c00 25%, transparent); }
   .line { padding: 4px 0; }
   .mono { font-family: ui-monospace, Consolas, monospace; font-size: .8rem; }
   .nl { white-space: pre-wrap; }

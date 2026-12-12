@@ -200,6 +200,64 @@ class WebModel(recordsJson: String) {
             JsBudget(uid(it.category.id) ?: "", it.currency, it.limit.toDouble(), it.spent.toDouble(), it.projected.toDouble())
         }.toTypedArray()
 
+    // ---------- statistiky ----------
+
+    /** Měsíční přehled jako samostatné HTML (stejný jako v aplikaci). */
+    fun monthlyReport(year: Int, month: Int, startDay: Int, ctx: JsCalcContext, currency: String, decimalComma: Boolean): String {
+        val ym = yearMonth(year, month)
+        val next = Budgets.period(ym.plusMonths(1), startDay)
+        val occ = occFor(next.start.minusDays(7), next.endInclusive, ctx)
+        return MonthlyReport.render(MonthlyReport.Input(fin, ym, startDay, ctx.toCtx().rates, currency, decimalComma,
+            m.all<Goal>("goals"), occ, todayDate()))
+    }
+
+    fun monthName(year: Int, month: Int) = MonthlyReport.monthName(yearMonth(year, month))
+
+    /** Tok peněz za rozpočtový měsíc, rozložený do plochy [width] × [height]. */
+    fun flow(year: Int, month: Int, startDay: Int, mode: String, rates: (String) -> String?, currency: String,
+             width: Double, height: Double, nodeW: Double, gap: Double): JsFlow {
+        val range = Budgets.period(yearMonth(year, month), startDay)
+        val g = MoneyFlow.build(fin, range, jsRates(rates), currency, FlowMode.entries.firstOrNull { it.name == mode } ?: FlowMode.ACCOUNTS)
+        if (g.nodes.isEmpty()) return JsFlow(emptyArray(), emptyArray(), g.columns, g.income.toDouble(), g.expense.toDouble(), 0.0)
+        val lay = MoneyFlow.layout(g, width.toFloat(), height.toFloat(), nodeW.toFloat(), gap.toFloat())
+        return JsFlow(
+            g.nodes.map { n -> val b = lay.boxes[n.id]!!
+                JsFlowNode(n.id, n.label, n.color, n.column, n.value.toDouble(), b.x.toDouble(), b.y.toDouble(), b.w.toDouble(), b.h.toDouble()) }.toTypedArray(),
+            lay.bands.map { b -> JsFlowLink(b.link.from, b.link.to, b.link.value.toDouble(), b.link.color,
+                b.x0.toDouble(), b.y0.toDouble(), b.x1.toDouble(), b.y1.toDouble(), b.w.toDouble()) }.toTypedArray(),
+            g.columns, g.income.toDouble(), g.expense.toDouble(), lay.labelW.toDouble())
+    }
+
+    // ---------- ceny ----------
+
+    private val pricePoints by lazy { Prices.points(m.all<TransactionItem>("transaction_items"), fin) }
+    private fun jsPoint(p: PricePoint) = JsPricePoint(uid(p.tx.id) ?: "", p.item.name, p.date.toEpochDay().toInt(), p.shop,
+        p.price.toDouble(), p.currency, p.unit, p.item.quantity, p.item.unit, p.lineAmount.toDouble())
+
+    fun priceCount(): Int = pricePoints.size
+
+    /** Výrobky odpovídající dotazu (nejčastěji kupované první). */
+    fun priceProducts(query: String): Array<JsProduct> = Prices.products(Prices.search(pricePoints, query)).map { p ->
+        JsProduct(p.key, p.name, p.count, jsPoint(p.last), p.min.toDouble(), p.max.toDouble(), p.shops.toTypedArray())
+    }.toTypedArray()
+
+    /** Koupě pro detail: [exact] = jen přesný (normalizovaný) název, jinak hledání. */
+    fun pricePoints(query: String, exact: Boolean): Array<JsPricePoint> =
+        (if (exact) pricePoints.filter { Prices.normalize(it.item.name) == query } else Prices.search(pricePoints, query)).map(::jsPoint).toTypedArray()
+
+    fun priceShops(query: String, exact: Boolean): Array<JsShopPrice> =
+        Prices.byShop(if (exact) pricePoints.filter { Prices.normalize(it.item.name) == query } else Prices.search(pricePoints, query)).map {
+            JsShopPrice(it.shop, jsPoint(it.last), it.min.toDouble(), it.avg.toDouble(), it.count)
+        }.toTypedArray()
+
+    // ---------- opakované pohyby ----------
+
+    fun recurring(dismissed: Array<String>): Array<JsRecurring> = Recurring.detect(fin, todayDate(), dismissed.toSet()).map { c ->
+        JsRecurring(c.key, c.title, c.kind.name, uid(c.accountId) ?: "", uid(c.categoryId), c.recurrence.name, c.interval, c.amount.toDouble(),
+            c.amountVaries, c.count, c.last.toEpochDay().toInt(), c.next.toEpochDay().toInt(), c.periodLabel,
+            c.txIds.mapNotNull { uid(it) }.toTypedArray())
+    }.toTypedArray()
+
     fun goals(rates: (String) -> String?): Array<JsGoal> = m.all<Goal>("goals").map { g ->
         val p = Goals.progress(g, fin, jsRates(rates))
         JsGoal(uid(g.id) ?: "", p.current.toDouble(), p.remaining.toDouble(), p.ratio, p.perMonthNeeded?.toDouble(), p.pacePerMonth?.toDouble(),
@@ -237,3 +295,27 @@ class JsForecast(val days: Array<Int>, val values: Array<Double>, val lowDay: In
 
 @JsExport
 class JsRefOption(val token: String, val label: String, val group: String)
+
+@JsExport
+class JsFlowNode(val id: String, val label: String, val color: Int, val column: Int, val value: Double, val x: Double, val y: Double, val w: Double, val h: Double)
+
+@JsExport
+class JsFlowLink(val from: String, val to: String, val value: Double, val color: Int, val x0: Double, val y0: Double, val x1: Double, val y1: Double, val w: Double)
+
+@JsExport
+class JsFlow(val nodes: Array<JsFlowNode>, val links: Array<JsFlowLink>, val columns: Int, val income: Double, val expense: Double, val labelW: Double)
+
+@JsExport
+class JsPricePoint(val txUid: String, val name: String, val day: Int, val shop: String, val price: Double, val currency: String, val unit: String?,
+                   val quantity: Double?, val itemUnit: String?, val lineAmount: Double)
+
+@JsExport
+class JsProduct(val key: String, val name: String, val count: Int, val last: JsPricePoint, val min: Double, val max: Double, val shops: Array<String>)
+
+@JsExport
+class JsShopPrice(val shop: String, val last: JsPricePoint, val min: Double, val avg: Double, val count: Int)
+
+@JsExport
+class JsRecurring(val key: String, val title: String, val kind: String, val accountUid: String, val categoryUid: String?, val recurrence: String,
+                  val interval: Int, val amount: Double, val amountVaries: Boolean, val count: Int, val lastDay: Int, val nextDay: Int,
+                  val periodLabel: String, val txUids: Array<String>)
