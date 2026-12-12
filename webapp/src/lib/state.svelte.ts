@@ -69,11 +69,19 @@ class AppState {
   }
   authExpired = $state(false)
 
-  async refreshRates() {
-    if (!this.session) return
+  /** Kdy se naposledy stáhl lístek (ms). */
+  ratesAt = $state<number | null>(Number(localStorage.getItem('cnbRatesAt')) || null)
+
+  /** Stáhne lístek ČNB přes server (nejvýš jednou za 3 h; [force] = hned). Vrátí, jestli se povedlo. */
+  async refreshRates(force = false): Promise<boolean> {
+    if (!this.session) return false
     const t = this.rateTable
-    if (t && Date.now() - (Number(localStorage.getItem('cnbRatesAt')) || 0) < 3 * 3600_000) return
-    try { this.rateTable = await fetchRates(this.session.api); localStorage.setItem('cnbRatesAt', String(Date.now())) } catch (e) { console.warn(e) }
+    if (!force && t && Date.now() - (this.ratesAt ?? 0) < 3 * 3600_000) return true
+    try {
+      this.rateTable = await fetchRates(this.session.api)
+      this.ratesAt = Date.now(); localStorage.setItem('cnbRatesAt', String(this.ratesAt))
+      return true
+    } catch (e) { console.warn(e); return false }
   }
 
   async logout() {

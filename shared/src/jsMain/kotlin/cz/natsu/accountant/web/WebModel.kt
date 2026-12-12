@@ -327,6 +327,12 @@ class WebModel(recordsJson: String) {
         DebtExport.defaultCsvColumns().forEach { c -> add(buildJsonObject { put("header", c.header); put("template", c.template) }) }
     }.toString()
 
+    /** data.json zálohy ve formátu aplikace; [settingsJson] = sdílená nastavení {klíč: text}. */
+    fun backupJson(settingsJson: String, exportedAt: Double): String {
+        val settings = Json.parseToJsonElement(settingsJson).jsonObject.mapValues { (it.value as kotlinx.serialization.json.JsonPrimitive).content }
+        return WebBackup.build(m, settings, exportedAt.toLong())
+    }
+
     /** Řádky CSV dluhů osoby: kontrola a duplicity proti položkám, které osoba už má. */
     fun debtCsvRows(tableJson: String, mappingJson: String, personUid: String): String {
         val pid = id("persons", personUid)

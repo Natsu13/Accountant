@@ -20,6 +20,7 @@
   import Stats from './screens/Stats.svelte'
   import BankImport from './screens/BankImport.svelte'
   import Sync from './screens/Sync.svelte'
+  import Rates from './screens/Rates.svelte'
   import { formatDateTime } from './lib/dates'
   import { applyTheme } from './lib/theme'
 
@@ -44,6 +45,8 @@
     { path: '/nastaveni', label: 'Nastavení', icon: 'M19.14 12.94a7 7 0 0 0 0-1.88l2.03-1.58-1.92-3.32-2.39.96a7 7 0 0 0-1.62-.94L14.88 3.6h-3.84l-.36 2.54a7 7 0 0 0-1.62.94l-2.39-.96-1.92 3.32 2.03 1.58a7 7 0 0 0 0 1.88l-2.03 1.58 1.92 3.32 2.39-.96c.5.38 1.04.7 1.62.94l.36 2.54h3.84l.36-2.54a7 7 0 0 0 1.62-.94l2.39.96 1.92-3.32zM12.96 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7' },
   ]
   let page = $derived(app.route.split('/')[1] ?? '')
+  let more = $state(false)
+  const isOn = (path: string) => ('/' + page) === path || (path === '/ucty' && (page === 'typy' || page === 'import-banky')) || (path === '/kalendar' && page === 'vyhled') || (path === '/nastaveni' && (page === 'synchronizace' || page === 'kurzy')) || (path === '/' && page === '')
   let v = $derived(app.vault)
 </script>
 
@@ -55,17 +58,23 @@
   <div class="shell">
     <nav class="rail">
       <div class="brand">Accountant</div>
-      {#each pages as p}
-        <a href={'#' + p.path} class:on={('/' + page) === p.path || (p.path === '/ucty' && (page === 'typy' || page === 'import-banky')) || (p.path === '/kalendar' && page === 'vyhled') || (p.path === '/nastaveni' && page === 'synchronizace') || (p.path === '/' && page === '')}>
+      {#each pages as p, i}
+        <a href={'#' + p.path} class:on={isOn(p.path)} class:extra={i >= 4} onclick={() => (more = false)}>
           <svg viewBox="0 0 24 24" width="22" height="22"><path d={p.icon} fill="currentColor" /></svg>
           <span>{p.label}</span>
         </a>
       {/each}
+      <button class="morebtn" class:on={!more && pages.slice(4).some((p) => isOn(p.path))} onclick={() => (more = !more)} aria-expanded={more}>
+        <svg viewBox="0 0 24 24" width="22" height="22"><path d="M6 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4m6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4m6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4" fill="currentColor" /></svg>
+        <span>Více</span>
+      </button>
     </nav>
+    {#if more}<button class="sheet-back" aria-label="Zavřít nabídku" onclick={() => (more = false)}></button>
+      <div class="sheet">{#each pages.slice(4) as p}<a href={'#' + p.path} class:on={isOn(p.path)} onclick={() => (more = false)}><svg viewBox="0 0 24 24" width="22" height="22"><path d={p.icon} fill="currentColor" /></svg><span>{p.label}</span></a>{/each}</div>{/if}
     <div class="main">
       <header class="status">
-        <span class="muted small ell">{app.session.email}</span>
-        <a class="right small muted nowrap statuslink" href="#/synchronizace" title="Stav synchronizace">
+        <span class="muted small ell email">{app.session.email}</span>
+        <a class="right small muted statuslink ell" href="#/synchronizace" title="Stav synchronizace">
           {#if v?.syncing}Synchronizuji…
           {:else if v?.lastError}<span class="err">{v.lastError}</span>
           {:else if v?.lastSync}Synchronizováno {formatDateTime(v.lastSync)}{/if}
@@ -75,8 +84,8 @@
         <button class="icon-btn" title="Synchronizovat" onclick={() => v?.sync()} aria-label="Synchronizovat">
           <span class:spin={v?.syncing}><Icon name="sync" size={20} /></span>
         </button>
-        <button class="btn text" onclick={() => app.lock()}><Icon name="lock" />Zamknout</button>
-        <button class="btn text" onclick={() => app.logout()}><Icon name="logout" />Odhlásit</button>
+        <button class="btn text hb" title="Zamknout" aria-label="Zamknout" onclick={() => app.lock()}><Icon name="lock" /><span>Zamknout</span></button>
+        <button class="btn text hb" title="Odhlásit" aria-label="Odhlásit" onclick={() => app.logout()}><Icon name="logout" /><span>Odhlásit</span></button>
       </header>
       <main>
         {#if !app.fin || (!v?.loaded && v?.syncing)}
@@ -105,6 +114,8 @@
           <Forecast />
         {:else if page === 'poznamky'}
           <Notes />
+        {:else if page === 'kurzy'}
+          <Rates code={app.route.split('/')[2] || null} />
         {:else if page === 'synchronizace'}
           <Sync tab={app.route.split('/')[2] ?? ''} />
         {:else if page === 'nastaveni'}
@@ -122,13 +133,22 @@
 {/if}
 
 <style>
-  .statuslink { color: inherit; text-decoration: none; } .statuslink:hover { text-decoration: underline; }
+  .statuslink { color: inherit; text-decoration: none; min-width: 0; }
+  @media (max-width: 700px) {
+    .status { padding: 4px 8px; gap: 2px; }
+    .status .email { display: none; }
+    .status .hb { padding: 7px 8px; } .status .hb span { display: none; }
+  }
+  .statuslink:hover { text-decoration: underline; }
   .shell { display: flex; height: 100vh; height: 100dvh; overflow: hidden; }
   .rail { width: 92px; flex: none; background: var(--surface-2); display: flex; flex-direction: column; align-items: stretch; padding: 10px 6px; gap: 4px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
   .brand { font-weight: 700; font-size: .72rem; text-align: center; color: var(--primary); margin-bottom: 10px; }
   .rail a { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 7px 2px; border-radius: 14px; color: var(--muted); text-decoration: none; font-size: .74rem; }
   .rail a:hover { color: var(--text); background: var(--surface-3); }
-  .rail a.on { color: var(--on-primary-c); background: var(--primary-c); font-weight: 600; }
+  .rail a.on, .morebtn.on, .sheet a.on { color: var(--on-primary-c); background: var(--primary-c); font-weight: 600; }
+  .morebtn, .sheet-back, .sheet { display: none; }
+  .morebtn { flex-direction: column; align-items: center; gap: 3px; padding: 7px 2px; border-radius: 14px; color: var(--muted); font-size: .74rem; border: 0; background: none; cursor: pointer; font-family: inherit; }
+  .sheet a { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 10px 2px; border-radius: 14px; color: var(--muted); text-decoration: none; font-size: .74rem; }
   .main { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
   .status { display: flex; align-items: center; gap: 8px; padding: 6px 16px; border-bottom: 1px solid var(--outline); position: sticky; top: 0; background: var(--bg); z-index: 5; }
   main { padding: 16px; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scroll-padding-top: 12px; }
@@ -137,8 +157,13 @@
   @media (max-width: 640px) {
     .shell { flex-direction: column-reverse; }
     .main { flex: 1; }
-    .rail { width: 100%; height: auto; flex-direction: row; position: sticky; bottom: 0; top: auto; overflow-x: auto; padding: 4px; }
+    .rail { width: 100%; height: auto; flex-direction: row; position: sticky; bottom: 0; top: auto; overflow: visible; padding: 4px; }
     .brand { display: none; }
-    .rail a { min-width: 72px; }
+    .rail a, .morebtn { flex: 1; min-width: 0; }
+    .rail a.extra { display: none; }
+    .morebtn { display: flex; }
+    .sheet-back { display: block; position: fixed; inset: 0; background: #0005; border: 0; z-index: 20; }
+    .sheet { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; position: fixed; left: 8px; right: 8px; bottom: 70px; z-index: 21;
+      background: var(--surface); border: 1px solid var(--outline); border-radius: 20px; padding: 10px; box-shadow: 0 8px 30px #0004; }
   }
 </style>

@@ -174,11 +174,13 @@
       {#if !person}<p class="muted">Osoba neexistuje.</p>
       {:else}
         <div class="row"><span class="dot" style:background={css(person.color)}></span><h2 class="grow ell">{person.name}</h2>
+          <button class="icon-btn" aria-label="Zavřít" onclick={() => go('/lide')}><Icon name="close" /></button></div>
+        <div class="actions">
           <button class="btn text" onclick={() => go(`/lide/${person!.uid}/historie`)}><Icon name="history" />Historie</button>
           <button class="btn text" onclick={() => go(`/lide/${person!.uid}/import`)}><Icon name="upload" />Import</button>
           <button class="btn text" onclick={() => go(`/lide/${person!.uid}/export`)}><Icon name="download" />Export</button>
           <button class="btn text" onclick={() => go(`/lide/${person!.uid}/upravit`)}><Icon name="edit" />Upravit</button>
-          <button class="icon-btn" aria-label="Zavřít" onclick={() => go('/lide')}><Icon name="close" /></button></div>
+        </div>
         <div class="seg">{#each ['OWED_TO_ME', 'I_OWE'] as d}<button class:on={dir === d} onclick={() => (dir = d as Direction)}>{DIRECTION_LABEL[d as Direction]}</button>{/each}</div>
         <div class="big num" class:inc={dir === 'OWED_TO_ME' && total.sum > 0} class:err={dir === 'I_OWE' && total.sum > 0}>{formatMoney(total.sum, cur, comma)}</div>
         {#if total.missing.length}<div class="muted small">Bez kurzu: {total.missing.join(', ')}</div>{/if}
@@ -230,6 +232,7 @@
   .hist { padding: 8px 0; border-bottom: 1px solid var(--outline); }
   .pre { white-space: pre-wrap; }
   .link { color: var(--primary); }
+  .actions { display: flex; flex-wrap: wrap; gap: 2px; margin: -6px 0 0 -10px; }
   .plain { background: none; border: 0; text-align: left; padding: 0; color: inherit; font: inherit; cursor: pointer; }
   .item { cursor: default; }
 </style>

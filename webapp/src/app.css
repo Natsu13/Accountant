@@ -60,10 +60,11 @@ h1 { font-size: 1.35rem; } h2 { font-size: 1.1rem; } h3 { font-size: .95rem; }
 textarea.input { resize: vertical; min-height: 64px; }
 .hint { font-size: .78rem; color: var(--muted); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.chip { border: 1px solid var(--outline); background: transparent; border-radius: 8px; padding: 5px 11px; cursor: pointer; font-size: .86rem; }
+.chip { border: 1px solid var(--outline); background: transparent; border-radius: 8px; padding: 5px 11px; cursor: pointer; font-size: .86rem; display: inline-flex; align-items: center; gap: 5px; }
 .chip.on { background: var(--primary-c); color: var(--on-primary-c); border-color: transparent; }
 .seg { display: flex; border: 1px solid var(--outline); border-radius: 20px; overflow: hidden; }
-.seg button { flex: 1; border: 0; background: transparent; padding: 8px; cursor: pointer; }
+.seg button { flex: 1; border: 0; background: transparent; padding: 8px 10px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; line-height: 1.2; }
+.seg button .ic, .chip .ic, .btn .ic { flex: none; }
 .seg button + button { border-left: 1px solid var(--outline); }
 .seg button.on { background: var(--primary-c); color: var(--on-primary-c); font-weight: 600; }
 .dot { width: 12px; height: 12px; border-radius: 50%; flex: none; display: inline-block; }

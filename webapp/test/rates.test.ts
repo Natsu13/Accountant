@@ -1,0 +1,18 @@
+import { describe, expect, it } from 'vitest'
+import { parseCnbYear } from '../src/lib/rates'
+
+describe('parseCnbYear', () => {
+  it('čte roční soubor včetně opakované hlavičky a jednotek', () => {
+    const t = parseCnbYear([
+      'Datum|1 EUR|100 JPY',
+      '02.01.2026|25,120|16,000',
+      '03.01.2026|25,200|16,100',
+      'Datum|1 EUR|1 USD',
+      '05.01.2026|25,300|23,500',
+      '',
+    ].join('\n'))
+    expect(t.EUR.map((p) => p.rate)).toEqual([25.12, 25.2, 25.3])
+    expect(t.JPY[0].rate).toBeCloseTo(0.16)
+    expect(t.USD).toEqual([{ day: Math.floor(Date.UTC(2026, 0, 5) / 86400000), rate: 23.5 }])
+  })
+})

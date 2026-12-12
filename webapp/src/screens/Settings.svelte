@@ -13,12 +13,26 @@
   // --- vzhled: barva ikony se synchronizuje (telefon ji použije pro ikonu), světlý / tmavý režim jen tady
   let mode = $state<ThemeMode>(themeMode())
   function setMode(m: ThemeMode) { mode = m; localStorage.setItem('theme', m); applyTheme(app.settings!.appIcon, m) }
-  import { applyBackup, parseBackup, type ParsedBackup } from '../lib/backup'
-  import { formatDateTime } from '../lib/dates'
+  import { applyBackup, exportBackup, parseBackup, type ParsedBackup } from '../lib/backup'
+  import { formatDateTime, isoDay, today } from '../lib/dates'
 
   // --- tento prohlížeč
   let lockMinutes = $state(String(app.lockMinutes))
   $effect(() => localStorage.setItem('lockMinutes', lockMinutes))
+
+  // --- export zálohy (stejný ZIP jako v aplikaci: Více → Export a import)
+  let exporting = $state<string | null>(null), exported = $state<string | null>(null), exportErr = $state<string | null>(null)
+  async function runExport() {
+    exported = null; exportErr = null; exporting = 'Připravuji data'
+    try {
+      const data = await exportBackup(app.vault!, (st) => app.fin!.model.backupJson(st, Date.now()), (t) => (exporting = t))
+      const name = `accountant-${isoDay(today())}.zip`
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(new Blob([data as BlobPart], { type: 'application/zip' })); a.download = name; a.click()
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000)
+      exported = `Staženo: ${name} (${(data.length / 1024).toFixed(0)} kB)`
+    } catch (x) { exportErr = `Export selhal: ${(x as Error).message}` } finally { exporting = null }
+  }
 
   // --- import zálohy z aplikace
   const NAMES: Record<string, string> = { accounts: 'účtů', transactions: 'pohybů', categories: 'kategorií', persons: 'lidí', debt_items: 'položek dluhů',
@@ -94,6 +108,7 @@
     options={[{ value: 'SYSTEM', label: 'Podle systému' }, { value: 'COMMA', label: 'Čárka (12,50)' }, { value: 'DOT', label: 'Tečka (12.50)' }]} />
 
   <div class="section-title">Kurzy</div>
+  <div><button class="btn" onclick={() => go('/kurzy')}><Icon name="showChart" />Kurzovní lístek a vývoj kurzů</button></div>
   <label class="switch"><input type="checkbox" checked={s.ratesPer100} onchange={(e) => setSetting('ratesPer100', String(e.currentTarget.checked))} />
     JPY, HUF… za 100 jednotek (jako na lístku ČNB)</label>
   <label class="switch"><input type="checkbox" checked={s.raw.autoRates === 'true'} onchange={(e) => setSetting('autoRates', String(e.currentTarget.checked))} />
@@ -126,6 +141,12 @@
   <label class="field"><span>Zamknout po nečinnosti</span>
     <Pick value={lockMinutes} onchange={(v) => (lockMinutes = v)} options={[{ value: '0', label: 'Nikdy' }, ...[1, 5, 15, 30, 60].map((m) => ({ value: String(m), label: `${m} min` }))]} />
     <span class="hint">Zamčený web zapomene klíč i data v paměti, odemkne se heslem. Platí jen pro tenhle prohlížeč.</span></label>
+
+  <div class="section-title">Export zálohy</div>
+  <p class="muted small">ZIP se všemi daty a přílohami, stejný jako z aplikace – jde obnovit v telefonu (Více → Export a import) i tady na webu. Soubor není šifrovaný, ulož ho bezpečně.</p>
+  <div class="row wrap"><button class="btn" disabled={!!exporting} onclick={runExport}><Icon name="download" />{exporting ?? 'Stáhnout zálohu'}</button>
+    {#if exported}<span class="small inc">{exported}</span>{/if}</div>
+  {#if exportErr}<p class="err">{exportErr}</p>{/if}
 
   <div class="section-title">Import zálohy z aplikace</div>
   <p class="muted small">ZIP z aplikace (Více → Export a import), nebo starší JSON. <b>Nahradí všechna data</b> – na webu i v telefonu po synchronizaci.</p>

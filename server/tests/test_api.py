@@ -221,3 +221,11 @@ def test_rate_limit(tmp_path):
     codes = [c.post("/v1/auth/login", json={"email": a.email, "authKey": crypto.b64e(os.urandom(32))}).status_code
              for _ in range(12)]
     assert codes[:10] == [401] * 10 and 429 in codes[10:]
+
+
+def test_rates_year_validation(tmp_path):
+    _, c = make(tmp_path)
+    assert c.get("/v1/rates/cnb/2025").status_code == 401
+    tok = register(c, Acct("rates@test.cz"))["accessToken"]
+    assert c.get("/v1/rates/cnb/1980", headers=h(tok)).status_code == 400
+    assert c.get("/v1/rates/cnb/2999", headers=h(tok)).status_code == 400

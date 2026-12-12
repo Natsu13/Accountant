@@ -17,6 +17,7 @@ from . import __version__, crypto, db, security
 from .config import Config
 
 CNB_URL = "https://www.cnb.cz/cs/financni-trhy/devizovy-trh/kurzy-devizoveho-trhu/kurzy-devizoveho-trhu/denni_kurz.txt"
+CNB_YEAR_URL = "https://www.cnb.cz/cs/financni-trhy/devizovy-trh/kurzy-devizoveho-trhu/kurzy-devizoveho-trhu/rok.txt?rok={year}"
 
 API_VERSION = 1
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
@@ -257,6 +258,32 @@ def create_app(cfg: Config) -> FastAPI:
                     if not rates_cache["body"]:
                         raise ApiError(502, "rates_unavailable", "ČNB není dostupná")
             return Response(rates_cache["body"], media_type="text/plain; charset=utf-8")
+
+    # Roční historie kurzů ČNB (vývoj kurzu na webu). Uplynulé roky se nemění, letošní se drží 6 h.
+    year_cache: dict[int, tuple[float, bytes]] = {}
+
+    @app.get("/v1/rates/cnb/{year}")
+    def cnb_year(year: int, user=Depends(auth)):
+        import datetime
+        import time
+        import urllib.request
+        now = datetime.date.today().year
+        if year < 1991 or year > now:
+            raise ApiError(400, "bad_request", "neplatný rok")
+        with rates_lock:
+            t, body = year_cache.get(year, (0.0, b""))
+            if not body or (year == now and time.time() - t > 6 * 3600):
+                try:
+                    with urllib.request.urlopen(CNB_YEAR_URL.format(year=year), timeout=15) as r:
+                        fresh = r.read(2_000_000)
+                    if not fresh.startswith(b"Datum|"):
+                        raise ValueError("neplatný soubor")
+                    year_cache[year] = (time.time(), fresh)
+                    body = fresh
+                except Exception:
+                    if not body:
+                        raise ApiError(502, "rates_unavailable", "ČNB není dostupná")
+            return Response(body, media_type="text/plain; charset=utf-8")
 
     @app.get("/v1/health")
     def health():

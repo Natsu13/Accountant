@@ -43,3 +43,55 @@ export function rateProvider(t: RateTable | null): Rates {
     return d
   }
 }
+
+/** Kurz v daný den (Kč za 1 jednotku); [day] = epoch day. */
+export interface RatePoint { day: number; rate: number }
+
+/** Roční soubor ČNB (CnbYear.parse): „Datum|1 AUD|…|100 JPY“, hlavička se může během roku opakovat. */
+export function parseCnbYear(text: string): Record<string, RatePoint[]> {
+  const out: Record<string, RatePoint[]> = {}
+  let cols: [string, number][] = []
+  for (const raw of text.split('\n')) {
+    const line = raw.trim()
+    if (!line) continue
+    const parts = line.split('|')
+    if (parts[0] === 'Datum') {
+      cols = parts.slice(1).map((h) => { const [a, c] = h.trim().split(' '); return [c ?? '', Number(a) || 1] })
+      continue
+    }
+    const m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(parts[0])
+    if (!m) continue
+    const day = Math.floor(Date.UTC(+m[3], +m[2] - 1, +m[1]) / 86400000)
+    parts.slice(1).forEach((v, i) => {
+      const col = cols[i]
+      const rate = Number(v.trim().replace(',', '.'))
+      if (col && col[0] && Number.isFinite(rate) && col[1] > 0) (out[col[0]] ??= []).push({ day, rate: rate / col[1] })
+    })
+  }
+  return out
+}
+
+const yearKey = (y: number) => `cnbYear.${y}`
+/** Historie roku: uplynulé roky z localStorage natrvalo, letošní nejvýš 6 h stará; při výpadku i starší kopie. */
+async function yearHistory(api: Api, year: number): Promise<Record<string, RatePoint[]>> {
+  const now = new Date().getFullYear()
+  let cached: { t: number; text: string } | null = null
+  try { cached = JSON.parse(localStorage.getItem(yearKey(year)) ?? 'null') } catch { /* poškozené */ }
+  if (cached && (year < now || Date.now() - cached.t < 6 * 3600_000)) return parseCnbYear(cached.text)
+  try {
+    const text = await api.getText(`/v1/rates/cnb/${year}`)
+    try { localStorage.setItem(yearKey(year), JSON.stringify({ t: Date.now(), text })) } catch { /* plné úložiště */ }
+    return parseCnbYear(text)
+  } catch (e) {
+    if (cached) return parseCnbYear(cached.text)
+    throw e
+  }
+}
+
+/** Kurzy měny [code] od dne [from] (epoch day) do dneška, podle data. */
+export async function rateHistory(api: Api, code: string, from: number): Promise<RatePoint[]> {
+  const y0 = new Date(from * 86400000).getUTCFullYear(), y1 = new Date().getFullYear()
+  const out: RatePoint[] = []
+  for (let y = y0; y <= y1; y++) out.push(...((await yearHistory(api, y))[code] ?? []).filter((p) => p.day >= from))
+  return out.sort((a, b) => a.day - b.day)
+}
