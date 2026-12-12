@@ -2,7 +2,7 @@
   import Pick from '../components/Pick.svelte'
   import Icon from '../components/Icon.svelte'
   // Nastavení společná pro všechna zařízení (SharedSync.SHARED_KEYS): měna, desetinná čárka, rozpočty, kurzy, barvy kalendáře, upozornění.
-  import { app } from '../lib/state.svelte'
+  import { app, go } from '../lib/state.svelte'
   import { evaluateAmount } from '../lib/calc'
   import { ALL_CURRENCIES, COMMON, symbol, toInput } from '../lib/money'
   import { setSetting } from '../lib/records'
@@ -117,6 +117,10 @@
   <label class="switch"><input type="checkbox" checked={s.optimistic} onchange={(e) => setSetting('optimistic', String(e.currentTarget.checked))} />
     V kalendáři ukazovat i optimistický zůstatek (v závorce)</label>
 
+
+  <div class="section-title">Synchronizace</div>
+  <div class="row wrap"><button class="btn" onclick={() => go('/synchronizace')}><Icon name="sync" />Stav a zařízení</button>
+    <button class="btn" onclick={() => go('/synchronizace/zabezpeceni')}><Icon name="lock" />Zabezpečení a změna hesla</button></div>
 
   <div class="section-title">Tento prohlížeč</div>
   <label class="field"><span>Zamknout po nečinnosti</span>

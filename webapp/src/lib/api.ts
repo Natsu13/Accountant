@@ -53,6 +53,11 @@ export class Api {
   login = (email: string, authKey: Uint8Array, totp: string | null, device: string) =>
     this.call('POST', '/v1/auth/login', { email, authKey: b64(authKey), ...(totp ? { totp } : {}), device }, false)
   logout = () => this.call('POST', '/v1/auth/logout')
+  account = () => this.call('GET', '/v1/account')
+  sessions = () => this.call('GET', '/v1/account/sessions')
+  revokeSession = (id: number) => this.call('DELETE', `/v1/account/sessions/${id}`)
+  logins = () => this.call('GET', '/v1/account/logins')
+  changePassword = (body: Json) => this.call('PUT', '/v1/account/password', body)
 
   private change(o: Json): Change {
     return { collection: o.collection, uid: o.uid, seq: Number(o.seq), deleted: !!o.deleted, data: o.data ? unb64(o.data) : null }

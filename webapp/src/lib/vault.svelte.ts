@@ -25,6 +25,9 @@ const remembered = () => localStorage.getItem(P + 'vault') != null
 const store = () => (remembered() ? localStorage : SS)
 const read = (k: string) => (remembered() ? localStorage.getItem(P + k) : SS.getItem(k))
 
+/** Zapsaný konflikt (jako sync_conflicts v aplikaci): pole, ponechané a přepsané hodnoty (JSON). */
+export interface Conflict { ts: number; table: string; uid: string; fields: string; kept: string; lost: string }
+
 export interface Locked { server: string; email: string }
 
 export class Session {
@@ -73,6 +76,28 @@ export class Session {
     Session.clear()
   }
 
+  /**
+   * Změna hesla (PUT /v1/account/password): staré heslo se ověří rozbalením uloženého klíče, klíč trezoru se zabalí
+   * novým heslem. Hlavní klíč se nemění, data zůstanou; ostatní zařízení server odhlásí.
+   */
+  async changePassword(current: string, next: string) {
+    await C.init()
+    const kdf = JSON.parse(read('kdf')!)
+    const cur = C.derivePassword(current, C.unb64(kdf.salt), Number(kdf.ops), Number(kdf.mem))
+    try { C.unwrapKey(cur.kek, C.unb64(read('wrap')!), 'password', this.vault) } catch { throw new Error('Současné heslo nesedí.') }
+    const salt = C.randomBytes(16)
+    const keys = C.derivePassword(next, salt)
+    const acc = await this.api.account()
+    const ids: string[] = (acc.vaults ?? []).map((v: { id: string }) => v.id)
+    if (ids.some((id) => id !== this.vault)) throw new Error('Účet má víc trezorů – heslo změň v aplikaci.')
+    const wrap = C.b64(C.wrapKey(keys.kek, this.mk, 'password', this.vault))
+    const newKdf = { alg: 'argon2id13', ops: C.OPS_DEFAULT, mem: C.MEM_DEFAULT, salt: C.b64(salt) }
+    await this.api.changePassword({ currentAuthKey: C.b64(cur.authKey), authKey: C.b64(keys.authKey), kdf: newKdf, wraps: [{ vaultId: this.vault, wrap }] })
+    const st = store(), pre = st === SS ? '' : P
+    st.setItem(pre + 'kdf', JSON.stringify({ salt: newKdf.salt, ops: newKdf.ops, mem: newKdf.mem }))
+    st.setItem(pre + 'wrap', wrap)
+  }
+
   /** Zamknout: zapomenout klíč trezoru (přihlášení zůstává). */
   static lock() { SS.removeItem('mk') }
 
@@ -112,6 +137,8 @@ export class Vault {
   lastSync = $state<number | null>(null)
   lastError = $state<string | null>(null)
   conflicts = $state(0)
+  /** Posledních 200 konfliktů (nejnovější první); offline kopie je šifrovaná. */
+  conflictLog = $state<Conflict[]>([])
   loaded = $state(false)
   /** Server odmítl přihlášení (vypršelo / zrušené zařízení) → je potřeba se přihlásit znovu. */
   authFailed = $state(false)
@@ -172,6 +199,8 @@ export class Vault {
     try {
       this.db = await idb.openDb(dbName(this.session.vault))
       this.cursor = Number((await idb.getOne(this.db, 'meta', 'cursor')) ?? 0)
+      const cl = await idb.getOne(this.db, 'meta', 'conflicts')
+      if (cl) try { this.conflictLog = JSON.parse(C.fromUtf8(C.openRecord(this.session.mk, this.session.vault, 'local', 'conflicts', cl))) } catch { /* jiný klíč */ }
       for (const [k, env] of await idb.getAll(this.db, 'recs')) {
         try { this.recs.set(k, JSON.parse(C.fromUtf8(C.openRecord(this.session.mk, this.session.vault, 'local', k, env)))) } catch { /* jiný klíč */ }
       }
@@ -181,6 +210,15 @@ export class Vault {
     this.loaded = this.recs.size > 0
     this.version++
   }
+
+  private logConflict(table: string, uid: string, fields: string[], kept: string, lost: string) {
+    this.conflictLog = [{ ts: Date.now(), table, uid, fields: fields.join(','), kept, lost }, ...this.conflictLog].slice(0, 200)
+    this.saveConflicts()
+  }
+  private saveConflicts() {
+    if (this.db) void idb.write(this.db, 'meta', [['conflicts', C.sealRecord(this.session.mk, this.session.vault, 'local', 'conflicts', C.utf8(JSON.stringify(this.conflictLog)))]])
+  }
+  clearConflicts() { this.conflictLog = []; this.conflicts = 0; this.saveConflicts() }
 
   private async persist() {
     if (!this.db || this.toPersist.size === 0) return
@@ -255,7 +293,7 @@ export class Vault {
     const base = { collection: ch.collection, uid: ch.uid, seq: ch.seq }
     if (ch.deleted || !ch.data) {
       if (!local || !local.dirty || local.deleted) this.set(k, null)
-      else this.set(k, { ...local, seq: ch.seq, base: null })
+      else { this.set(k, { ...local, seq: ch.seq, base: null }); this.logConflict(ch.collection, ch.uid, ['*'], 'upraveno zde', 'smazáno jinde') }
       return
     }
     let time: number, fields: Fields
@@ -267,7 +305,12 @@ export class Vault {
       return
     }
     const m = mergeFields(local.base, local.fields, local.time, fields, time)
-    if (m.conflicts.length) this.conflicts++
+    if (m.conflicts.length) {
+      this.conflicts++
+      const pick = (f: Fields) => JSON.stringify(Object.fromEntries(m.conflicts.map((c) => [c, f[c] ?? null])))
+      const remoteWins = time > local.time
+      this.logConflict(ch.collection, ch.uid, m.conflicts, pick(remoteWins ? fields : local.fields), pick(remoteWins ? local.fields : fields))
+    }
     this.set(k, { ...base, time: Math.max(time, local.time), fields: m.fields, base: fields,
       dirty: JSON.stringify(m.fields) !== JSON.stringify(fields), deleted: false })
   }

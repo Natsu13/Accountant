@@ -19,6 +19,7 @@
   import Settings from './screens/Settings.svelte'
   import Stats from './screens/Stats.svelte'
   import BankImport from './screens/BankImport.svelte'
+  import Sync from './screens/Sync.svelte'
   import { formatDateTime } from './lib/dates'
   import { applyTheme } from './lib/theme'
 
@@ -55,7 +56,7 @@
     <nav class="rail">
       <div class="brand">Accountant</div>
       {#each pages as p}
-        <a href={'#' + p.path} class:on={('/' + page) === p.path || (p.path === '/ucty' && (page === 'typy' || page === 'import-banky')) || (p.path === '/kalendar' && page === 'vyhled') || (p.path === '/' && page === '')}>
+        <a href={'#' + p.path} class:on={('/' + page) === p.path || (p.path === '/ucty' && (page === 'typy' || page === 'import-banky')) || (p.path === '/kalendar' && page === 'vyhled') || (p.path === '/nastaveni' && page === 'synchronizace') || (p.path === '/' && page === '')}>
           <svg viewBox="0 0 24 24" width="22" height="22"><path d={p.icon} fill="currentColor" /></svg>
           <span>{p.label}</span>
         </a>
@@ -64,12 +65,13 @@
     <div class="main">
       <header class="status">
         <span class="muted small ell">{app.session.email}</span>
-        <span class="right small muted nowrap">
+        <a class="right small muted nowrap statuslink" href="#/synchronizace" title="Stav synchronizace">
           {#if v?.syncing}Synchronizuji…
           {:else if v?.lastError}<span class="err">{v.lastError}</span>
           {:else if v?.lastSync}Synchronizováno {formatDateTime(v.lastSync)}{/if}
           {#if v && v.pending > 0} · neodesláno {v.pending}{/if}
-        </span>
+          {#if v && v.conflictLog.length} · <span class="err">konflikty {v.conflictLog.length}</span>{/if}
+        </a>
         <button class="icon-btn" title="Synchronizovat" onclick={() => v?.sync()} aria-label="Synchronizovat">
           <span class:spin={v?.syncing}><Icon name="sync" size={20} /></span>
         </button>
@@ -103,6 +105,8 @@
           <Forecast />
         {:else if page === 'poznamky'}
           <Notes />
+        {:else if page === 'synchronizace'}
+          <Sync tab={app.route.split('/')[2] ?? ''} />
         {:else if page === 'nastaveni'}
           <Settings />
         {:else if page === 'statistiky'}
@@ -118,6 +122,7 @@
 {/if}
 
 <style>
+  .statuslink { color: inherit; text-decoration: none; } .statuslink:hover { text-decoration: underline; }
   .shell { display: flex; height: 100vh; height: 100dvh; overflow: hidden; }
   .rail { width: 92px; flex: none; background: var(--surface-2); display: flex; flex-direction: column; align-items: stretch; padding: 10px 6px; gap: 4px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
   .brand { font-weight: 700; font-size: .72rem; text-align: center; color: var(--primary); margin-bottom: 10px; }
