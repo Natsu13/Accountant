@@ -23,6 +23,7 @@ class Config:
     tls_key: str = ""
     trust_proxy: bool = False            # brát X-Forwarded-For/Proto od reverzní proxy
     max_upload_mb: int = 25
+    files_enabled: bool = True           # False = jen data, bez nahrávání souborů (účtenky, přílohy)
     default_quota_mb: int = 2048         # 0 = bez limitu
     min_app_version: int = 0
     web_clients: list[str] = field(default_factory=lambda: ["web"])
@@ -102,6 +103,8 @@ tls_cert = ""
 tls_key = ""
 trust_proxy = false
 max_upload_mb = 25
+# false = server přijímá jen data, ne soubory (fotky účtenek, přílohy); jde změnit i ve Správě serveru
+files_enabled = true
 default_quota_mb = 2048
 web_clients = ["web"]
 """

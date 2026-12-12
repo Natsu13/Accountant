@@ -1,0 +1,19 @@
+# Accountant server (PHP) – vše kromě existujících souborů webu jde do index.php
+Options -Indexes
+DirectoryIndex index.html index.php
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  # předat hlavičku Authorization (jinak ji některé hostingy zahodí)
+  RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+  RewriteCond %{REQUEST_URI} ^(.*/)?(v1/|\.well-known/accountant) [OR]
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteRule ^ index.php [L,QSA]
+</IfModule>
+# nahrávané soubory (šifrované účtenky) až do 25 MB
+<IfModule mod_php.c>
+  php_value upload_max_filesize 32M
+  php_value post_max_size 32M
+</IfModule>
+<FilesMatch "^index\.html$">
+  Header set Cache-Control "no-cache"
+</FilesMatch>

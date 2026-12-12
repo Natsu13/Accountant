@@ -123,6 +123,7 @@ class AdminSettings(BaseModel):
     message: str | None = None      # oznámení pro všechny ("" = žádné)
     messageLevel: str | None = None # info / warn
     registration: str | None = None # jen multi: open / invite / closed
+    files: bool | None = None       # nahrávání souborů (účtenky, přílohy)
 
 
 class InviteCreate(BaseModel):
@@ -254,6 +255,9 @@ def create_app(cfg: Config) -> FastAPI:
             return "closed" if has else "open"
         return setting("registration", cfg.registration)
 
+    def files_enabled() -> bool:
+        return setting("files", "1" if cfg.files_enabled else "0") == "1"
+
     @app.get("/.well-known/accountant")
     def well_known(req: Request):
         https = req.url.scheme == "https" or (cfg.trust_proxy and req.headers.get("x-forwarded-proto") == "https")
@@ -261,7 +265,8 @@ def create_app(cfg: Config) -> FastAPI:
                 "registration": registration_state(), "tls": https, "formats": [1],
                 "minAppVersion": cfg.min_app_version, "maxUploadMb": cfg.max_upload_mb,
                 "defaultQuotaMb": cfg.default_quota_mb, "webClients": cfg.web_clients,
-                "message": setting("message") or None, "messageLevel": setting("messageLevel", "info")}
+                "message": setting("message") or None, "messageLevel": setting("messageLevel", "info"),
+                "files": files_enabled()}
 
     # Kurzovní lístek ČNB pro webovou verzi (prohlížeč ho kvůli CORS nestáhne sám). Jen přihlášení, cache 30 min.
     rates_cache: dict = {"t": 0.0, "body": b""}
@@ -356,6 +361,7 @@ def create_app(cfg: Config) -> FastAPI:
             "failedLogins24h": one("SELECT COUNT(*) FROM login_log WHERE ok = 0 AND ts > ?", day),
             "invitesOpen": one("SELECT COUNT(*) FROM invites WHERE used_by IS NULL AND expires > ?", db.now()),
             "message": setting("message"), "messageLevel": setting("messageLevel", "info"),
+            "files": files_enabled(), "filesConfig": cfg.files_enabled,
         }
 
     @app.get("/v1/admin/users")
@@ -433,6 +439,8 @@ def create_app(cfg: Config) -> FastAPI:
             if body.registration not in ("open", "invite", "closed"):
                 raise ApiError(400, "bad_request", "registration: open / invite / closed")
             put("registration", body.registration)
+        if body.files is not None:
+            put("files", "1" if body.files else "0")
         return {"ok": True}
 
     @app.get("/v1/admin/invites")
@@ -754,6 +762,8 @@ def create_app(cfg: Config) -> FastAPI:
     @app.put("/v1/vaults/{vault_id}/blobs/{fid}")
     async def put_blob(vault_id: str, fid: str, req: Request, vault=Depends(member)):
         check_fid(fid)
+        if not files_enabled():
+            raise ApiError(403, "files_disabled", "server nepřijímá soubory, synchronizují se jen data")
         limit = cfg.max_upload_mb * 1024 * 1024
         if int(req.headers.get("content-length") or 0) > limit:
             raise ApiError(413, "too_large")

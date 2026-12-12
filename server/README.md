@@ -4,6 +4,8 @@ Synchronizační server pro aplikaci Accountant a webovou verzi. Je to **šifrov
 v aplikaci a v prohlížeči (end-to-end), server je nikdy nevidí. Ukládá jen šifrované balíčky, hashe a pořadí změn.
 Návrh: [`docs/sync-design.md`](../docs/sync-design.md), formát: [`docs/crypto-format.md`](../docs/crypto-format.md).
 
+Stejný server je i v PHP pro běžný webhosting: [`server-php/`](../server-php/README.md).
+
 Nároky: Python 3.10+, SQLite (je součástí Pythonu), v klidu kolem 50 MB RAM. Stačí malý VPS, Raspberry Pi nebo NAS.
 
 ## Zprovoznění krok za krokem
@@ -121,6 +123,7 @@ prostředí `ACCOUNTANT_<NÁZEV>` (např. `ACCOUNTANT_MODE=multi`).
 | `web_dir` | prázdné | složka se sestaveným webem (`webapp/dist`) |
 | `default_quota_mb` | `2048` | místo na uživatele, `0` = bez limitu |
 | `max_upload_mb` | `25` | největší soubor (fotka účtenky, příloha) |
+| `files_enabled` | `true` | `false` = jen data, soubory (fotky účtenek, přílohy) server nepřijme; aplikace i web to při připojení ukážou. Jde přepnout i ve Správě serveru |
 | `name` | `Accountant server` | název, který uvidí aplikace |
 
 **HTTPS je na internetu povinné.** Aplikace se bez něj připojí jen k adresám v domácí síti.

@@ -287,6 +287,8 @@ class SyncEngine(
                 try {
                     api.putBlob(vault, fid, blob)
                 } catch (e: ApiException) {
+                    // server nepřijímá soubory (jen data): soubory přeskočit, data se synchronizují dál
+                    if (e.code == "files_disabled") return
                     // příliš velký soubor nebo plná kvóta: ostatní soubory i data pokračují
                     if (e.status != 413) throw e
                     report = report.copy(errors = report.errors + 1)

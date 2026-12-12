@@ -44,6 +44,9 @@
   async function open(name: string) { await load(name); if (urls[name]) window.open(urls[name], '_blank') }
 </script>
 
+{#if !app.serverFiles}
+  <div class="banner">Server nepodporuje synchronizaci souborů, jen dat – fotky účtenek a přílohy tady nahrát nejde.</div>
+{/if}
 {#if showReceipt}
   <div class="col">
     <h3>Účtenka</h3>
@@ -56,8 +59,8 @@
         <button type="button" class="icon-btn over" aria-label="Odebrat účtenku" title="Odebrat účtenku" onclick={() => (receipt = null)}><Icon name="delete" /></button>
       </div>
     {/if}
-    <DropZone accept="image/*" label={receipt ? 'Vyměnit fotku účtenky' : 'Nahrát fotku účtenky'} hint="obrázek" compact={!!receipt} {busy}
-      onfiles={async ([f]) => { const n = await upload(f); if (n) receipt = n }} />
+    {#if app.serverFiles}<DropZone accept="image/*" label={receipt ? 'Vyměnit fotku účtenky' : 'Nahrát fotku účtenky'} hint="obrázek" compact={!!receipt} {busy}
+      onfiles={async ([f]) => { const n = await upload(f); if (n) receipt = n }} />{/if}
   </div>
 {/if}
 <div class="col">
@@ -76,7 +79,7 @@
       {/each}
     </div>
   {/if}
-  <DropZone accept="image/*,application/pdf" multiple label="Přidat přílohy" hint="obrázky a PDF" compact={attachments.length > 0} {busy} onfiles={addAttachments} />
+  {#if app.serverFiles}<DropZone accept="image/*,application/pdf" multiple label="Přidat přílohy" hint="obrázky a PDF" compact={attachments.length > 0} {busy} onfiles={addAttachments} />{/if}
 </div>
 
 <style>

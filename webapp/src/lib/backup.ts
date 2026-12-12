@@ -149,9 +149,10 @@ export async function parseBackup(bytes: Uint8Array): Promise<ParsedBackup> {
 }
 
 /** Nahradí data trezoru zálohou (BackupManager.restore: vše, nebo nic). Fotky se nahrají jako první – bez sítě se nic nesmaže. */
-export async function applyBackup(v: Vault, b: ParsedBackup, progress: (text: string) => void = () => {}) {
+export async function applyBackup(v: Vault, b: ParsedBackup, progress: (text: string) => void = () => {}, files = true) {
   let i = 0
-  for (const [name, data] of b.images) {
+  // server bez synchronizace souborů: obnoví se jen data
+  for (const [name, data] of files ? b.images : new Map<string, Uint8Array>()) {
     progress(`Nahrávám přílohy ${++i}/${b.images.size}`)
     await v.uploadFile(name, data)
   }

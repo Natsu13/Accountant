@@ -73,6 +73,8 @@ class AppState {
   /** Oznámení správce serveru (/.well-known) a jestli je přihlášený správce. */
   serverMessage = $state<{ text: string; level: string } | null>(null)
   isAdmin = $state(false)
+  /** Server přijímá soubory (účtenky, přílohy); false = synchronizují se jen data. */
+  serverFiles = $state(true)
   async refreshServer() {
     const s = this.session
     if (!s) return
@@ -80,6 +82,7 @@ class AppState {
       const [i, a] = await Promise.all([s.api.info(), s.api.account()])
       this.serverMessage = i.message ? { text: String(i.message), level: String(i.messageLevel ?? 'info') } : null
       this.isAdmin = !!a.isAdmin
+      this.serverFiles = i.files !== false
     } catch { /* bez sítě nevadí */ }
   }
 

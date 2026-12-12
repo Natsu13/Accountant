@@ -29,6 +29,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Print
@@ -161,7 +162,7 @@ private fun ColumnScope.LoggedInView(state: cz.natsu.accountant.sync.SyncAccount
     // oznámení správce serveru (/.well-known)
     var serverInfo by remember { mutableStateOf<JsonObject?>(null) }
     LaunchedEffect(state.server) { serverInfo = runCatching { withContext(Dispatchers.IO) { SyncApi(state.server).info() } }.getOrNull() }
-    serverInfo?.let { ServerMessageCard(it) }
+    serverInfo?.let { ServerMessageCard(it); ServerFilesNote(it) }
 
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -337,9 +338,32 @@ fun ServerMessageCard(info: JsonObject) {
     }
 }
 
+/** Server bez synchronizace souborů: upozornit, že účtenky a přílohy zůstanou jen v telefonu. */
+@Composable
+fun ServerFilesNote(info: JsonObject) {
+    if (info["files"]?.jsonPrimitive?.content != "false") return
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = androidx.compose.material3.CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        ),
+    ) {
+        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(Icons.Default.CloudOff, null, modifier = Modifier.size(24.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Server nepodporuje synchronizaci souborů", style = MaterialTheme.typography.titleSmall)
+                Text("Synchronizují se jen data. Fotky účtenek a přílohy zůstanou jen v tomto zařízení " +
+                    "(zálohuj je exportem zálohy).", style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+}
+
 @Composable
 private fun ServerInfoCard(i: JsonObject, url: String) {
     ServerMessageCard(i)
+    ServerFilesNote(i)
     fun s(k: String) = i[k]?.jsonPrimitive?.content
     val tls = url.startsWith("https://")
     Card(Modifier.fillMaxWidth()) {

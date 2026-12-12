@@ -281,3 +281,19 @@ def test_first_user_becomes_admin_on_old_db(tmp_path):
     db.init(cfg)
     con = db.connect(cfg)
     assert con.execute("SELECT is_admin FROM users WHERE email = 'a@example.cz'").fetchone()[0] == 1
+
+
+def test_files_disabled(tmp_path):
+    cfg, c = make(tmp_path, files_enabled=False)
+    a = Acct("ja@example.cz")
+    t = register(c, a)["accessToken"]
+    assert c.get("/.well-known/accountant").json()["files"] is False
+    fid, blob = crypto.seal_file(a.mk, os.urandom(1000))
+    r = c.put(f"/v1/vaults/{a.vault}/blobs/{fid}", content=blob, headers=h(t))
+    assert r.status_code == 403 and r.json()["error"] == "files_disabled"
+    # data se synchronizují dál
+    assert c.post(f"/v1/vaults/{a.vault}/push", json={"records": [a.rec(str(uuid.uuid4()), "{}")]}, headers=h(t)).json()["seq"] == 1
+    # správce může soubory zapnout
+    assert c.put("/v1/admin/settings", json={"files": True}, headers=h(t)).status_code == 200
+    assert c.get("/.well-known/accountant").json()["files"] is True
+    assert c.put(f"/v1/vaults/{a.vault}/blobs/{fid}", content=blob, headers=h(t)).json()["ok"] is True

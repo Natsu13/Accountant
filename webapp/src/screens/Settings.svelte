@@ -49,8 +49,8 @@
     if (!backup) return
     importErr = null
     try {
-      await applyBackup(app.vault!, backup, (t) => (importing = t))
-      imported = `Obnoveno ze zálohy ${fileName}`
+      await applyBackup(app.vault!, backup, (t) => (importing = t), app.serverFiles)
+      imported = `Obnoveno ze zálohy ${fileName}` + (!app.serverFiles && backup.images.size ? ` (bez ${backup.images.size} příloh – server nepodporuje soubory)` : '')
       backup = null
     } catch (x) { importErr = `Import selhal: ${(x as Error).message}` } finally { importing = null }
   }

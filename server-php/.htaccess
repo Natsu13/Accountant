@@ -1,0 +1,2 @@
+# Když hosting nasměruje web na tuhle složku místo na public/: nic kromě public/ není vidět
+Require all denied

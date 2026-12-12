@@ -41,6 +41,7 @@
   let message = $state(''), level = $state('info')
   const saveMessage = () => act(async () => { await api.adminSettings({ message, messageLevel: level }); await app.refreshServer() }, message.trim() ? 'Oznámení uloženo – uvidí ho všichni po přihlášení nebo obnovení stránky.' : 'Oznámení smazáno.')
   const setRegistration = (r: string) => act(() => api.adminSettings({ registration: r }), 'Registrace změněna.')
+  const setFiles = (on: boolean) => act(async () => { await api.adminSettings({ files: on }); await app.refreshServer() }, on ? 'Nahrávání souborů zapnuto.' : 'Nahrávání souborů vypnuto – synchronizují se jen data.')
   const REG: Record<string, string> = { open: 'Otevřená', invite: 'Jen s pozvánkou', closed: 'Zavřená' }
 
   // ---------- uživatelé ----------
@@ -111,12 +112,18 @@
           {/if}
         </div>
         <div class="card col">
+          <div class="section-title">Soubory (účtenky, přílohy)</div>
+          <div class="seg"><button class:on={ov.files} disabled={busy} onclick={() => setFiles(true)}>Synchronizovat</button><button class:on={!ov.files} disabled={busy} onclick={() => setFiles(false)}>Jen data</button></div>
+          <p class="small muted">{ov.files ? 'Aplikace i web nahrávají fotky účtenek a přílohy (počítá se do kvóty).' : 'Server přijímá jen data. Aplikace i web uživatelům ukážou, že soubory se nesynchronizují; už nahrané soubory zůstanou ke stažení.'}
+            {#if ov.files !== ov.filesConfig} V konfiguraci je „{ov.filesConfig ? 'zapnuto' : 'vypnuto'}“, platí nastavení odsud.{/if}</p>
+        </div>
+        <div class="card col">
           <div class="section-title">Server</div>
           <div class="info"><span>Název</span><b>{ov.name}</b></div>
           <div class="info"><span>Verze</span><b>{ov.version} (API {ov.api})</b></div>
           <div class="info"><span>Režim</span><b>{ov.mode === 'multi' ? 'víc uživatelů' : 'jeden vlastník'}</b></div>
-          <div class="info"><span>Běží</span><b>{ago(ov.started)} (od {ts(ov.started)})</b></div>
-          <div class="info"><span>Systém</span><b>{ov.os} · Python {ov.python}</b></div>
+          <div class="info"><span>{ov.startedIsInstall ? 'Založen' : 'Běží'}</span><b>{ago(ov.started)} (od {ts(ov.started)})</b></div>
+          <div class="info"><span>Systém</span><b>{ov.os} · {ov.runtime ?? `Python ${ov.python}`}</b></div>
           <div class="info"><span>Složka dat</span><code>{ov.dataDir}</code></div>
         </div>
         <div class="card col">

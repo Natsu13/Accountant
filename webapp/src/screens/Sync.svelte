@@ -95,6 +95,8 @@
         {#if info}
           <div class="info"><span>Verze serveru</span><b>{info.version ?? '?'}</b></div>
           <div class="info"><span>Režim</span><b>{info.mode === 'single' ? 'pro jednoho' : 'pro více lidí'}</b></div>
+          <div class="info"><span>Soubory (účtenky, přílohy)</span><b>{info.files === false ? 'jen data' : 'synchronizují se'}</b></div>
+          {#if info.files === false}<div class="banner">Server nepodporuje synchronizaci souborů, jen dat. Fotky účtenek a přílohy zůstanou jen v zařízení, kde vznikly.</div>{/if}
         {/if}
         {#if account}
           <div class="info"><span>Využité místo</span><b>{account.quotaBytes > 0 ? `${bytes(used)} z ${bytes(account.quotaBytes)}` : bytes(used)}</b></div>

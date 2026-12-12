@@ -49,7 +49,8 @@ Snímky jsou z emulátoru s testovacími daty.
 
 ## Synchronizace a webová verze
 
-Synchronizace je volitelná a potřebuje vlastní server ([`server/`](server/), Python, jde i přes Docker).
+Synchronizace je volitelná a potřebuje vlastní server: [`server/`](server/) (Python, jde i přes Docker),
+nebo [`server-php/`](server-php/) pro běžný PHP webhosting (stejné API i data).
 Nejrychlejší cesta na serveru s doménou a Dockerem:
 
 ```bash

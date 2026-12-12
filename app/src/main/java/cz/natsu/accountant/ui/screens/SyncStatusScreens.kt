@@ -1,6 +1,7 @@
 package cz.natsu.accountant.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -103,6 +104,10 @@ fun SyncStatusScreen(nav: NavController) {
             conflicts = c.sync.conflicts()
         }
         if (!c.syncAccount.isLoggedIn) return@LaunchedEffect
+        // údaje serveru (i bez platného přihlášení)
+        c.syncAccount.state()?.server?.let { url ->
+            runCatching { withContext(Dispatchers.IO) { cz.natsu.accountant.sync.SyncApi(url).info() } }.onSuccess { info = it }
+        }
         runCatching {
             c.sync.serverCall { api -> Triple(api.info(), api.account(), (api.sessions()["sessions"] as JsonArray).map { it.jsonObject }) }
         }.onSuccess { (i, a, s) -> info = i; account = a; sessions = s; serverError = null }
@@ -130,6 +135,8 @@ fun SyncStatusScreen(nav: NavController) {
             info?.let { i ->
                 InfoRow("Verze serveru", i["version"]?.jsonPrimitive?.content ?: "?")
                 InfoRow("Režim", if (i["mode"]?.jsonPrimitive?.content == "single") "pro jednoho" else "pro více lidí")
+                InfoRow("Soubory (účtenky, přílohy)", if (i["files"]?.jsonPrimitive?.content == "false") "jen data" else "synchronizují se")
+                Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { ServerFilesNote(i) }
             }
             account?.let { a ->
                 val quota = a["quotaBytes"]?.jsonPrimitive?.longOrNull ?: 0
