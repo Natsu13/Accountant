@@ -1,7 +1,7 @@
 plugins {
     id("com.android.application") version "9.5.2" apply false
     id("com.android.kotlin.multiplatform.library") version "9.5.2" apply false
-    // Sdílený modul (Android + web Wasm): docs/sync-design.md, etapa L
+    // Sdílený modul (Android + web v TypeScriptu přes JS knihovnu): docs/sync-design.md, etapa L
     id("org.jetbrains.kotlin.multiplatform") version "2.4.21" apply false
     id("org.jetbrains.compose") version "1.13.0" apply false
     // AGP 9 má Kotlin vestavěný – bez samostatného pluginu org.jetbrains.kotlin.android.

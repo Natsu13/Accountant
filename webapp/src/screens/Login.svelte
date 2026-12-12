@@ -8,6 +8,7 @@
   let password = $state('')
   let totp = $state('')
   let needTotp = $state(false)
+  let remember = $state(false)
   let busy = $state(false)
   let error = $state<string | null>(app.authExpired ? 'Přihlášení vypršelo, přihlas se znovu' : null)
 
@@ -16,7 +17,7 @@
     busy = true
     error = null
     try {
-      const s = await Session.login(server.replace(/\/+$/, ''), email.trim(), password, needTotp ? totp.trim() : null)
+      const s = await Session.login(server.replace(/\/+$/, ''), email.trim(), password, needTotp ? totp.trim() : null, remember)
       password = ''
       await app.start(s)
     } catch (x) {
@@ -43,6 +44,8 @@
     {#if needTotp}
       <label class="field"><span>Kód z ověřovací aplikace</span><input class="input" bind:value={totp} inputmode="numeric" autocomplete="one-time-code" /></label>
     {/if}
+    <label class="switch"><input type="checkbox" bind:checked={remember} /> Zapamatovat toto zařízení</label>
+    {#if remember}<p class="muted small">Po zavření okna (i bez internetu) pak stačí heslo. Na cizím počítači nezapínej.</p>{/if}
     {#if error}<div class="err small">{error}</div>{/if}
     <button class="btn primary" disabled={busy}>{busy ? 'Přihlašuji… (odvození klíče chvíli trvá)' : 'Přihlásit'}</button>
   </form>

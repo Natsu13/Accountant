@@ -25,8 +25,8 @@ class Config:
     max_upload_mb: int = 25
     default_quota_mb: int = 2048         # 0 = bez limitu
     min_app_version: int = 0
-    web_clients: list[str] = field(default_factory=lambda: ["compose"])
-    web_dir: str = ""                    # složka se sestaveným webem (Compose Wasm) → servíruje se na /
+    web_clients: list[str] = field(default_factory=lambda: ["web"])
+    web_dir: str = ""                    # složka se sestaveným webem (webapp/dist) → servíruje se na /
     access_ttl_s: int = 3600
     refresh_ttl_days: int = 90
     tombstone_days: int = 90
@@ -103,5 +103,5 @@ tls_key = ""
 trust_proxy = false
 max_upload_mb = 25
 default_quota_mb = 2048
-web_clients = ["compose"]
+web_clients = ["web"]
 """

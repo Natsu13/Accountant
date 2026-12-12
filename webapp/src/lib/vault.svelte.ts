@@ -18,27 +18,70 @@ export interface Rec {
 }
 
 const SS = sessionStorage
+/** Co přežije zavření okna: přihlášení (tokeny) a zabalený klíč – jen se „Zapamatovat zařízení“. Klíč trezoru nikdy. */
+const KEYS = ['server', 'email', 'vault', 'access', 'refresh', 'kdf', 'wrap']
+const P = 'acc.'
+const remembered = () => localStorage.getItem(P + 'vault') != null
+const store = () => (remembered() ? localStorage : SS)
+const read = (k: string) => (remembered() ? localStorage.getItem(P + k) : SS.getItem(k))
+
+export interface Locked { server: string; email: string }
 
 export class Session {
   api: Api
   constructor(public server: string, public email: string, public vault: string, public mk: Uint8Array, tokens: Tokens) {
-    this.api = new Api(server, tokens, (t) => { SS.setItem('access', t.access); SS.setItem('refresh', t.refresh) })
+    this.api = new Api(server, tokens, (t) => { const st = store(), pre = st === SS ? '' : P; st.setItem(pre + 'access', t.access); st.setItem(pre + 'refresh', t.refresh) })
   }
 
-  save(t: Tokens) {
-    SS.setItem('server', this.server); SS.setItem('email', this.email); SS.setItem('vault', this.vault)
-    SS.setItem('mk', C.toHex(this.mk)); SS.setItem('access', t.access); SS.setItem('refresh', t.refresh)
+  /** Přihlášení se uloží do sessionStorage (do zavření karty), s [remember] do localStorage. Klíč trezoru jen do sessionStorage. */
+  private save(t: Tokens, kdf: string, wrap: string, remember: boolean) {
+    Session.clear()
+    const st = remember ? localStorage : SS, pre = remember ? P : ''
+    const v: Record<string, string> = { server: this.server, email: this.email, vault: this.vault, access: t.access, refresh: t.refresh, kdf, wrap }
+    for (const k of KEYS) st.setItem(pre + k, v[k])
+    SS.setItem('mk', C.toHex(this.mk))
   }
 
   static restore(): Session | null {
-    const v = ['server', 'email', 'vault', 'mk', 'access', 'refresh'].map((k) => SS.getItem(k))
-    if (v.some((x) => x == null)) return null
-    return new Session(v[0]!, v[1]!, v[2]!, C.fromHex(v[3]!), { access: v[4]!, refresh: v[5]! })
+    const v = KEYS.map(read), mk = SS.getItem('mk')
+    if (v.some((x) => x == null) || !mk) return null
+    return new Session(v[0]!, v[1]!, v[2]!, C.fromHex(mk), { access: v[3]!, refresh: v[4]! })
   }
 
-  static clear() { for (const k of ['server', 'email', 'vault', 'mk', 'access', 'refresh']) SS.removeItem(k) }
+  /** Přihlášení je uložené, ale klíč ne (zamčeno, nebo nové okno zapamatovaného zařízení) → stačí heslo, bez serveru. */
+  static locked(): Locked | null {
+    const v = KEYS.map(read)
+    return v.every((x) => x != null) && !SS.getItem('mk') ? { server: v[0]!, email: v[1]! } : null
+  }
 
-  static async login(server: string, email: string, password: string, totp: string | null): Promise<Session> {
+  /** Odemknutí heslem: klíč trezoru se rozbalí z uloženého obalu, nic se neposílá na server. */
+  static async unlock(password: string): Promise<Session> {
+    await C.init()
+    const v = KEYS.map(read)
+    const kdf = JSON.parse(v[5]!)
+    const keys = C.derivePassword(password, C.unb64(kdf.salt), Number(kdf.ops), Number(kdf.mem))
+    const mk = C.unwrapKey(keys.kek, C.unb64(v[6]!), 'password', v[2]!)
+    SS.setItem('mk', C.toHex(mk))
+    return new Session(v[0]!, v[1]!, v[2]!, mk, { access: v[3]!, refresh: v[4]! })
+  }
+
+  /** Odhlášení ze zamčeného stavu: zrušit přihlášení na serveru (když jde) a smazat šifrovanou offline kopii. */
+  static async forget() {
+    const v = KEYS.map(read)
+    if (v[0] && v[3] && v[4]) try { await new Api(v[0], { access: v[3], refresh: v[4] }).logout() } catch { /* offline */ }
+    if (v[2]) await idb.deleteDb(dbName(v[2]))
+    Session.clear()
+  }
+
+  /** Zamknout: zapomenout klíč trezoru (přihlášení zůstává). */
+  static lock() { SS.removeItem('mk') }
+
+  static clear() {
+    for (const k of [...KEYS, 'mk']) SS.removeItem(k)
+    for (const k of KEYS) localStorage.removeItem(P + k)
+  }
+
+  static async login(server: string, email: string, password: string, totp: string | null, remember = false): Promise<Session> {
     await C.init()
     const api = new Api(server)
     const kdf = (await api.prelogin(email)).kdf
@@ -49,7 +92,7 @@ export class Session {
     const tokens = { access: res.accessToken, refresh: res.refreshToken }
     localStorage.setItem('lastServer', server); localStorage.setItem('lastEmail', email)
     const s = new Session(server, email, v.id, mk, tokens)
-    s.save(tokens)
+    s.save(tokens, JSON.stringify({ salt: kdf.salt, ops: kdf.ops, mem: kdf.mem }), v.wrapPassword, remember)
     return s
   }
 }

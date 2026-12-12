@@ -1,0 +1,267 @@
+{
+    "version": 3,
+    "exportedAt": 1796000000000,
+    "settings": {
+        "defaultCurrency": "CZK",
+        "budgetStartDay": "15",
+        "calendarAccounts": "ids:2,3",
+        "appLock": "true",
+        "optimistic": "true"
+    },
+    "accountTypes": [
+        {
+            "id": 1,
+            "name": "Banka",
+            "icon": "bank",
+            "fields": [
+                {
+                    "key": "iban",
+                    "label": "IBAN",
+                    "kind": "TEXT",
+                    "options": []
+                }
+            ],
+            "sortOrder": 0
+        }
+    ],
+    "accounts": [
+        {
+            "id": 2,
+            "alias": "bezny",
+            "name": "Běžný",
+            "typeId": 1,
+            "currency": "CZK",
+            "color": -14575885,
+            "redBelow": null,
+            "greenAbove": null,
+            "icon": null,
+            "initialBalance": 1000000,
+            "initialExpression": "",
+            "inOverview": true,
+            "fieldValues": {
+                "iban": "CZ65 0800 0000 1920 0014 5399"
+            },
+            "note": "",
+            "archived": false,
+            "sortOrder": 0,
+            "createdAt": 1790000000000,
+            "groupName": ""
+        },
+        {
+            "id": 3,
+            "alias": "eura",
+            "name": "Eura",
+            "typeId": 1,
+            "currency": "EUR",
+            "color": -43230,
+            "redBelow": null,
+            "greenAbove": null,
+            "icon": null,
+            "initialBalance": 0,
+            "initialExpression": "",
+            "inOverview": true,
+            "fieldValues": {},
+            "note": "",
+            "archived": true,
+            "sortOrder": 0,
+            "createdAt": 1790000000000,
+            "groupName": ""
+        }
+    ],
+    "categories": [
+        {
+            "id": 4,
+            "name": "Jídlo",
+            "parentId": null,
+            "color": -26624,
+            "kind": "EXPENSE",
+            "sortOrder": 0,
+            "budget": null,
+            "budgetCurrency": null
+        },
+        {
+            "id": 5,
+            "name": "Restaurace",
+            "parentId": 4,
+            "color": -26624,
+            "kind": "EXPENSE",
+            "sortOrder": 0,
+            "budget": null,
+            "budgetCurrency": null
+        }
+    ],
+    "transactions": [
+        {
+            "id": 6,
+            "alias": "obed",
+            "kind": "EXPENSE",
+            "accountId": 2,
+            "toAccountId": null,
+            "amount": 25000,
+            "toAmount": null,
+            "categoryId": 5,
+            "timestamp": 1795000000000,
+            "title": "Oběd",
+            "note": "",
+            "expression": "",
+            "plannedId": null,
+            "occurrenceDate": null,
+            "receiptImage": "/data/user/0/cz.natsu.accountant/files/receipts/r1.jpg",
+            "attachments": "/data/user/0/cz.natsu.accountant/files/receipts/a1.pdf\n/data/user/0/cz.natsu.accountant/files/receipts/a2.png",
+            "tags": "",
+            "externalId": null
+        },
+        {
+            "id": 7,
+            "alias": "prevod",
+            "kind": "TRANSFER",
+            "accountId": 2,
+            "toAccountId": 3,
+            "amount": 250000,
+            "toAmount": 10000,
+            "categoryId": null,
+            "timestamp": 1795100000000,
+            "title": "Na eura",
+            "note": "",
+            "expression": "",
+            "plannedId": 9,
+            "occurrenceDate": null,
+            "receiptImage": null,
+            "attachments": "",
+            "tags": "",
+            "externalId": null
+        }
+    ],
+    "transactionItems": [
+        {
+            "id": 8,
+            "transactionId": 6,
+            "name": "Polévka",
+            "amount": 5000,
+            "categoryId": 5,
+            "expression": "",
+            "sortOrder": 0,
+            "receiptBox": null,
+            "quantity": 1.0,
+            "unit": null
+        }
+    ],
+    "persons": [
+        {
+            "id": 10,
+            "alias": "petr",
+            "name": "Petr",
+            "color": -16738680,
+            "note": "",
+            "archived": false,
+            "createdAt": 1790000000000
+        }
+    ],
+    "debtItems": [
+        {
+            "id": 11,
+            "personId": 10,
+            "direction": "OWED_TO_ME",
+            "title": "Chata",
+            "amount": 50000,
+            "currency": "CZK",
+            "timestamp": 1795200000000,
+            "note": "",
+            "expression": "",
+            "paid": false,
+            "relatedItemId": null,
+            "receiptImage": null,
+            "dueDate": null,
+            "tags": "",
+            "importId": null
+        }
+    ],
+    "debtSubItems": [],
+    "debtHistory": [],
+    "debtImports": [],
+    "planned": [
+        {
+            "id": 9,
+            "alias": "sporeni",
+            "title": "Spoření",
+            "kind": "TRANSFER",
+            "accountId": 2,
+            "categoryId": null,
+            "amount": 250000,
+            "expression": "",
+            "useFormula": false,
+            "startDate": 20400,
+            "recurrence": "MONTHLY",
+            "interval": 1,
+            "windowDays": 0,
+            "endType": "NEVER",
+            "endDate": null,
+            "endCount": null,
+            "reminderDays": null,
+            "note": "",
+            "active": true,
+            "createdAt": 1790000000000,
+            "workdayOnly": false,
+            "pausedFrom": null,
+            "pausedUntil": null,
+            "autoConfirmFrom": null,
+            "dueDateRate": true,
+            "tags": "",
+            "toAccountId": 3,
+            "followsPlanId": null,
+            "followDays": 0
+        }
+    ],
+    "plannedSubItems": [],
+    "plannedExceptions": [
+        {
+            "id": 12,
+            "plannedId": 9,
+            "occurrenceDate": 20430,
+            "skip": true,
+            "movedTo": null,
+            "amount": null
+        }
+    ],
+    "priceChanges": [],
+    "notes": [
+        {
+            "id": 13,
+            "title": "Rozpočet",
+            "content": "x = @bezny / 2",
+            "pinned": false,
+            "createdAt": 1790000000000,
+            "updatedAt": 1790000000000
+        }
+    ],
+    "dashboard": [
+        {
+            "id": 14,
+            "type": "ACCOUNT",
+            "width": 2,
+            "height": 1,
+            "sortOrder": 0,
+            "config": {
+                "accountId": "2",
+                "title": "Hlavní"
+            }
+        }
+    ],
+    "goals": [
+        {
+            "id": 15,
+            "name": "Dovolená",
+            "target": 3000000,
+            "currency": "CZK",
+            "accountId": 2,
+            "saved": 0,
+            "targetDate": null,
+            "color": -16728876,
+            "note": "",
+            "archived": false,
+            "sortOrder": 0,
+            "createdAt": 1790000000000
+        }
+    ],
+    "receipts": {}
+}

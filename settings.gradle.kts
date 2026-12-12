@@ -31,20 +31,9 @@ dependencyResolutionManagement {
             }
             filter { includeModule("com.yarnpkg", "yarn") }
         }
-        exclusiveContent {
-            forRepository {
-                ivy("https://github.com/WebAssembly/binaryen/releases/download") {
-                    name = "Binaryen"
-                    patternLayout { artifact("version_[revision]/[module]-version_[revision]-[classifier].[ext]") }
-                    metadataSources { artifact() }
-                }
-            }
-            filter { includeModule("com.github.webassembly", "binaryen") }
-        }
     }
 }
 
 rootProject.name = "Accountant"
 include(":app")
 include(":shared")
-include(":web")

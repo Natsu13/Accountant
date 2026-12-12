@@ -1,5 +1,5 @@
 // Globální stav webu: přihlášení, trezor, odvozená data (Finance, nastavení, kurzy, kalkulačka).
-import { Session, Vault } from './vault.svelte'
+import { Session, Vault, type Locked } from './vault.svelte'
 import { Finance, readSettings, type Settings } from './finance'
 import { fetchRates, loadRates, rateProvider, type RateTable } from './rates'
 import type { CalcContext, Rates } from './calc'
@@ -19,15 +19,44 @@ class AppState {
     addEventListener('hashchange', () => { this.route = location.hash.slice(1) || '/' })
   }
 
+  /** Zamčeno: přihlášení je uložené, klíč a data v paměti ne. */
+  locked = $state<Locked | null>(Session.locked())
+  private timer = 0
+  private lastActive = Date.now()
+
   async start(s: Session) {
     this.session = s
+    this.locked = null
     const v = new Vault(s)
     await v.open()
     this.vault = v
-    v.sync().then(() => this.checkAuth())
+    const sync = () => { if (this.vault === v) v.sync().then(() => this.checkAuth()) }
+    sync()
     this.refreshRates()
-    setInterval(() => v.sync().then(() => this.checkAuth()), 60_000)
-    addEventListener('focus', () => v.sync().then(() => this.checkAuth()))
+    this.lastActive = Date.now()
+    clearInterval(this.timer)
+    this.timer = setInterval(() => { sync(); this.checkIdle() }, 60_000) as unknown as number
+    addEventListener('focus', sync)
+  }
+
+  /** Zamknout po nečinnosti: minuty z localStorage (nastavení jen pro tenhle prohlížeč), 0 = nikdy. */
+  get lockMinutes() { return Number(localStorage.getItem('lockMinutes') ?? '15') }
+  touch() { this.lastActive = Date.now() }
+  checkIdle() {
+    const m = this.lockMinutes
+    if (this.vault && m > 0 && Date.now() - this.lastActive >= m * 60_000) this.lock()
+  }
+
+  /** Zapomene klíč a dešifrovaná data (offline kopie v IndexedDB zůstává šifrovaná); odemkne se heslem. */
+  lock() {
+    const v = this.vault
+    if (!v || !this.session) return
+    v.sync().catch(() => {})
+    clearInterval(this.timer)
+    Session.lock()
+    this.locked = { server: this.session.server, email: this.session.email }
+    this.vault = null
+    this.session = null
   }
 
   /** Neplatné přihlášení: zpět na přihlášení (offline kopie zůstane, po přihlášení se dosynchronizuje). */
@@ -48,13 +77,20 @@ class AppState {
   }
 
   async logout() {
-    try { await this.session?.api.logout() } catch { /* offline */ }
-    await this.vault?.wipe()
-    Session.clear()
+    if (!this.session) await Session.forget()
+    else {
+      try { await this.session.api.logout() } catch { /* offline */ }
+      await this.vault?.wipe()
+      Session.clear()
+    }
     location.hash = ''
     location.reload()
   }
 }
 
 export const app = new AppState()
+for (const ev of ['pointerdown', 'keydown', 'wheel', 'touchstart']) addEventListener(ev, () => app.touch(), { passive: true })
+// Návrat do zapomenuté karty: zamknout hned, ne až při další kontrole
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') app.checkIdle() })
+setInterval(() => app.checkIdle(), 15_000)
 export const go = (path: string) => { location.hash = path }

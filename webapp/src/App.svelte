@@ -2,6 +2,7 @@
   import { app, go } from './lib/state.svelte'
   import { Session } from './lib/vault.svelte'
   import Login from './screens/Login.svelte'
+  import Unlock from './screens/Unlock.svelte'
   import Dashboard from './screens/Dashboard.svelte'
   import Transactions from './screens/Transactions.svelte'
   import Accounts from './screens/Accounts.svelte'
@@ -39,7 +40,9 @@
   let v = $derived(app.vault)
 </script>
 
-{#if !app.session}
+{#if !app.session && app.locked}
+  <Unlock />
+{:else if !app.session}
   <Login />
 {:else}
   <div class="shell">
@@ -64,6 +67,7 @@
         <button class="icon-btn" title="Synchronizovat" onclick={() => v?.sync()} aria-label="Synchronizovat">
           <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4z" /></svg>
         </button>
+        <button class="btn text" onclick={() => app.lock()}>Zamknout</button>
         <button class="btn text" onclick={() => app.logout()}>Odhlásit</button>
       </header>
       <main>

@@ -5,6 +5,34 @@
   import { ALL_CURRENCIES, COMMON, symbol, toInput } from '../lib/money'
   import { setSetting } from '../lib/records'
   import AmountField from '../components/AmountField.svelte'
+  import { applyBackup, parseBackup, type ParsedBackup } from '../lib/backup'
+  import { formatDateTime } from '../lib/dates'
+
+  // --- tento prohlížeč
+  let lockMinutes = $state(String(app.lockMinutes))
+  $effect(() => localStorage.setItem('lockMinutes', lockMinutes))
+
+  // --- import zálohy z aplikace
+  const NAMES: Record<string, string> = { accounts: 'účtů', transactions: 'pohybů', categories: 'kategorií', persons: 'lidí', debt_items: 'položek dluhů',
+    planned: 'plánů', notes: 'poznámek', goals: 'cílů', dashboard_widgets: 'dlaždic' }
+  let backup = $state<ParsedBackup | null>(null), fileName = $state(''), sure = $state(false)
+  let importing = $state<string | null>(null), importErr = $state<string | null>(null), imported = $state<string | null>(null)
+  async function pick(e: Event & { currentTarget: HTMLInputElement }) {
+    const f = e.currentTarget.files?.[0]
+    backup = null; importErr = null; imported = null; sure = false
+    if (!f) return
+    fileName = f.name
+    try { backup = await parseBackup(new Uint8Array(await f.arrayBuffer())) } catch (x) { importErr = `Soubor nejde načíst: ${(x as Error).message}` }
+  }
+  async function runImport() {
+    if (!backup) return
+    importErr = null
+    try {
+      await applyBackup(app.vault!, backup, (t) => (importing = t))
+      imported = `Obnoveno ze zálohy ${fileName}`
+      backup = null
+    } catch (x) { importErr = `Import selhal: ${(x as Error).message}` } finally { importing = null }
+  }
 
   let s = $derived(app.settings!)
   let currencies = $derived([...new Set([...COMMON, ...ALL_CURRENCIES])])
@@ -65,6 +93,28 @@
   <div class="row"><button class="btn primary" onclick={saveThresholds}>Uložit hranice</button>{#if saved}<span class="muted small">Uloženo</span>{/if}</div>
   <label class="switch"><input type="checkbox" checked={s.optimistic} onchange={(e) => setSetting('optimistic', String(e.currentTarget.checked))} />
     V kalendáři ukazovat i optimistický zůstatek (v závorce)</label>
+
+
+  <div class="section-title">Tento prohlížeč</div>
+  <label class="field"><span>Zamknout po nečinnosti</span>
+    <select class="input" bind:value={lockMinutes}>
+      <option value="0">Nikdy</option>{#each [1, 5, 15, 30, 60] as m}<option value={String(m)}>{m} min</option>{/each}</select>
+    <span class="hint">Zamčený web zapomene klíč i data v paměti, odemkne se heslem. Platí jen pro tenhle prohlížeč.</span></label>
+
+  <div class="section-title">Import zálohy z aplikace</div>
+  <p class="muted small">ZIP z aplikace (Více → Export a import), nebo starší JSON. <b>Nahradí všechna data</b> – na webu i v telefonu po synchronizaci.</p>
+  <input type="file" accept=".zip,.json,application/zip,application/json" onchange={pick} disabled={!!importing} />
+  {#if backup}
+    <div class="card col imp">
+      <b>{fileName}</b>
+      {#if backup.exportedAt}<span class="small muted">Vytvořeno {formatDateTime(backup.exportedAt)}</span>{/if}
+      <span class="small">{Object.entries(NAMES).map(([k, l]) => `${l} ${backup!.counts[k] ?? 0}`).join(', ')}, příloh {backup.images.size}</span>
+      <label class="switch"><input type="checkbox" bind:checked={sure} /> Rozumím, že se současná data smažou a nahradí zálohou</label>
+      <div class="row"><button class="btn primary danger" disabled={!sure || !!importing} onclick={runImport}>{importing ?? 'Nahradit data zálohou'}</button></div>
+    </div>
+  {/if}
+  {#if importErr}<p class="err">{importErr}</p>{/if}
+  {#if imported}<p class="inc">{imported}</p>{/if}
 </section>
 
-<style>.narrow { max-width: 640px; }</style>
+<style>.narrow { max-width: 640px; } .imp { padding: 12px; gap: 6px; }</style>
