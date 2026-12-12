@@ -72,6 +72,7 @@
   <section class="list col">
     <div class="row wrap">
       <h1 class="grow">Účty</h1>
+      <button class="btn" onclick={() => go('/import-banky')}><Icon name="upload" />Import z banky</button>
       <button class="btn" onclick={() => go('/typy')}><Icon name="category" />Typy účtů</button>
       <button class="btn primary" onclick={() => go('/ucty/novy')}><Icon name="add" />Nový účet</button>
     </div>

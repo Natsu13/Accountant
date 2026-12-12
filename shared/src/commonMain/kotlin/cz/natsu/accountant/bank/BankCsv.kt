@@ -3,8 +3,10 @@ package cz.natsu.accountant.bank
 import cz.natsu.accountant.data.DebtCsvImport
 import cz.natsu.accountant.data.DebtCsvImport.DateFormat
 import cz.natsu.accountant.money.Money
-import java.text.Normalizer
-import java.time.LocalDate
+import cz.natsu.accountant.num.dAbs
+import cz.natsu.accountant.text.stripDiacritics
+import cz.natsu.accountant.time.LocalDate
+import cz.natsu.accountant.time.compareTo
 
 /** Nastavení CSV výpisu: index sloupce (od 0), −1 = nepoužít. */
 data class BankCsvMapping(
@@ -30,7 +32,7 @@ object BankCsv {
 
     data class Row(val line: Int, val cells: List<String>, val status: Status, val errors: List<String> = emptyList(), val bank: BankRow? = null)
 
-    private fun norm(s: String) = Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").lowercase().trim()
+    private fun norm(s: String) = stripDiacritics(s).lowercase().trim()
 
     /** Odhad sloupců podle záhlaví (Air Bank, Fio, KB… mají česká záhlaví), jinak podle obsahu. */
     fun guess(table: List<List<String>>, base: BankCsvMapping): BankCsvMapping {
@@ -77,7 +79,7 @@ object BankCsv {
             var minor = Money.toMinor(amt!!.first, currency)
             if (m.invertSign) minor = -minor
             // Poplatek se v souborech uvádí kladně i záporně – vždy snižuje zůstatek
-            val feeMinor = fee?.let { -Money.toMinor(it.abs(), currency) } ?: 0L
+            val feeMinor = fee?.let { -Money.toMinor(it.dAbs(), currency) } ?: 0L
             val title = cell(m.titleCol)
             val code = cell(m.codeCol).ifBlank { "${date}|$minor|${norm(title)}".hashCode().toUInt().toString() }
             Row(idx + 1, cells, Status.OK, bank = BankRow(
@@ -97,7 +99,7 @@ object BankCsv {
             seen[b.code] = n
             if (n == 1) b else b.copy(code = "${b.code}#$n")
         }
-        val to: LocalDate? = ok.maxOfOrNull { it.booked }
-        return BankStatement("CSV $fileName", null, currency, ok.minOfOrNull { it.booked }, to, null, closing, ok)
+        val to: LocalDate? = ok.map { it.booked }.maxWithOrNull { a, b -> a.compareTo(b) }
+        return BankStatement("CSV $fileName", null, currency, ok.map { it.booked }.minWithOrNull { a, b -> a.compareTo(b) }, to, null, closing, ok)
     }
 }

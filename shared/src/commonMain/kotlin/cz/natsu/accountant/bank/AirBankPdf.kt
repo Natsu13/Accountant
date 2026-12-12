@@ -1,6 +1,7 @@
 package cz.natsu.accountant.bank
 
-import java.time.LocalDate
+import cz.natsu.accountant.time.LocalDate
+import cz.natsu.accountant.time.localDate
 
 /** Jeden pohyb z výpisu. [amount] je se znaménkem a už včetně poplatku, v nejmenší jednotce měny účtu. */
 data class BankRow(
@@ -66,8 +67,8 @@ object AirBankPdf {
         val account = Regex("""Číslo účtu:\s*((?:\d+-)?\d+\s*/\s*\d{4})""").find(header)?.groupValues?.get(1)?.replace(" ", "")
         val currency = Regex("""Měna:\s*([A-Z]{3})""").find(header)?.groupValues?.get(1) ?: "CZK"
         val period = Regex("""Období výpisu:\s*(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\s*-\s*(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})""").find(header)
-        val from = period?.let { LocalDate.of(it.groupValues[3].toInt(), it.groupValues[2].toInt(), it.groupValues[1].toInt()) }
-        val to = period?.let { LocalDate.of(it.groupValues[6].toInt(), it.groupValues[5].toInt(), it.groupValues[4].toInt()) }
+        val from = period?.let { localDate(it.groupValues[3].toInt(), it.groupValues[2].toInt(), it.groupValues[1].toInt()) }
+        val to = period?.let { localDate(it.groupValues[6].toInt(), it.groupValues[5].toInt(), it.groupValues[4].toInt()) }
         val opening = Regex("""Počáteční zůstatek:\s*($AMOUNT)""").find(header)?.groupValues?.get(1)?.let(::minor)
         val closing = Regex("""Konečný zůstatek:\s*($AMOUNT)""").find(header)?.groupValues?.get(1)?.let(::minor)
 
@@ -143,7 +144,7 @@ object AirBankPdf {
     }
 
     private fun date(s: String): LocalDate? = DATE.find(s)?.let {
-        runCatching { LocalDate.of(it.groupValues[3].toInt(), it.groupValues[2].toInt(), it.groupValues[1].toInt()) }.getOrNull()
+        runCatching { localDate(it.groupValues[3].toInt(), it.groupValues[2].toInt(), it.groupValues[1].toInt()) }.getOrNull()
     }
 
     /** „-2 133,03“ → -213303 */

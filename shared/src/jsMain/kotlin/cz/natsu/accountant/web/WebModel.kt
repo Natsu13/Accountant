@@ -3,6 +3,7 @@
 package cz.natsu.accountant.web
 
 import cz.natsu.accountant.calc.RateProvider
+import cz.natsu.accountant.bank.BankCsv
 import cz.natsu.accountant.data.*
 import cz.natsu.accountant.money.Money
 import cz.natsu.accountant.num.DECIMAL_ONE
@@ -263,6 +264,76 @@ class WebModel(recordsJson: String) {
         JsGoal(uid(g.id) ?: "", p.current.toDouble(), p.remaining.toDouble(), p.ratio, p.perMonthNeeded?.toDouble(), p.pacePerMonth?.toDouble(),
             p.eta?.toEpochDay()?.toInt(), p.state.name, p.state.label)
     }.toTypedArray()
+
+    // ---------- import výpisu z banky (BankImport) a dluhů z CSV ----------
+
+    /** Řádky CSV (tabulka JSON) podle nastavení → pohyby výpisu. */
+    fun bankCsvRows(tableJson: String, mappingJson: String, currency: String): String =
+        bankCsvRows(BankCsv.evaluate(table(tableJson), bankMapping(mappingJson), currency))
+
+    /** Odhad sloupců výpisu podle záhlaví / obsahu. */
+    fun bankCsvGuess(tableJson: String, mappingJson: String): String = BankCsv.guess(table(tableJson), bankMapping(mappingJson)).json()
+
+    /** Připraví import CSV na účet: spárování s pohyby a plány, naučené kategorie (JSON řádků). */
+    fun bankPlan(tableJson: String, mappingJson: String, fileName: String, accountUid: String, ctx: JsCalcContext): String {
+        val acc = id("accounts", accountUid) ?: return "[]"
+        val currency = fin.accountById[acc]?.currency ?: "CZK"
+        val st = BankCsv.statement(BankCsv.evaluate(table(tableJson), bankMapping(mappingJson), currency), fileName, currency, null)
+        if (st.rows.isEmpty()) return "[]"
+        val days = st.rows.flatMap { listOf(it.booked, it.executed) }
+        val from = days.minWith { a, b -> a.compareTo(b) }.minusDays(40)
+        val to = days.maxWith { a, b -> a.compareTo(b) }.plusDays(10)
+        return importRows(cz.natsu.accountant.bank.BankImport.plan(st, acc, fin, occFor(from, to, ctx)), ::uid)
+    }
+
+    /** Zůstatek účtu v aplikaci na konci dne (kontrola proti výpisu). */
+    fun bankAppBalance(accountUid: String, epochDay: Int): Double =
+        id("accounts", accountUid)?.let { Ledger.appBalance(fin, it, dateOfEpochDay(epochDay.toLong())).toDouble() } ?: 0.0
+
+    /** Účet, jehož číslo účtu / IBAN odpovídá [number]. */
+    fun bankFindAccount(number: String): String? = uid(cz.natsu.accountant.bank.BankImport.findAccount(fin.accounts, number)?.id)
+
+    /**
+     * Export dluhů (DebtExport): [optionsJson] = {personUid, direction (null = obě), from, to (epoch day), includeRepayments,
+     * includePaid, includeSubItems, includeNotes, includeArchived, delimiter, decimalComma, columns: [{header, template}] | null}.
+     * Vrací [název souboru, obsah, počet položek].
+     */
+    fun debtExport(optionsJson: String, format: String): Array<String> {
+        val o = Json.parseToJsonElement(optionsJson).jsonObject
+        fun b(k: String, d: Boolean) = o[k]?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content?.toBooleanStrictOrNull() } ?: d
+        fun day(k: String) = o[k]?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content?.toLongOrNull() }?.let(::dateOfEpochDay)
+        val dir = o["direction"]?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }?.let { d -> DebtDirection.entries.firstOrNull { it.name == d } }
+        val cols = (o["columns"] as? kotlinx.serialization.json.JsonArray)?.map { c ->
+            val x = c.jsonObject
+            DebtExport.CsvColumn((x["header"] as kotlinx.serialization.json.JsonPrimitive).content, (x["template"] as kotlinx.serialization.json.JsonPrimitive).content)
+        }
+        val opts = DebtExport.Options(
+            personId = o["personUid"]?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }?.let { id("persons", it) },
+            directions = dir?.let { setOf(it) } ?: DebtDirection.entries.toSet(), from = day("from"), to = day("to"),
+            includeRepayments = b("includeRepayments", true), includePaid = b("includePaid", true), includeSubItems = b("includeSubItems", true),
+            includeNotes = b("includeNotes", true), includeArchived = b("includeArchived", false),
+            csvDelimiter = o["delimiter"]?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }?.firstOrNull() ?: ';',
+            decimalComma = b("decimalComma", true), csvColumns = cols,
+        )
+        val sub = m.all<DebtSubItem>("debt_sub_items").groupBy { it.debtItemId }.mapValues { (_, l) -> l.sortedBy { it.sortOrder } }
+        val data = DebtExport.prepare(fin.persons, fin.debtItems, sub, opts, todayDate())
+        val f = DebtExport.Format.valueOf(format)
+        return arrayOf(DebtExport.suggestedName(data, f), DebtExport.render(data, f), data.count.toString())
+    }
+
+    /** Pole pro šablony sloupců CSV exportu: [klíč, popis]. */
+    fun debtExportFields(): Array<Array<String>> = DebtExport.CSV_FIELDS.map { arrayOf(it.first, it.second) }.toTypedArray()
+    fun debtExportDefaultColumns(): String = kotlinx.serialization.json.buildJsonArray {
+        DebtExport.defaultCsvColumns().forEach { c -> add(buildJsonObject { put("header", c.header); put("template", c.template) }) }
+    }.toString()
+
+    /** Řádky CSV dluhů osoby: kontrola a duplicity proti položkám, které osoba už má. */
+    fun debtCsvRows(tableJson: String, mappingJson: String, personUid: String): String {
+        val pid = id("persons", personUid)
+        val existing = fin.debtItems.filter { it.personId == pid }
+            .map { DebtCsvImport.key(dateOfMillis(it.timestamp), it.amount, it.currency, it.title) }.toSet()
+        return debtCsvRows(DebtCsvImport.evaluate(table(tableJson), debtMapping(mappingJson), existing))
+    }
 }
 
 @JsExport

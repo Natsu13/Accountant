@@ -3,13 +3,13 @@ package cz.natsu.accountant.data
 import cz.natsu.accountant.data.DebtCsvImport.DateFormat
 import cz.natsu.accountant.data.DebtCsvImport.SignMode
 import cz.natsu.accountant.data.DebtCsvImport.Status
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
-import java.math.BigDecimal
-import java.time.LocalDate
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.Test
+import cz.natsu.accountant.num.dPlain
+import cz.natsu.accountant.time.*
 
 class DebtCsvImportTest {
     private val sample = """
@@ -20,7 +20,7 @@ class DebtCsvImportTest {
         24.10.2022,"-4 000,00 Kč",splátky uhrada,,,,,,,,,,
     """.trimIndent()
 
-    private fun amount(s: String) = DebtCsvImport.parseAmount(s)?.let { it.first.stripTrailingZeros().toPlainString() to it.second }
+    private fun amount(s: String) = DebtCsvImport.parseAmount(s)?.let { it.first.dPlain().let { p -> if ('.' in p) p.trimEnd('0').trimEnd('.') else p } to it.second }
 
     @Test fun userSample() {
         val d = DebtCsvImport.detectDelimiter(sample)
@@ -31,7 +31,7 @@ class DebtCsvImportTest {
         val rows = DebtCsvImport.evaluate(table, DebtCsvMapping())
         assertTrue(rows.all { it.status == Status.OK })
         assertEquals(listOf(-400000L, 20000L, 20500L, 25600L, -400000L), rows.map { it.amount })
-        assertEquals(LocalDate.of(2022, 10, 18), rows[0].date)
+        assertEquals(localDate(2022, 10, 18), rows[0].date)
         assertEquals("Action", rows[2].title)
         assertEquals("CZK", rows[1].currency)
         assertEquals(1, rows[0].line)
@@ -53,11 +53,11 @@ class DebtCsvImportTest {
     }
 
     @Test fun dates() {
-        assertEquals(LocalDate.of(2022, 10, 18), DebtCsvImport.parseDate("18.10.2022", DateFormat.AUTO))
-        assertEquals(LocalDate.of(2022, 1, 5), DebtCsvImport.parseDate("5. 1. 2022", DateFormat.AUTO))
-        assertEquals(LocalDate.of(2024, 12, 31), DebtCsvImport.parseDate("2024-12-31", DateFormat.AUTO))
-        assertEquals(LocalDate.of(2022, 10, 18), DebtCsvImport.parseDate("18.10.2022 14:30", DateFormat.AUTO))
-        assertEquals(LocalDate.of(2024, 12, 31), DebtCsvImport.parseDate("12/31/2024", DateFormat.MDY_SLASH))
+        assertEquals(localDate(2022, 10, 18), DebtCsvImport.parseDate("18.10.2022", DateFormat.AUTO))
+        assertEquals(localDate(2022, 1, 5), DebtCsvImport.parseDate("5. 1. 2022", DateFormat.AUTO))
+        assertEquals(localDate(2024, 12, 31), DebtCsvImport.parseDate("2024-12-31", DateFormat.AUTO))
+        assertEquals(localDate(2022, 10, 18), DebtCsvImport.parseDate("18.10.2022 14:30", DateFormat.AUTO))
+        assertEquals(localDate(2024, 12, 31), DebtCsvImport.parseDate("12/31/2024", DateFormat.MDY_SLASH))
         assertNull(DebtCsvImport.parseDate("31.2.2022", DateFormat.AUTO))
         assertNull(DebtCsvImport.parseDate("Penny", DateFormat.AUTO))
     }
@@ -71,7 +71,7 @@ class DebtCsvImportTest {
             "4.2.2023;-50;Vratil;;\n"
         val table = DebtCsvImport.parse(csv, DebtCsvImport.detectDelimiter(csv))
         assertTrue(DebtCsvImport.looksLikeHeader(table))
-        val existing = setOf(DebtCsvImport.key(LocalDate.of(2023, 2, 4), -5000, "CZK", "vratil"))
+        val existing = setOf(DebtCsvImport.key(localDate(2023, 2, 4), -5000, "CZK", "vratil"))
         val rows = DebtCsvImport.evaluate(table, DebtCsvMapping(skipRows = 1, noteCol = 3, paidCol = 4), existing)
         assertEquals(listOf(Status.OK, Status.ERROR, Status.ERROR, Status.EMPTY, Status.DUPLICATE), rows.map { it.status })
         assertEquals(listOf(2, 3, 4, 5, 6), rows.map { it.line })
@@ -93,9 +93,7 @@ class DebtCsvImportTest {
         assertEquals(Triple(1, 2, 0), Triple(m.dateCol, m.amountCol, m.titleCol))
     }
 
-    @Test fun cp1250() {
-        val bytes = "Nájem;100".toByteArray(charset("windows-1250"))
-        assertEquals("Nájem;100", DebtCsvImport.decode(bytes, DebtCsvImport.Encoding.AUTO))
-        assertEquals(BigDecimal("100"), DebtCsvImport.parseAmount("100")!!.first)
+    @Test fun plainAmount() {
+        assertEquals("100", DebtCsvImport.parseAmount("100")!!.first.dPlain())
     }
 }

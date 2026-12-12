@@ -2,14 +2,14 @@ package cz.natsu.accountant.data
 
 import cz.natsu.accountant.calc.Currencies
 import cz.natsu.accountant.money.Money
-import java.math.BigDecimal
-import java.nio.ByteBuffer
-import java.nio.charset.CharacterCodingException
-import java.nio.charset.Charset
-import java.nio.charset.CodingErrorAction
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.time.format.ResolverStyle
+import cz.natsu.accountant.num.Decimal
+import cz.natsu.accountant.num.dAbs
+import cz.natsu.accountant.num.dNeg
+import cz.natsu.accountant.num.dSignum
+import cz.natsu.accountant.num.decimal
+import cz.natsu.accountant.time.LocalDate
+import cz.natsu.accountant.time.lengthOfMonth
+import cz.natsu.accountant.time.localDate
 
 /**
  * Import dluhů z CSV (třeba export z tabulky): řádky → položky dluhu jedné osoby.
@@ -55,20 +55,7 @@ object DebtCsvImport {
         val paid: Boolean = false,
     )
 
-    /** Rozpozná kódování: platné UTF-8 → UTF-8, jinak Windows-1250 (Excel v češtině). */
-    fun decode(bytes: ByteArray, encoding: Encoding): String {
-        val text = when (encoding) {
-            Encoding.UTF8 -> String(bytes, Charsets.UTF_8)
-            Encoding.CP1250 -> String(bytes, Charset.forName("windows-1250"))
-            Encoding.AUTO -> try {
-                Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString()
-            } catch (_: CharacterCodingException) {
-                String(bytes, Charset.forName("windows-1250"))
-            }
-        }
-        return text.removePrefix("﻿")
-    }
+    // Dekódování bajtů (UTF-8 / Windows-1250) je v aplikaci (DebtCsvDecode.kt) a na webu (TextDecoder).
 
     /** Oddělovač, který dává v prvních řádcích nejstálejší počet sloupců. */
     fun detectDelimiter(text: String): Char {
@@ -111,7 +98,7 @@ object DebtCsvImport {
      * Částka i s měnou: „-4 000,00 Kč“, „+200,00 Kč“, „1.234,50 €“, „-12.5 EUR“, „(300)“.
      * Vrací (částka se znaménkem, měna nebo null), nebo null, když to číslo není.
      */
-    fun parseAmount(raw: String): Pair<BigDecimal, String?>? {
+    fun parseAmount(raw: String): Pair<Decimal, String?>? {
         var s = raw.trim().replace('−', '-').replace(' ', ' ').replace(' ', ' ')
         if (s.isEmpty()) return null
         var negative = false
@@ -143,19 +130,43 @@ object DebtCsvImport {
             }
             else -> s
         }
-        val v = normalized.toBigDecimalOrNull() ?: return null
-        return (if (negative) v.negate() else v) to currency
+        val v = runCatching { decimal(normalized) }.getOrNull() ?: return null
+        return (if (negative) v.dNeg() else v) to currency
     }
 
     fun parseDate(raw: String, format: DateFormat): LocalDate? {
         val full = raw.trim().trimEnd('.')
         // „18.10.2022 14:30“ → bez času
         val candidates = listOf(full, full.substringBefore(' ').trimEnd('.'), full.substringBefore('T')).distinct()
-        for (p in format.patterns) {
-            val f = DateTimeFormatter.ofPattern(p).withResolverStyle(ResolverStyle.STRICT)
-            for (c in candidates) runCatching { return LocalDate.parse(c, f) }
-        }
+        for (p in format.patterns) for (c in candidates) strict(c, p)?.let { return it }
         return null
+    }
+
+    /** Přesné čtení data podle vzoru (d, M, uuuu, uu; ostatní znaky doslova) – jako DateTimeFormatter STRICT. */
+    private fun strict(text: String, pattern: String): LocalDate? {
+        var re = "^"
+        val order = mutableListOf<Char>()
+        var i = 0
+        while (i < pattern.length) {
+            val c = pattern[i]
+            var n = 1
+            while (i + n < pattern.length && pattern[i + n] == c) n++
+            when (c) {
+                'd', 'M' -> { re += if (n == 1) """(\d{1,2})""" else """(\d{2})"""; order += c }
+                'u' -> { re += if (n == 2) """(\d{2})""" else """(\d{4})"""; order += if (n == 2) 'y' else 'u' }
+                else -> re += Regex.escape(c.toString().repeat(n))
+            }
+            i += n
+        }
+        val m = Regex("$re$").find(text) ?: return null
+        var d = 0; var mo = 0; var y = 0
+        order.forEachIndexed { k, c ->
+            val v = m.groupValues[k + 1].toInt()
+            when (c) { 'd' -> d = v; 'M' -> mo = v; 'u' -> y = v; 'y' -> y = 2000 + v }
+        }
+        if (mo !in 1..12 || d < 1) return null
+        val first = localDate(y, mo, 1)
+        return if (d > first.lengthOfMonth()) null else localDate(y, mo, d)
     }
 
     private val PAID_WORDS = setOf("ano", "yes", "x", "1", "true", "zaplaceno", "zaplaceno.", "✓", "ok", "a")
@@ -187,13 +198,13 @@ object DebtCsvImport {
             var amount: Long? = null
             if (parsed != null) {
                 val v = parsed.first
-                if (v.signum() == 0) errors += "nulová částka"
+                if (v.dSignum() == 0) errors += "nulová částka"
                 else {
-                    val abs = runCatching { Money.toMinor(v.abs(), currency) }.getOrNull()
+                    val abs = runCatching { Money.toMinor(v.dAbs(), currency) }.getOrNull()
                     if (abs == null) errors += "částku nejde převést"
                     else amount = when (m.signMode) {
-                        SignMode.PLUS_DEBT -> if (v.signum() > 0) abs else -abs
-                        SignMode.MINUS_DEBT -> if (v.signum() < 0) abs else -abs
+                        SignMode.PLUS_DEBT -> if (v.dSignum() > 0) abs else -abs
+                        SignMode.MINUS_DEBT -> if (v.dSignum() < 0) abs else -abs
                         SignMode.ALL_DEBT -> abs
                     }
                 }

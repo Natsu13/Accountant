@@ -157,12 +157,13 @@ fun BankImportScreen(nav: NavController, initialAccountId: Long) {
     fun money(v: Long) = Money.format(v, cur, dc)
 
     // Kontroly zůstatku
-    val opening: BalanceCheck? = if (st?.from != null && st.openingBalance != null && acc != null)
-        BalanceCheck(st.from.minusDays(1), st.openingBalance, BankImport.appBalance(fin, acc.id, st.from.minusDays(1))) else null
+    val stFrom = st?.from; val stOpening = st?.openingBalance; val stTo = st?.to; val stClosing = st?.closingBalance
+    val opening: BalanceCheck? = if (stFrom != null && stOpening != null && acc != null)
+        BalanceCheck(stFrom.minusDays(1), stOpening, BankImport.appBalance(fin, acc.id, stFrom.minusDays(1))) else null
     val openingFix = if (fixOpening) opening?.diff ?: 0 else 0
-    val closing: BalanceCheck? = if (st?.to != null && st.closingBalance != null && acc != null)
-        BalanceCheck(st.to, st.closingBalance,
-            BankImport.appBalance(fin, acc.id, st.to) + BankImport.importedEffect(rows, st.to) + openingFix) else null
+    val closing: BalanceCheck? = if (stTo != null && stClosing != null && acc != null)
+        BalanceCheck(stTo, stClosing,
+            BankImport.appBalance(fin, acc.id, stTo) + BankImport.importedEffect(rows, stTo) + openingFix) else null
     val count = rows.count { it.include && it.status != RowStatus.DUPLICATE }
 
     AppScaffold(

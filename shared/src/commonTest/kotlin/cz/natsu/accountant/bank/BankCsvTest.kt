@@ -1,9 +1,9 @@
 package cz.natsu.accountant.bank
 
 import cz.natsu.accountant.data.DebtCsvImport
-import org.junit.Assert.assertEquals
-import org.junit.Test
-import java.time.LocalDate
+import kotlin.test.assertEquals
+import kotlin.test.Test
+import cz.natsu.accountant.time.*
 
 class BankCsvTest {
     private val csv = """
@@ -27,8 +27,8 @@ class BankCsvTest {
             rows.map { it.status })
         val first = rows[0].bank!!
         assertEquals(-113_301L, first.amount)
-        assertEquals(LocalDate.of(2026, 11, 2), first.executed)
-        assertEquals(LocalDate.of(2026, 11, 3), first.booked)
+        assertEquals(localDate(2026, 11, 2), first.executed)
+        assertEquals(localDate(2026, 11, 3), first.booked)
         assertEquals("csv", first.source)
         assertEquals(listOf("kapesné"), rows[1].bank!!.details)
         assertEquals(-10_000L, rows[5].bank!!.amount)

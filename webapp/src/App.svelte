@@ -18,6 +18,7 @@
   import Notes from './screens/Notes.svelte'
   import Settings from './screens/Settings.svelte'
   import Stats from './screens/Stats.svelte'
+  import BankImport from './screens/BankImport.svelte'
   import { formatDateTime } from './lib/dates'
   import { applyTheme } from './lib/theme'
 
@@ -54,7 +55,7 @@
     <nav class="rail">
       <div class="brand">Accountant</div>
       {#each pages as p}
-        <a href={'#' + p.path} class:on={('/' + page) === p.path || (p.path === '/ucty' && page === 'typy') || (p.path === '/kalendar' && page === 'vyhled') || (p.path === '/' && page === '')}>
+        <a href={'#' + p.path} class:on={('/' + page) === p.path || (p.path === '/ucty' && (page === 'typy' || page === 'import-banky')) || (p.path === '/kalendar' && page === 'vyhled') || (p.path === '/' && page === '')}>
           <svg viewBox="0 0 24 24" width="22" height="22"><path d={p.icon} fill="currentColor" /></svg>
           <span>{p.label}</span>
         </a>
@@ -106,6 +107,8 @@
           <Settings />
         {:else if page === 'statistiky'}
           <Stats />
+        {:else if page === 'import-banky'}
+          <BankImport />
         {:else}
           <p>Stránka neexistuje. <a href="#/" onclick={() => go('/')}>Přehled</a></p>
         {/if}

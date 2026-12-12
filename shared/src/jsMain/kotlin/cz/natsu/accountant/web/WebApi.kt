@@ -3,6 +3,7 @@
 package cz.natsu.accountant.web
 
 import cz.natsu.accountant.calc.*
+import cz.natsu.accountant.data.DebtCsvImport
 import cz.natsu.accountant.data.CzechHolidays
 import cz.natsu.accountant.money.Money
 import cz.natsu.accountant.num.*
@@ -79,6 +80,17 @@ object Shared {
     fun noteSyntaxKinds(): Array<String> = SyntaxKind.entries.map { it.name }.toTypedArray()
     fun noteVariables(text: String): Array<String> = NoteSyntax.defined(text).toTypedArray()
     fun noteFunctions(): Array<String> = NoteSyntax.FUNCTIONS.toTypedArray()
+
+    /** CSV → tabulka JSON (oddělovač null = odhadnout). */
+    fun csvParse(text: String, delimiter: String?): String {
+        val d = delimiter?.firstOrNull() ?: DebtCsvImport.detectDelimiter(text)
+        return kotlinx.serialization.json.buildJsonArray {
+            DebtCsvImport.parse(text.removePrefix("\uFEFF"), d).forEach { r -> add(kotlinx.serialization.json.buildJsonArray { r.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } }) }
+        }.toString()
+    }
+    fun csvDelimiter(text: String): String = DebtCsvImport.detectDelimiter(text).toString()
+    fun debtCsvLooksLikeHeader(tableJson: String): Boolean = DebtCsvImport.looksLikeHeader(table(tableJson))
+    fun debtCsvGuess(tableJson: String, mappingJson: String): String = DebtCsvImport.guessMapping(table(tableJson), debtMapping(mappingJson)).json()
 
     /** Převod částky (text) kurzy; null = chybí kurz. */
     fun convert(amount: String, from: String, to: String, rates: (String) -> String?): String? = try {

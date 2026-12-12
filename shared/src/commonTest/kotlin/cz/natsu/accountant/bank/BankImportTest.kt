@@ -8,17 +8,15 @@ import cz.natsu.accountant.data.Occurrence
 import cz.natsu.accountant.data.PlannedPayment
 import cz.natsu.accountant.data.Transaction
 import cz.natsu.accountant.data.TxKind
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Test
-import java.time.LocalDate
-import java.time.YearMonth
-import java.time.ZoneId
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.Test
+import cz.natsu.accountant.time.*
 
 /** Párování importu na vymyšlených datech. */
 class BankImportTest {
-    private fun ts(d: LocalDate) = d.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-    private val nov = { day: Int -> LocalDate.of(2026, 11, day) }
+    private fun ts(d: LocalDate) = startOfDayMillis(d) + 12 * 3_600_000L
+    private val nov = { day: Int -> localDate(2026, 11, day) }
 
     private val main = Account(id = 1, alias = "bezny", name = "Běžný", typeId = 1, currency = "CZK", color = 0,
         fieldValues = mapOf("cislo_uctu" to "1234567890"))
@@ -40,7 +38,7 @@ class BankImportTest {
                     title = "Starý import", externalId = "airbank:1"),
                 Transaction(id = 2, alias = "b", kind = TxKind.EXPENSE, accountId = 1, amount = 99_890, timestamp = ts(nov(1)),
                     title = "Nákup ručně", categoryId = 5),
-                Transaction(id = 3, alias = "c", kind = TxKind.EXPENSE, accountId = 1, amount = 5_000, timestamp = ts(LocalDate.of(2026, 10, 2)),
+                Transaction(id = 3, alias = "c", kind = TxKind.EXPENSE, accountId = 1, amount = 5_000, timestamp = ts(localDate(2026, 10, 2)),
                     title = "Kaufland", categoryId = 5),
             ),
         )
@@ -68,12 +66,12 @@ class BankImportTest {
     }
 
     @Test fun budgetPeriod() {
-        val r = Budgets.period(YearMonth.of(2026, 11), 15)
-        assertEquals(LocalDate.of(2026, 11, 15), r.start)
-        assertEquals(LocalDate.of(2026, 12, 14), r.endInclusive)
-        assertEquals(YearMonth.of(2026, 11), Budgets.monthOf(LocalDate.of(2026, 12, 8), 15))
-        assertEquals(YearMonth.of(2026, 12), Budgets.monthOf(LocalDate.of(2026, 12, 15), 15))
+        val r = Budgets.period(yearMonth(2026, 11), 15)
+        assertEquals(localDate(2026, 11, 15), r.start)
+        assertEquals(localDate(2026, 12, 14), r.endInclusive)
+        assertEquals(yearMonth(2026, 11), Budgets.monthOf(localDate(2026, 12, 8), 15))
+        assertEquals(yearMonth(2026, 12), Budgets.monthOf(localDate(2026, 12, 15), 15))
         // 31 v únoru = poslední den
-        assertEquals(LocalDate.of(2027, 2, 28), Budgets.period(YearMonth.of(2027, 2), 31).start)
+        assertEquals(localDate(2027, 2, 28), Budgets.period(yearMonth(2027, 2), 31).start)
     }
 }

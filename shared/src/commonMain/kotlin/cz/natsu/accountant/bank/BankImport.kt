@@ -6,10 +6,12 @@ import cz.natsu.accountant.data.Ledger
 import cz.natsu.accountant.data.Occurrence
 import cz.natsu.accountant.data.Transaction
 import cz.natsu.accountant.data.TxKind
-import java.text.Normalizer
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
+import cz.natsu.accountant.time.LocalDate
+import cz.natsu.accountant.time.compareTo
+import cz.natsu.accountant.time.dateOfMillis
+import cz.natsu.accountant.time.minusDays
+import cz.natsu.accountant.time.plusDays
+import cz.natsu.accountant.time.toEpochDay
 import kotlin.math.abs
 
 enum class RowStatus(val label: String) {
@@ -64,7 +66,8 @@ object BankImport {
     /** O kolik pohyb změnil zůstatek účtu [accountId] (null = účtu se netýká). */
     fun effect(t: Transaction, accountId: Long): Long? = Ledger.effect(t, accountId)
 
-    private fun day(ts: Long) = Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault()).toLocalDate()
+    private fun day(ts: Long) = dateOfMillis(ts)
+    private fun LocalDate.within(a: LocalDate, b: LocalDate) = this >= a && this <= b
 
     private fun near(d: LocalDate, r: BankRow, days: Int = DAYS) =
         abs(d.toEpochDay() - r.booked.toEpochDay()) <= days || abs(d.toEpochDay() - r.executed.toEpochDay()) <= days
@@ -121,8 +124,8 @@ object BankImport {
             freeOcc.firstOrNull { o ->
                 val signed = o.signIn(listOf(accountId)) * o.amount!!
                 signed == r.amount &&
-                    (r.executed in o.date.minusDays(DAYS.toLong())..o.windowEnd.plusDays(DAYS.toLong()) ||
-                        r.booked in o.date.minusDays(DAYS.toLong())..o.windowEnd.plusDays(DAYS.toLong()))
+                    (r.executed.within(o.date.minusDays(DAYS.toLong()), o.windowEnd.plusDays(DAYS.toLong())) ||
+                        r.booked.within(o.date.minusDays(DAYS.toLong()), o.windowEnd.plusDays(DAYS.toLong())))
             }?.let { o ->
                 freeOcc.remove(o)
                 return@map ImportRow(r, RowStatus.PLANNED, true, o.planned.kind, o.planned.title, o.planned.categoryId, occurrence = o)

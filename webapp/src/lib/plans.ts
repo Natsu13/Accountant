@@ -35,14 +35,14 @@ export function setException(o: Occ, patch: { skip?: boolean; movedTo?: number |
 }
 
 /** Zapíše skutečný pohyb k termínu (u výdaje i s rozpisem plánu). */
-export function confirmOccurrence(o: Occ, amount: number, timestamp: number, expression: string, extraNote = '') {
+export function confirmOccurrence(o: Pick<Occ, 'planUid' | 'original'>, amount: number, timestamp: number, expression: string, extraNote = '', externalId: string | null = null) {
   const p = app.vault!.get('planned', o.planUid)!.fields
   const transfer = p.kind === 'TRANSFER' && p.toAccountId != null
   const id = put('transactions', null, {
     alias: suggestAlias(`${p.alias}_${isoDay(fromEpochDay(o.original)).replace(/-/g, '')}`), kind: p.kind, accountId: p.accountId,
     toAccountId: transfer ? p.toAccountId : null, amount, toAmount: null, categoryId: transfer ? null : p.categoryId ?? null, timestamp,
     title: p.title, note: [p.note, extraNote].filter((x) => x && String(x).trim()).join(' · '), expression,
-    plannedId: o.planUid, occurrenceDate: o.original, receiptImage: null, attachments: '', tags: p.tags ?? '', externalId: null,
+    plannedId: o.planUid, occurrenceDate: o.original, receiptImage: null, attachments: '', tags: p.tags ?? '', externalId,
   })
   if (p.kind === 'EXPENSE') subItemsOf(o.planUid).forEach((s, i) => put('transaction_items', null, {
     transactionId: id, name: s.fields.name, amount: s.fields.amount, expression: s.fields.expression ?? '', categoryId: null,

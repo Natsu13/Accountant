@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import cz.natsu.accountant.calc.Currencies
 import cz.natsu.accountant.data.DebtCsvImport
+import cz.natsu.accountant.data.decode
 import cz.natsu.accountant.data.DebtCsvImport.Status
 import cz.natsu.accountant.data.DebtCsvMapping
 import cz.natsu.accountant.data.DebtDirection
@@ -322,7 +323,7 @@ fun DebtImportScreen(nav: NavController, personId: Long) {
                     DebtItem(
                         personId = personId, direction = direction, title = r.title, amount = r.amount!!, currency = r.currency,
                         timestamp = r.date!!.atTime(12, 0).atZone(zone).toInstant().toEpochMilli(),
-                        note = r.note, paid = r.paid && r.amount > 0,
+                        note = r.note, paid = r.paid && r.amount!! > 0,
                     )
                 }
                 // Kopie souboru vedle účtenek (zálohuje se s nimi) – jde ji pak otevřít u záznamu importu
@@ -370,7 +371,7 @@ private fun PreviewRow(
                         }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Text((if (r.amount!! > 0) "+" else "") + money(r.amount, r.currency), color = color, fontWeight = FontWeight.SemiBold)
+                    Text((if (r.amount!! > 0) "+" else "") + money(r.amount!!, r.currency), color = color, fontWeight = FontWeight.SemiBold)
                 }
                 Status.ERROR -> Column(Modifier.weight(1f)) {
                     Text(r.errors.joinToString("; "), color = color, fontWeight = FontWeight.SemiBold,

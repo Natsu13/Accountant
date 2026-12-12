@@ -11,13 +11,15 @@
   import { DIRECTION_LABEL, deletePerson, setPaid, type Direction } from '../lib/debts'
   import ColorPick from '../components/ColorPick.svelte'
   import DebtEditor from './DebtEditor.svelte'
+  import DebtImport from './DebtImport.svelte'
+  import DebtExport from './DebtExport.svelte'
 
   let fin = $derived(app.fin!)
   let s = $derived(app.settings!)
   let comma = $derived(s.decimalComma)
   let cur = $derived(s.defaultCurrency)
   let parts = $derived(app.route.split('/'))
-  let pid = $derived(parts[2] && parts[2] !== 'novy' ? parts[2] : null)
+  let pid = $derived(parts[2] && parts[2] !== 'novy' && parts[2] !== 'export' ? parts[2] : null)
   let sub = $derived(parts[3] ?? null) // upravit | historie | polozka
   let itemSel = $derived(sub === 'polozka' ? parts[4] ?? null : null)
   let mode = $derived(parts[2] === 'novy' || sub === 'upravit' ? 'person-edit' : sub === 'historie' ? 'history' : itemSel ? 'item' : pid ? 'detail' : null)
@@ -59,7 +61,8 @@
   }))
   let total = $derived(sum(items))
   let dueList = $derived(person ? fin.model.dueEntries(person.uid).filter((e) => fin.debts.find((d) => d.uid === e.itemUid)?.direction === dir) : [])
-  let history = $derived(pid && fin ? app.vault!.all('debt_history').filter((r) => r.fields.personId === pid).sort((a, b) => num(b.fields.timestamp) - num(a.fields.timestamp)) : [])
+  let histItem = $derived(sub === 'historie' ? parts[4] ?? null : null)
+  let history = $derived(pid && fin ? app.vault!.all('debt_history').filter((r) => r.fields.personId === pid && (!histItem || r.fields.itemId === histItem)).sort((a, b) => num(b.fields.timestamp) - num(a.fields.timestamp)) : [])
   const ACTIONS: Record<string, string> = { CREATED: 'Přidáno', UPDATED: 'Změněno', DELETED: 'Smazáno', PAID: 'Označeno jako zaplacené', UNPAID: 'Zrušena značka zaplaceno' }
 
   // ---------- editor osoby ----------
@@ -85,10 +88,16 @@
   }
 </script>
 
+{#if parts[2] === 'export' || sub === 'export'}
+  <DebtExport personUid={sub === 'export' ? pid : null} />
+{:else if (sub === 'import' || sub === 'importy') && pid}
+  <DebtImport personUid={pid} tab={sub === 'importy' ? 'list' : 'new'} />
+{:else}
 <div class="split" class:editing={mode != null}>
   <section class="list col">
     <div class="row wrap">
       <h1 class="grow">Lidé a dluhy</h1>
+      <button class="btn" onclick={() => go('/lide/export')}><Icon name="download" />Export</button>
       <button class="btn primary" onclick={() => go('/lide/novy')}><Icon name="add" />Osoba</button>
     </div>
     <div class="row wrap">
@@ -146,12 +155,15 @@
     </section>
   {:else if mode === 'history' && person}
     <section class="editor card col">
-      <div class="row"><h2 class="grow">Historie – {person.name}</h2>
-        <button class="icon-btn" aria-label="Zavřít" onclick={() => go('/lide/' + person!.uid)}><Icon name="close" /></button></div>
+      <div class="row"><h2 class="grow">Historie – {histItem ? str(history[0]?.fields.itemTitle ?? 'položka') : person.name}</h2>
+        {#if histItem}<button class="btn text" onclick={() => go(`/lide/${person!.uid}/historie`)}><Icon name="people" />Celá osoba</button>{/if}
+        <button class="icon-btn" aria-label="Zavřít" onclick={() => go(histItem && fin.debts.some((d) => d.uid === histItem) ? `/lide/${person!.uid}/polozka/${histItem}` : '/lide/' + person!.uid)}><Icon name="close" /></button></div>
       {#if !history.length}<p class="muted">Zatím žádné změny.</p>{/if}
       {#each history as h (h.uid)}
         <div class="hist">
-          <div class="row small"><b>{ACTIONS[str(h.fields.action)] ?? h.fields.action}</b><span class="grow ell">{h.fields.itemTitle}</span>
+          <div class="row small"><b>{ACTIONS[str(h.fields.action)] ?? h.fields.action}</b>
+            {#if !histItem && h.fields.itemId}<button class="plain grow ell link" onclick={() => go(`/lide/${person!.uid}/historie/${h.fields.itemId}`)}>{h.fields.itemTitle}</button>
+            {:else}<span class="grow ell">{h.fields.itemTitle}</span>{/if}
             <span class="muted">{formatDateTime(num(h.fields.timestamp))}</span></div>
           <div class="small muted pre">{DIRECTION_LABEL[h.fields.direction as Direction] ?? ''} · {h.fields.details}</div>
         </div>
@@ -163,6 +175,8 @@
       {:else}
         <div class="row"><span class="dot" style:background={css(person.color)}></span><h2 class="grow ell">{person.name}</h2>
           <button class="btn text" onclick={() => go(`/lide/${person!.uid}/historie`)}><Icon name="history" />Historie</button>
+          <button class="btn text" onclick={() => go(`/lide/${person!.uid}/import`)}><Icon name="upload" />Import</button>
+          <button class="btn text" onclick={() => go(`/lide/${person!.uid}/export`)}><Icon name="download" />Export</button>
           <button class="btn text" onclick={() => go(`/lide/${person!.uid}/upravit`)}><Icon name="edit" />Upravit</button>
           <button class="icon-btn" aria-label="Zavřít" onclick={() => go('/lide')}><Icon name="close" /></button></div>
         <div class="seg">{#each ['OWED_TO_ME', 'I_OWE'] as d}<button class:on={dir === d} onclick={() => (dir = d as Direction)}>{DIRECTION_LABEL[d as Direction]}</button>{/each}</div>
@@ -206,6 +220,7 @@
     </section>
   {/if}
 </div>
+{/if}
 
 <style>
   .col0 { display: flex; flex-direction: column; min-width: 0; }
@@ -214,6 +229,7 @@
   .big { font-size: 1.7rem; font-weight: 600; }
   .hist { padding: 8px 0; border-bottom: 1px solid var(--outline); }
   .pre { white-space: pre-wrap; }
+  .link { color: var(--primary); }
   .plain { background: none; border: 0; text-align: left; padding: 0; color: inherit; font: inherit; cursor: pointer; }
   .item { cursor: default; }
 </style>

@@ -1,15 +1,14 @@
 package cz.natsu.accountant.data
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
-import java.time.LocalDate
-import java.time.ZoneId
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlin.test.Test
+import cz.natsu.accountant.time.*
 
 class DebtExportTest {
-    private val today = LocalDate.of(2026, 12, 5)
-    private fun ms(d: LocalDate) = d.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    private val today = localDate(2026, 12, 5)
+    private fun ms(d: LocalDate) = startOfDayMillis(d) + 12 * 3_600_000L
     private val petr = Person(id = 1, alias = "petr", name = "Petr <P>", color = 0xFF3366)
     private val eva = Person(id = 2, alias = "eva", name = "Eva", color = 0x00AA00)
     private val dOver = DebtItem(10, 1, DebtDirection.OWED_TO_ME, "Pizza; večer", 30000, "CZK", ms(today.minusDays(10)),
@@ -57,7 +56,7 @@ class DebtExportTest {
         val d = DebtExport.prepare(listOf(petr, eva), all, sub, DebtExport.Options(), today)
         val json = DebtExport.json(d)
         assertTrue(json.contains("\"dueDate\": \"2026-12-02\""))
-        assertTrue(json, json.contains("\"remaining\": 200.00"))
+        assertTrue(json.contains("\"remaining\": 200.00"), json)
         val html = DebtExport.html(d)
         assertTrue(html.contains("Petr &lt;P&gt;"))
         assertTrue(html.contains("class=\"overdue\""))

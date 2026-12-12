@@ -8,10 +8,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
+import cz.natsu.accountant.num.dPlain
+import cz.natsu.accountant.text.stripDiacritics
+import cz.natsu.accountant.time.*
 
 /** Export dluhů do CSV (tabulka), JSON (data) nebo HTML (přehled k prohlížení / tisku). */
 object DebtExport {
@@ -91,13 +90,12 @@ object DebtExport {
         val count get() = items.values.sumOf { it.size }
     }
 
-    private val zone get() = ZoneId.systemDefault()
-    private fun dateOf(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
-    private val CZ = DateTimeFormatter.ofPattern("d. M. yyyy")
+    private fun dateOf(ms: Long) = dateOfMillis(ms)
+    private fun LocalDate.cz() = "$dayOfMonth. $monthValue. $year"
 
     fun prepare(
         persons: List<Person>, all: List<DebtItem>, sub: Map<Long, List<DebtSubItem>>, o: Options,
-        today: LocalDate = LocalDate.now(),
+        today: LocalDate = todayDate(),
     ): Data {
         val ps = persons.filter { (o.personId == null || it.id == o.personId) && (o.includeArchived || !it.archived || it.id == o.personId) }
         val items = ps.associate { p ->
@@ -124,7 +122,7 @@ object DebtExport {
     // ---------------- CSV ----------------
 
     private fun num(minor: Long, cur: String, comma: Boolean): String {
-        val s = Money.fromMinor(minor, cur).toPlainString()
+        val s = Money.fromMinor(minor, cur).dPlain()
         return if (comma) s.replace('.', ',') else s
     }
 
@@ -140,7 +138,7 @@ object DebtExport {
                 val rem = if (i.isRepayment) null else DebtDue.remaining(i, d.all)
                 val date = dateOf(i.timestamp)
                 val v = mapOf(
-                    "datum" to date.format(CZ), "datum_iso" to date.toString(),
+                    "datum" to date.cz(), "datum_iso" to date.toString(),
                     "osoba" to p.name, "osoba_id" to p.alias,
                     "smer" to i.direction.label, "typ" to if (i.isRepayment) "splátka" else "dluh",
                     "nazev" to i.title,
@@ -149,7 +147,7 @@ object DebtExport {
                     "castka_text" to Money.format(i.amount, i.currency, o.decimalComma),
                     "mena" to i.currency,
                     "zaplaceno" to if (i.isRepayment) "" else if (i.paid) "ano" else "ne",
-                    "splatnost" to i.dueDate?.let { LocalDate.ofEpochDay(it).format(CZ) }.orEmpty(),
+                    "splatnost" to i.dueDate?.let { dateOfEpochDay(it).cz() }.orEmpty(),
                     "zbyva" to rem?.let { num(it, i.currency, o.decimalComma) }.orEmpty(),
                     "stitky" to Tags.parse(i.tags).joinToString(", "),
                     "poznamka" to if (o.includeNotes) i.note else "",
@@ -172,7 +170,7 @@ object DebtExport {
         val o = d.options
         // Přesné desetinné číslo (200.00), ne double
         @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
-        fun dec(minor: Long, cur: String) = kotlinx.serialization.json.JsonUnquotedLiteral(Money.fromMinor(minor, cur).toPlainString())
+        fun dec(minor: Long, cur: String) = kotlinx.serialization.json.JsonUnquotedLiteral(Money.fromMinor(minor, cur).dPlain())
         val root = buildJsonObject {
             put("exported", d.today.toString())
             put("app", "Accountant")
@@ -206,7 +204,7 @@ object DebtExport {
                                         put("paid", i.paid)
                                         put("remaining", dec(DebtDue.remaining(i, d.all), i.currency))
                                     }
-                                    i.dueDate?.let { put("dueDate", LocalDate.ofEpochDay(it).toString()) }
+                                    i.dueDate?.let { put("dueDate", dateOfEpochDay(it).toString()) }
                                     Tags.parse(i.tags).takeIf { it.isNotEmpty() }?.let { t -> put("tags", JsonArray(t.map { JsonPrimitive(it) })) }
                                     if (o.includeNotes && i.note.isNotBlank()) put("note", i.note)
                                     val sub = d.sub[i.id].orEmpty()
@@ -232,12 +230,12 @@ object DebtExport {
         fun money(minor: Long, cur: String) = esc(Money.format(minor, cur, o.decimalComma))
         fun sums(list: List<DebtItem>, pick: (DebtItem) -> Long?) = list.mapNotNull { i -> pick(i)?.let { i.currency to it } }
             .groupBy({ it.first }, { it.second }).map { (c, l) -> money(l.sum(), c) }.ifEmpty { listOf("0") }.joinToString(" + ")
-        val period = listOfNotNull(o.from?.format(CZ)?.let { "od $it" }, o.to?.format(CZ)?.let { "do $it" })
+        val period = listOfNotNull(o.from?.cz()?.let { "od $it" }, o.to?.cz()?.let { "do $it" })
             .joinToString(" ").ifEmpty { "celé období" }
         val sb = StringBuilder()
         sb.append("""<!DOCTYPE html>
 <html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Dluhy – přehled ${d.today.format(CZ)}</title>
+<title>Dluhy – přehled ${d.today.cz()}</title>
 <style>
 :root{--bg:#f6f7fb;--card:#fff;--text:#1d2330;--muted:#6b7280;--line:#e5e7eb;--red:#c62828;--green:#2e7d32;--amber:#b45309;--redbg:#fdecec;--amberbg:#fff4dc;--accent:#3f51b5}
 @media (prefers-color-scheme:dark){:root{--bg:#111318;--card:#1b1e26;--text:#e7e9ee;--muted:#9aa1ad;--line:#2b2f3a;--red:#ef7070;--green:#6fcf7b;--amber:#f3b14b;--redbg:#3a1d1f;--amberbg:#3a2f17;--accent:#8c9eff}}
@@ -274,7 +272,7 @@ footer{color:var(--muted);font-size:12px;margin-top:28px;text-align:center}
 """)
         val who = o.personId?.let { id -> d.persons.firstOrNull { it.id == id }?.name }
         sb.append("<h1>Dluhy").append(who?.let { " – " + esc(it) } ?: "").append("</h1>\n")
-        sb.append("<div class=\"sub\">Přehled k ${d.today.format(CZ)} · $period · ${d.count} položek</div>\n")
+        sb.append("<div class=\"sub\">Přehled k ${d.today.cz()} · $period · ${d.count} položek</div>\n")
         if (d.persons.isEmpty()) sb.append("<div class=\"card\">Žádné položky podle zvoleného filtru.</div>\n")
         else {
             // Hledání a filtry v prohlížeči (při tisku se schovají a vypíše se jen použitý filtr)
@@ -299,7 +297,7 @@ footer{color:var(--muted);font-size:12px;margin-top:28px;text-align:center}
         d.persons.forEach { p ->
             val list = d.items[p.id].orEmpty()
             sb.append("<section class=\"card\" data-p=\"${p.id}\"><h2><span class=\"dot\" style=\"background:#")
-                .append(String.format("%06X", p.color and 0xFFFFFF)).append("\"></span>").append(esc(p.name))
+                .append((p.color and 0xFFFFFF).toString(16).padStart(6, '0').uppercase()).append("\"></span>").append(esc(p.name))
                 .append(" <span class=\"note\">@").append(esc(p.alias)).append("</span></h2>\n")
             if (o.includeNotes && p.note.isNotBlank()) sb.append("<div class=\"note\">").append(esc(p.note)).append("</div>\n")
             list.groupBy { it.direction }.forEach { (dir, l) ->
@@ -330,11 +328,11 @@ footer{color:var(--muted);font-size:12px;margin-top:28px;text-align:center}
                     }
                     val q = searchKey(listOf(i.title, if (o.includeNotes) i.note else "", i.tags,
                         d.sub[i.id].orEmpty().joinToString(" ") { it.name }, Money.format(kotlin.math.abs(i.amount), i.currency, o.decimalComma),
-                        Money.fromMinor(kotlin.math.abs(i.amount), i.currency).toPlainString(), dateOf(i.timestamp).format(CZ)).joinToString(" "))
+                        Money.fromMinor(kotlin.math.abs(i.amount), i.currency).dPlain(), dateOf(i.timestamp).cz()).joinToString(" "))
                     sb.append("<tr$cls data-t=\"${if (i.isRepayment) "repay" else "debt"}\" data-s=\"$st\" data-g=\"")
                         .append(esc(Tags.parse(i.tags).joinToString(",") { searchKey(it) })).append("\" data-q=\"").append(esc(q))
-                        .append("\" data-a=\"").append(Money.fromMinor(i.amount, i.currency).toPlainString()).append("\" data-c=\"")
-                        .append(esc(i.currency)).append("\"><td class=\"date\">").append(dateOf(i.timestamp).format(CZ)).append("</td><td>").append(esc(i.title))
+                        .append("\" data-a=\"").append(Money.fromMinor(i.amount, i.currency).dPlain()).append("\" data-c=\"")
+                        .append(esc(i.currency)).append("\"><td class=\"date\">").append(dateOf(i.timestamp).cz()).append("</td><td>").append(esc(i.title))
                     when {
                         i.isRepayment -> sb.append("<span class=\"tag repay\">splátka</span>")
                         i.paid -> sb.append("<span class=\"tag paid\">✓ zaplaceno</span>")
@@ -349,7 +347,7 @@ footer{color:var(--muted);font-size:12px;margin-top:28px;text-align:center}
                         sub.forEach { s -> sb.append("<li>").append(esc(s.name)).append(" – ").append(money(s.amount, i.currency)).append("</li>") }
                         sb.append("</ul>")
                     }
-                    sb.append("</td><td class=\"date hide\">").append(i.dueDate?.let { LocalDate.ofEpochDay(it).format(CZ) } ?: "")
+                    sb.append("</td><td class=\"date hide\">").append(i.dueDate?.let { dateOfEpochDay(it).cz() } ?: "")
                     sb.append("</td><td class=\"num ").append(if (i.isRepayment || i.paid) "repay" else "debt").append("\">")
                         .append(if (i.amount > 0) "+" else "").append(money(i.amount, i.currency)).append("</td></tr>\n")
                 }
@@ -365,7 +363,7 @@ footer{color:var(--muted);font-size:12px;margin-top:28px;text-align:center}
             }
             sb.append("</div>\n")
         }
-        sb.append("<footer>Vytvořeno v aplikaci Accountant · ${d.today.format(CZ)}</footer>\n</main>\n")
+        sb.append("<footer>Vytvořeno v aplikaci Accountant · ${d.today.cz()}</footer>\n</main>\n")
         if (d.persons.isNotEmpty()) sb.append("<script>\n").append(FILTER_JS.replace("COMMA", o.decimalComma.toString())).append("</script>\n")
         sb.append("</body></html>\n")
         return sb.toString()
@@ -373,7 +371,7 @@ footer{color:var(--muted);font-size:12px;margin-top:28px;text-align:center}
 
     /** Text pro hledání: malá písmena bez diakritiky (stejně jako v aplikaci). */
     private fun searchKey(s: String): String =
-        java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").lowercase()
+        stripDiacritics(s).lowercase()
 
     /** Filtrování v HTML: skryje řádky, prázdné skupiny a osoby; vypíše počet, součet a (pro tisk) použitý filtr. */
     private val FILTER_JS = """

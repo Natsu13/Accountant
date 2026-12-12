@@ -68,6 +68,7 @@
 <div class="col">
   <div class="row">
     <h2 class="grow">{itemUid ? 'Upravit položku' : repayment ? 'Nová splátka' : 'Nový dluh'}</h2>
+    {#if itemUid}<button class="btn text" onclick={() => go(`/lide/${personUid}/historie/${itemUid}`)}><Icon name="history" />Historie</button>{/if}
     <button class="icon-btn" aria-label="Zavřít" onclick={back}><Icon name="close" /></button>
   </div>
   {#if person}<div class="muted">{person.name}</div>{/if}
