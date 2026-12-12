@@ -1,2 +1,13 @@
-# Když hosting nasměruje web na tuhle složku místo na public/: nic kromě public/ není vidět
-Require all denied
+# Když hosting nasměruje doménu na tuhle složku (ne na public/): vše přesměrovat do public/.
+# src/, data/ a config.php tak z webu nejsou vidět.
+Options -Indexes
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  # předat hlavičku Authorization (jinak ji některé hostingy zahodí)
+  RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+  RewriteCond %{ENV:REDIRECT_STATUS} ^$
+  RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+<IfModule !mod_rewrite.c>
+  Require all denied
+</IfModule>

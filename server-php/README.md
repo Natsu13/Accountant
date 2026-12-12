@@ -12,9 +12,9 @@ Nároky: PHP 8.1+ s rozšířeními `pdo_sqlite` a `mbstring` (na hostingu skoro
 ## Zprovoznění na hostingu
 
 1. Nahraj obsah složky `server-php/` na hosting (FTP).
-2. Web (doménu nebo subdoménu) nasměruj na složku **`public/`**. Když to hosting neumí, nahraj vše do kořene
-   a `public/` dej jako podsložku – server funguje i na adrese typu `https://example.cz/accountant/public`.
-   Soubor `.htaccess` v kořeni zakáže přístup ke všemu mimo `public/`.
+2. Web (doménu nebo subdoménu) nasměruj na složku **`public/`**. Když to hosting neumí (např. WEDOS),
+   nahraj celý obsah `server-php/` do kořene domény: `.htaccess` v kořeni pošle všechny požadavky do `public/`,
+   takže `src/`, `data/` a `config.php` z webu vidět nejsou.
 3. Zkopíruj `config.example.php` jako `config.php` a nastav aspoň `mode` (`single` = jen ty, `multi` = víc lidí).
    Ideálně dej `data_dir` mimo složku viditelnou z webu.
 4. Ověř: `https://tvoje-domena/.well-known/accountant` vrátí JSON s `"app":"accountant"`.

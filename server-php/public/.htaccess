@@ -14,6 +14,8 @@ DirectoryIndex index.html index.php
   php_value upload_max_filesize 32M
   php_value post_max_size 32M
 </IfModule>
-<FilesMatch "^index\.html$">
-  Header set Cache-Control "no-cache"
-</FilesMatch>
+<IfModule mod_headers.c>
+  <FilesMatch "^index\.html$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>
