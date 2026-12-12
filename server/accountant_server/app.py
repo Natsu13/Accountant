@@ -112,6 +112,24 @@ class Push(BaseModel):
     records: list[PushRecord]
 
 
+class AdminUserChange(BaseModel):
+    blocked: bool | None = None
+    admin: bool | None = None
+    quotaMb: int | None = None      # -1 = výchozí z konfigurace, 0 = bez limitu
+    setQuota: bool = False          # quotaMb se použije jen s tímto příznakem
+
+
+class AdminSettings(BaseModel):
+    message: str | None = None      # oznámení pro všechny ("" = žádné)
+    messageLevel: str | None = None # info / warn
+    registration: str | None = None # jen multi: open / invite / closed
+
+
+class InviteCreate(BaseModel):
+    note: str = ""
+    days: int = 14
+
+
 # ---------- pomocné ----------
 
 def b64(text: str | None, length: int | None = None, what: str = "value") -> bytes:
@@ -224,11 +242,17 @@ def create_app(cfg: Config) -> FastAPI:
 
     # ---------- informace o serveru ----------
 
+    started = db.now()
+
+    def setting(key: str, default: str = "") -> str:
+        r = con().execute("SELECT value FROM server_settings WHERE key = ?", (key,)).fetchone()
+        return r["value"] if r else default
+
     def registration_state() -> str:
         if cfg.mode == "single":
             has = con().execute("SELECT 1 FROM users LIMIT 1").fetchone()
             return "closed" if has else "open"
-        return cfg.registration
+        return setting("registration", cfg.registration)
 
     @app.get("/.well-known/accountant")
     def well_known(req: Request):
@@ -236,7 +260,8 @@ def create_app(cfg: Config) -> FastAPI:
         return {"app": "accountant", "api": API_VERSION, "version": __version__, "name": cfg.name, "mode": cfg.mode,
                 "registration": registration_state(), "tls": https, "formats": [1],
                 "minAppVersion": cfg.min_app_version, "maxUploadMb": cfg.max_upload_mb,
-                "defaultQuotaMb": cfg.default_quota_mb, "webClients": cfg.web_clients}
+                "defaultQuotaMb": cfg.default_quota_mb, "webClients": cfg.web_clients,
+                "message": setting("message") or None, "messageLevel": setting("messageLevel", "info")}
 
     # Kurzovní lístek ČNB pro webovou verzi (prohlížeč ho kvůli CORS nestáhne sám). Jen přihlášení, cache 30 min.
     rates_cache: dict = {"t": 0.0, "body": b""}
@@ -290,6 +315,153 @@ def create_app(cfg: Config) -> FastAPI:
         con().execute("SELECT 1")
         return {"ok": True}
 
+    # ---------- administrace (jen admin; obsah dat je šifrovaný, admin vidí jen čísla) ----------
+
+    def admin(user=Depends(auth)) -> sqlite3.Row:
+        if not user["is_admin"]:
+            raise ApiError(403, "forbidden", "jen pro správce serveru")
+        return user
+
+    def dir_size(p) -> int:
+        total = 0
+        for root, _, files in os.walk(p):
+            for f in files:
+                try:
+                    total += os.path.getsize(os.path.join(root, f))
+                except OSError:
+                    pass
+        return total
+
+    @app.get("/v1/admin/overview")
+    def admin_overview(user=Depends(admin)):
+        import platform
+        import shutil
+        c = con()
+        one = lambda q, *a: c.execute(q, a).fetchone()[0]
+        dbsize = sum(os.path.getsize(p) for p in (str(cfg.db_path), str(cfg.db_path) + "-wal") if os.path.exists(p))
+        disk = shutil.disk_usage(cfg.data_path)
+        day = db.now() - 86400
+        return {
+            "name": cfg.name, "version": __version__, "api": API_VERSION, "mode": cfg.mode,
+            "registration": registration_state(), "registrationConfig": cfg.registration,
+            "started": started, "now": db.now(), "python": platform.python_version(), "os": platform.platform(terse=True),
+            "dataDir": str(cfg.data_path.resolve()), "dbBytes": dbsize, "blobBytes": dir_size(cfg.blob_path),
+            "diskFree": disk.free, "diskTotal": disk.total,
+            "defaultQuotaMb": cfg.default_quota_mb, "maxUploadMb": cfg.max_upload_mb,
+            "users": one("SELECT COUNT(*) FROM users"), "blockedUsers": one("SELECT COUNT(*) FROM users WHERE blocked = 1"),
+            "vaults": one("SELECT COUNT(*) FROM vaults"), "usedBytes": one("SELECT COALESCE(SUM(used_bytes), 0) FROM vaults"),
+            "records": one("SELECT COUNT(*) FROM records WHERE deleted = 0"), "blobs": one("SELECT COUNT(*) FROM blobs"),
+            "sessions": one("SELECT COUNT(*) FROM sessions WHERE refresh_exp > ?", db.now()),
+            "activeUsers24h": one("SELECT COUNT(DISTINCT user_id) FROM sessions WHERE last_seen > ?", day),
+            "failedLogins24h": one("SELECT COUNT(*) FROM login_log WHERE ok = 0 AND ts > ?", day),
+            "invitesOpen": one("SELECT COUNT(*) FROM invites WHERE used_by IS NULL AND expires > ?", db.now()),
+            "message": setting("message"), "messageLevel": setting("messageLevel", "info"),
+        }
+
+    @app.get("/v1/admin/users")
+    def admin_users(user=Depends(admin)):
+        rows = con().execute(
+            "SELECT u.id, u.email, u.is_admin, u.blocked, u.totp_enabled, u.quota_mb, u.created, "
+            "(SELECT COALESCE(SUM(v.used_bytes), 0) FROM members m JOIN vaults v ON v.id = m.vault_id "
+            " WHERE m.user_id = u.id AND m.role = 'owner') AS used, "
+            "(SELECT COUNT(*) FROM records r JOIN members m ON m.vault_id = r.vault_id "
+            " WHERE m.user_id = u.id AND m.role = 'owner' AND r.deleted = 0) AS records, "
+            "(SELECT COUNT(*) FROM blobs b JOIN members m ON m.vault_id = b.vault_id "
+            " WHERE m.user_id = u.id AND m.role = 'owner') AS blobs, "
+            "(SELECT MAX(last_seen) FROM sessions s WHERE s.user_id = u.id) AS last_seen, "
+            "(SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id AND s.refresh_exp > ?) AS sessions, "
+            "(SELECT MAX(ts) FROM login_log l WHERE l.user_id = u.id AND l.ok = 1) AS last_login "
+            "FROM users u ORDER BY u.id", (db.now(),)).fetchall()
+        return {"users": [{
+            "id": r["id"], "email": r["email"], "admin": bool(r["is_admin"]), "blocked": bool(r["blocked"]),
+            "totp": bool(r["totp_enabled"]), "quotaMb": r["quota_mb"], "quotaBytes": quota_bytes(r),
+            "usedBytes": r["used"], "records": r["records"], "blobs": r["blobs"], "created": r["created"],
+            "lastSeen": r["last_seen"], "lastLogin": r["last_login"], "sessions": r["sessions"],
+            "me": r["id"] == user["id"]} for r in rows]}
+
+    @app.put("/v1/admin/users/{user_id}")
+    def admin_user_change(user_id: int, body: AdminUserChange, user=Depends(admin)):
+        c = con()
+        if c.execute("SELECT 1 FROM users WHERE id = ?", (user_id,)).fetchone() is None:
+            raise ApiError(404, "not_found")
+        if user_id == user["id"] and (body.blocked or body.admin is False):
+            raise ApiError(400, "bad_request", "sám sebe zablokovat ani odebrat si správu nejde")
+        with db.tx(c):
+            if body.blocked is not None:
+                c.execute("UPDATE users SET blocked = ? WHERE id = ?", (int(body.blocked), user_id))
+                if body.blocked:
+                    c.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+            if body.admin is not None:
+                c.execute("UPDATE users SET is_admin = ? WHERE id = ?", (int(body.admin), user_id))
+            if body.setQuota:
+                q = body.quotaMb
+                if q is not None and q < -1:
+                    raise ApiError(400, "bad_request", "kvóta: -1 = výchozí, 0 = bez limitu, jinak MB")
+                c.execute("UPDATE users SET quota_mb = ? WHERE id = ?", (None if q is None or q == -1 else q, user_id))
+        return {"ok": True}
+
+    @app.delete("/v1/admin/users/{user_id}/sessions")
+    def admin_logout_user(user_id: int, user=Depends(admin)):
+        con().execute("DELETE FROM sessions WHERE user_id = ? AND id != ?", (user_id, user["session_id"]))
+        return {"ok": True}
+
+    @app.delete("/v1/admin/users/{user_id}")
+    def admin_delete_user(user_id: int, user=Depends(admin)):
+        if user_id == user["id"]:
+            raise ApiError(400, "bad_request", "vlastní účet smaž v nastavení účtu")
+        if con().execute("SELECT 1 FROM users WHERE id = ?", (user_id,)).fetchone() is None:
+            raise ApiError(404, "not_found")
+        delete_user(cfg, con(), user_id)
+        return {"ok": True}
+
+    @app.put("/v1/admin/settings")
+    def admin_settings(body: AdminSettings, user=Depends(admin)):
+        c = con()
+        put = lambda k, v: c.execute("INSERT INTO server_settings (key, value) VALUES (?,?) "
+                                     "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (k, v))
+        if body.message is not None:
+            if len(body.message) > 1000:
+                raise ApiError(400, "bad_request", "oznámení může mít nejvýš 1000 znaků")
+            put("message", body.message.strip())
+        if body.messageLevel is not None:
+            if body.messageLevel not in ("info", "warn"):
+                raise ApiError(400, "bad_request", "messageLevel: info / warn")
+            put("messageLevel", body.messageLevel)
+        if body.registration is not None:
+            if cfg.mode != "multi":
+                raise ApiError(400, "bad_request", "registraci jde měnit jen v režimu multi")
+            if body.registration not in ("open", "invite", "closed"):
+                raise ApiError(400, "bad_request", "registration: open / invite / closed")
+            put("registration", body.registration)
+        return {"ok": True}
+
+    @app.get("/v1/admin/invites")
+    def admin_invites(user=Depends(admin)):
+        rows = con().execute("SELECT rowid AS id, note, created, expires, used_by, "
+                             "(SELECT email FROM users WHERE id = used_by) AS used_email FROM invites ORDER BY created DESC")
+        return {"invites": [{"id": r["id"], "note": r["note"], "created": r["created"], "expires": r["expires"],
+                             "usedBy": r["used_email"] or (r["used_by"] and f"#{r['used_by']}")} for r in rows]}
+
+    @app.post("/v1/admin/invites")
+    def admin_invite_create(body: InviteCreate, user=Depends(admin)):
+        if not 1 <= body.days <= 365:
+            raise ApiError(400, "bad_request", "platnost 1–365 dní")
+        code = security.new_token()[:16]
+        con().execute("INSERT INTO invites (code_hash, note, created, expires) VALUES (?,?,?,?)",
+                      (security.token_hash(code), body.note.strip()[:200], db.now(), db.now() + body.days * 86400))
+        return {"code": code, "expires": db.now() + body.days * 86400}
+
+    @app.delete("/v1/admin/invites/{invite_id}")
+    def admin_invite_delete(invite_id: int, user=Depends(admin)):
+        con().execute("DELETE FROM invites WHERE rowid = ? AND used_by IS NULL", (invite_id,))
+        return {"ok": True}
+
+    @app.get("/v1/admin/logins")
+    def admin_logins(user=Depends(admin), limit: int = Query(100, ge=1, le=500)):
+        rows = con().execute("SELECT l.ts, l.ip, l.ok, l.kind, u.email FROM login_log l LEFT JOIN users u ON u.id = l.user_id "
+                             "ORDER BY l.ts DESC LIMIT ?", (limit,))
+        return {"logins": [dict(r) for r in rows]}
+
     # ---------- účet ----------
 
     @app.post("/v1/auth/prelogin")
@@ -328,7 +500,7 @@ def create_app(cfg: Config) -> FastAPI:
         c = con()
         with db.tx(c):
             invite_hash = None
-            if cfg.mode == "multi" and cfg.registration == "invite":
+            if cfg.mode == "multi" and registration_state() == "invite":
                 invite_hash = security.token_hash((body.invite or "").strip())
                 inv = c.execute("SELECT * FROM invites WHERE code_hash = ? AND used_by IS NULL AND expires > ?",
                                 (invite_hash, db.now())).fetchone()

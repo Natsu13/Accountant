@@ -133,6 +133,12 @@
     V kalendáři ukazovat i optimistický zůstatek (v závorce)</label>
 
 
+  {#if app.isAdmin}
+    <div class="section-title">Server</div>
+    <div class="row wrap"><button class="btn" onclick={() => go('/sprava')}><Icon name="settings" />Správa serveru</button>
+      <button class="btn" onclick={() => go('/sprava/uzivatele')}><Icon name="people" />Uživatelé a místo</button></div>
+    <p class="muted small">Jsi správce serveru: oznámení pro uživatele, registrace, kvóty, pozvánky.</p>
+  {/if}
   <div class="section-title">Synchronizace</div>
   <div class="row wrap"><button class="btn" onclick={() => go('/synchronizace')}><Icon name="sync" />Stav a zařízení</button>
     <button class="btn" onclick={() => go('/synchronizace/zabezpeceni')}><Icon name="lock" />Zabezpečení a změna hesla</button></div>

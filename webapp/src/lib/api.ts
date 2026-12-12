@@ -60,6 +60,17 @@ export class Api {
   revokeSession = (id: number) => this.call('DELETE', `/v1/account/sessions/${id}`)
   logins = () => this.call('GET', '/v1/account/logins')
   changePassword = (body: Json) => this.call('PUT', '/v1/account/password', body)
+  // administrace serveru (jen admin)
+  adminOverview = () => this.call('GET', '/v1/admin/overview')
+  adminUsers = () => this.call('GET', '/v1/admin/users')
+  adminUser = (id: number, body: Json) => this.call('PUT', `/v1/admin/users/${id}`, body)
+  adminLogoutUser = (id: number) => this.call('DELETE', `/v1/admin/users/${id}/sessions`)
+  adminDeleteUser = (id: number) => this.call('DELETE', `/v1/admin/users/${id}`)
+  adminSettings = (body: Json) => this.call('PUT', '/v1/admin/settings', body)
+  adminInvites = () => this.call('GET', '/v1/admin/invites')
+  adminInviteCreate = (note: string, days: number) => this.call('POST', '/v1/admin/invites', { note, days })
+  adminInviteDelete = (id: number) => this.call('DELETE', `/v1/admin/invites/${id}`)
+  adminLogins = () => this.call('GET', '/v1/admin/logins')
 
   private change(o: Json): Change {
     return { collection: o.collection, uid: o.uid, seq: Number(o.seq), deleted: !!o.deleted, data: o.data ? unb64(o.data) : null }

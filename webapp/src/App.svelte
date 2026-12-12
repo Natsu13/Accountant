@@ -22,6 +22,7 @@
   import Sync from './screens/Sync.svelte'
   import Rates from './screens/Rates.svelte'
   import ReceiptSearch from './screens/ReceiptSearch.svelte'
+  import Admin from './screens/Admin.svelte'
   import { formatDateTime } from './lib/dates'
   import { applyTheme } from './lib/theme'
 
@@ -47,7 +48,8 @@
   ]
   let page = $derived(app.route.split('/')[1] ?? '')
   let more = $state(false)
-  const isOn = (path: string) => ('/' + page) === path || (path === '/ucty' && (page === 'typy' || page === 'import-banky')) || (path === '/kalendar' && page === 'vyhled') || (path === '/pohyby' && page === 'uctenka') || (path === '/nastaveni' && (page === 'synchronizace' || page === 'kurzy')) || (path === '/' && page === '')
+  let dismissed = $state(localStorage.getItem('srvMsgHidden'))
+  const isOn = (path: string) => ('/' + page) === path || (path === '/ucty' && (page === 'typy' || page === 'import-banky')) || (path === '/kalendar' && page === 'vyhled') || (path === '/pohyby' && page === 'uctenka') || (path === '/nastaveni' && (page === 'synchronizace' || page === 'kurzy' || page === 'sprava')) || (path === '/' && page === '')
   let v = $derived(app.vault)
 </script>
 
@@ -88,6 +90,12 @@
         <button class="btn text hb" title="Zamknout" aria-label="Zamknout" onclick={() => app.lock()}><Icon name="lock" /><span>Zamknout</span></button>
         <button class="btn text hb" title="Odhlásit" aria-label="Odhlásit" onclick={() => app.logout()}><Icon name="logout" /><span>Odhlásit</span></button>
       </header>
+      {#if app.serverMessage && dismissed !== app.serverMessage.text}
+        <div class="srvmsg" class:warn={app.serverMessage.level === 'warn'} role="status">
+          <Icon name={app.serverMessage.level === 'warn' ? 'alarm' : 'help'} size={18} /><span class="grow">{app.serverMessage.text}</span>
+          <button class="icon-btn" aria-label="Skrýt oznámení" onclick={() => { dismissed = app.serverMessage!.text; localStorage.setItem('srvMsgHidden', dismissed) }}><Icon name="close" size={18} /></button>
+        </div>
+      {/if}
       <main>
         {#if !app.fin || (!v?.loaded && v?.syncing)}
           <p class="muted">Načítám…</p>
@@ -115,6 +123,9 @@
           <Forecast />
         {:else if page === 'poznamky'}
           <Notes />
+        {:else if page === 'sprava'}
+          {#if app.isAdmin}<Admin tab={(['uzivatele', 'pozvanky', 'prihlaseni'] as const).find((t) => t === app.route.split('/')[2]) ?? 'prehled'} />
+          {:else}<p class="muted">Správa serveru je jen pro správce.</p>{/if}
         {:else if page === 'uctenka'}
           <ReceiptSearch />
         {:else if page === 'kurzy'}
@@ -136,6 +147,9 @@
 {/if}
 
 <style>
+  .srvmsg { display: flex; align-items: center; gap: 10px; margin: 8px 16px 0; padding: 6px 6px 6px 14px; border-radius: 10px;
+    background: color-mix(in srgb, var(--primary) 16%, var(--surface)); white-space: pre-line; }
+  .srvmsg.warn { background: var(--error-c); }
   .statuslink { color: inherit; text-decoration: none; min-width: 0; }
   @media (max-width: 700px) {
     .status { padding: 4px 8px; gap: 2px; }

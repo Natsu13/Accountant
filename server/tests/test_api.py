@@ -229,3 +229,55 @@ def test_rates_year_validation(tmp_path):
     tok = register(c, Acct("rates@test.cz"))["accessToken"]
     assert c.get("/v1/rates/cnb/1980", headers=h(tok)).status_code == 400
     assert c.get("/v1/rates/cnb/2999", headers=h(tok)).status_code == 400
+
+
+def test_admin(tmp_path):
+    cfg, c = make(tmp_path, mode="multi", registration="open", default_quota_mb=10)
+    a, b = Acct("admin@example.cz"), Acct("user@example.cz")
+    ta, tb = register(c, a)["accessToken"], register(c, b)["accessToken"]
+    assert c.get("/v1/account", headers=h(ta)).json()["isAdmin"] is True   # první uživatel
+    assert c.get("/v1/account", headers=h(tb)).json()["isAdmin"] is False
+    assert c.get("/v1/admin/overview", headers=h(tb)).status_code == 403
+    assert c.post(f"/v1/vaults/{b.vault}/push", headers=h(tb), json={"records": [b.rec(str(uuid.uuid4()), "x" * 100)]}).status_code == 200
+
+    o = c.get("/v1/admin/overview", headers=h(ta)).json()
+    assert o["users"] == 2 and o["records"] == 1 and o["usedBytes"] > 100 and o["registration"] == "open"
+    users = {u["email"]: u for u in c.get("/v1/admin/users", headers=h(ta)).json()["users"]}
+    ub = users["user@example.cz"]
+    assert ub["records"] == 1 and ub["usedBytes"] > 100 and ub["quotaBytes"] == 10 * 1048576 and users["admin@example.cz"]["me"]
+
+    # kvóta, blokace, vlastní účet chráněn
+    assert c.put(f"/v1/admin/users/{ub['id']}", headers=h(ta), json={"setQuota": True, "quotaMb": 0}).status_code == 200
+    assert c.put(f"/v1/admin/users/{ub['id']}", headers=h(ta), json={"blocked": True}).status_code == 200
+    assert c.get("/v1/account", headers=h(tb)).status_code == 401  # relace zrušené
+    me = users["admin@example.cz"]["id"]
+    assert c.put(f"/v1/admin/users/{me}", headers=h(ta), json={"admin": False}).status_code == 400
+    assert c.delete(f"/v1/admin/users/{me}", headers=h(ta)).status_code == 400
+    ub2 = next(u for u in c.get("/v1/admin/users", headers=h(ta)).json()["users"] if u["id"] == ub["id"])
+    assert ub2["blocked"] and ub2["quotaMb"] == 0 and ub2["quotaBytes"] == 0
+
+    # oznámení a registrace
+    assert c.put("/v1/admin/settings", headers=h(ta), json={"message": "Údržba v sobotu", "messageLevel": "warn",
+                                                            "registration": "invite"}).status_code == 200
+    wk = c.get("/.well-known/accountant").json()
+    assert wk["message"] == "Údržba v sobotu" and wk["messageLevel"] == "warn" and wk["registration"] == "invite"
+    assert c.post("/v1/auth/register", json=Acct("x@example.cz").register_body()).status_code == 403
+    code = c.post("/v1/admin/invites", headers=h(ta), json={"note": "pro X", "days": 7}).json()["code"]
+    register(c, Acct("x@example.cz"), invite=code)
+    inv = c.get("/v1/admin/invites", headers=h(ta)).json()["invites"]
+    assert inv[0]["usedBy"] == "x@example.cz"
+
+    assert c.delete(f"/v1/admin/users/{ub['id']}", headers=h(ta)).status_code == 200
+    assert len(c.get("/v1/admin/users", headers=h(ta)).json()["users"]) == 2
+    assert any(l["kind"] == "register" for l in c.get("/v1/admin/logins", headers=h(ta)).json()["logins"])
+
+
+def test_first_user_becomes_admin_on_old_db(tmp_path):
+    cfg, c = make(tmp_path, mode="multi", registration="open")
+    register(c, Acct("a@example.cz"))
+    con = db.connect(cfg)
+    con.execute("UPDATE users SET is_admin = 0")
+    con.close()
+    db.init(cfg)
+    con = db.connect(cfg)
+    assert con.execute("SELECT is_admin FROM users WHERE email = 'a@example.cz'").fetchone()[0] == 1

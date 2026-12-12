@@ -77,6 +77,9 @@ CREATE TABLE IF NOT EXISTS invites (
 CREATE TABLE IF NOT EXISTS login_log (
     user_id INTEGER, ts INTEGER NOT NULL, ip TEXT, ok INTEGER NOT NULL, kind TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS server_settings (  -- nastavení z administrace (oznámení, registrace)
+    key TEXT PRIMARY KEY, value TEXT NOT NULL
+);
 """
 
 
@@ -97,6 +100,9 @@ def connect(cfg: Config) -> sqlite3.Connection:
 def init(cfg: Config) -> None:
     con = connect(cfg)
     con.executescript(SCHEMA)
+    # Server bez admina (starší databáze): admin je první uživatel
+    if not con.execute("SELECT 1 FROM users WHERE is_admin = 1").fetchone():
+        con.execute("UPDATE users SET is_admin = 1 WHERE id = (SELECT MIN(id) FROM users)")
     con.close()
 
 

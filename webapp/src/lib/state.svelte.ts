@@ -33,6 +33,7 @@ class AppState {
     const sync = () => { if (this.vault === v) v.sync().then(() => this.checkAuth()) }
     sync()
     this.refreshRates()
+    this.refreshServer()
     this.lastActive = Date.now()
     clearInterval(this.timer)
     this.timer = setInterval(() => { sync(); this.checkIdle() }, 60_000) as unknown as number
@@ -68,6 +69,19 @@ class AppState {
     this.session = null
   }
   authExpired = $state(false)
+
+  /** Oznámení správce serveru (/.well-known) a jestli je přihlášený správce. */
+  serverMessage = $state<{ text: string; level: string } | null>(null)
+  isAdmin = $state(false)
+  async refreshServer() {
+    const s = this.session
+    if (!s) return
+    try {
+      const [i, a] = await Promise.all([s.api.info(), s.api.account()])
+      this.serverMessage = i.message ? { text: String(i.message), level: String(i.messageLevel ?? 'info') } : null
+      this.isAdmin = !!a.isAdmin
+    } catch { /* bez sítě nevadí */ }
+  }
 
   /** Kdy se naposledy stáhl lístek (ms). */
   ratesAt = $state<number | null>(Number(localStorage.getItem('cnbRatesAt')) || null)
