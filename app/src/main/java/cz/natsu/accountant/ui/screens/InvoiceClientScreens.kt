@@ -2,6 +2,9 @@
 
 package cz.natsu.accountant.ui.screens
 
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -186,7 +189,7 @@ fun InvoiceClientEditScreen(nav: NavController, id: Long) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(f.ico, { f = f.copy(ico = it.filter(Char::isDigit).take(8)) }, label = { Text("IČ") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-                OutlinedButton(onClick = ::loadAres, enabled = !busy && f.ico.isNotBlank()) { Text("Načíst z ARES") }
+                OutlinedButton(onClick = ::loadAres, enabled = !busy && f.ico.isNotBlank()) { BtnIcon(Icons.Default.CloudDownload); Text("Načíst z ARES") }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(f.name, { f = f.copy(name = it) }, label = { Text("Název / jméno") }, singleLine = true, modifier = Modifier.weight(1f))
@@ -200,7 +203,7 @@ fun InvoiceClientEditScreen(nav: NavController, id: Long) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(f.dic, { f = f.copy(dic = it.uppercase().replace(" ", "")) }, label = { Text("DIČ") }, singleLine = true,
                     modifier = Modifier.weight(1f))
-                OutlinedButton(onClick = ::checkVies, enabled = !busy && f.dic.isNotBlank()) { Text("Ověřit") }
+                OutlinedButton(onClick = ::checkVies, enabled = !busy && f.dic.isNotBlank()) { BtnIcon(Icons.Default.VerifiedUser); Text("Ověřit") }
             }
             OutlinedTextField(f.street, { f = f.copy(street = it) }, label = { Text("Ulice a číslo") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -231,7 +234,7 @@ fun InvoiceClientEditScreen(nav: NavController, id: Long) {
                 val v = f.copy(name = f.name.trim(), street = f.street.trim(), city = f.city.trim(), zip = f.zip.trim(),
                     country = f.country.ifBlank { "CZ" }, dueDays = dueDays.toIntOrNull(), note = f.note.trim())
                 scope.launch { if (existing == null) dao.insertClient(v) else dao.updateClient(v); nav.popBackStack() }
-            }) { Text("Uložit") }
+            }) { BtnIcon(Icons.Default.Save); Text("Uložit") }
         }
     }
 

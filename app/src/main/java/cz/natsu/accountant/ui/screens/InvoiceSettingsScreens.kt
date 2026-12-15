@@ -2,6 +2,8 @@
 
 package cz.natsu.accountant.ui.screens
 
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -180,6 +182,19 @@ private fun SupplierForm(existing: InvoiceSupplier?, onSave: (InvoiceSupplier) -
             Dropdown("Měna", INVOICE_CURRENCIES, f.currency, { it }, { f = f.copy(currency = it) }, Modifier.weight(1f))
         }
         field("Text v patičce faktury", f.footer, singleLine = false) { f = f.copy(footer = it) }
+        // šablona upomínky: prázdné pole = výchozí text (ukazuje se předvyplněný, uloží se jen změna)
+        Text("Upomínka", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
+        field("Předmět upomínky", f.reminderSubject.ifBlank { cz.natsu.accountant.data.InvoiceReminder.DEFAULT_SUBJECT }) {
+            f = f.copy(reminderSubject = if (it == cz.natsu.accountant.data.InvoiceReminder.DEFAULT_SUBJECT) "" else it)
+        }
+        field("Text upomínky", f.reminderText.ifBlank { cz.natsu.accountant.data.InvoiceReminder.DEFAULT_TEXT }, singleLine = false) {
+            f = f.copy(reminderText = if (it.trim() == cz.natsu.accountant.data.InvoiceReminder.DEFAULT_TEXT) "" else it)
+        }
+        Text("Proměnné: " + cz.natsu.accountant.data.InvoiceReminder.VARIABLES.joinToString(" · ") { (k, v) -> "{$k} $v" } +
+            ". Řádek, kde je jen prázdná proměnná (např. bez odkazu na web), se vynechá.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (f.reminderSubject.isNotBlank() || f.reminderText.isNotBlank())
+            TextButton(onClick = { f = f.copy(reminderSubject = "", reminderText = "") }) { BtnIcon(Icons.Default.RestartAlt); Text("Obnovit výchozí text upomínky") }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         if (saved && !dirty) Text("Uloženo", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
         Button(enabled = dirty, modifier = Modifier.fillMaxWidth(), onClick = {
@@ -193,7 +208,7 @@ private fun SupplierForm(existing: InvoiceSupplier?, onSave: (InvoiceSupplier) -
             if (error != null) return@Button
             saved = true
             onSave(f.copy(name = f.name.trim(), ico = f.ico.padStart(if (f.ico.isEmpty()) 0 else 8, '0'), dueDays = dueDays.toInt()))
-        }) { Text(if (existing == null) "Uložit dodavatele" else "Uložit změny") }
+        }) { BtnIcon(Icons.Default.Save); Text(if (existing == null) "Uložit dodavatele" else "Uložit změny") }
     }
 }
 

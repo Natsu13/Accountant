@@ -16,6 +16,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.FlowPreview
 
 @OptIn(FlowPreview::class)
@@ -42,7 +45,7 @@ class AppContainer(private val context: Context) {
     val invoicePublisher = cz.natsu.accountant.ui.screens.InvoicePublisher(context, db, syncAccount, sync) { settings.settings.value.decimalComma }
 
     /** Opakované faktury: se synchronizací až po ní, jinak při startu (a denně z ReminderWorker). */
-    val invoiceRepeater = cz.natsu.accountant.data.InvoiceRepeater(db)
+    val invoiceRepeater = cz.natsu.accountant.data.InvoiceRepeater(db) { finance.state.value }
 
     init {
         scope.launch {
@@ -55,7 +58,15 @@ class AppContainer(private val context: Context) {
                 was = now
             }
         }
-        scope.launch { if (!syncAccount.isLoggedIn) runCatching { invoiceRepeater.run() } }
+        scope.launch {
+            finance.state.first { it.loaded }
+            if (!syncAccount.isLoggedIn) runCatching { invoiceRepeater.run() }
+        }
+        // potvrzení / zrušení výskytu plánovaného příjmu → úhrada faktury z plánu
+        scope.launch {
+            finance.state.filter { it.loaded }.map { it.transactions }.distinctUntilChanged().debounce(1000)
+                .collect { runCatching { invoiceRepeater.autoPay() } }
+        }
     }
 
     /** Po přihlášení, odhlášení nebo změně nastavení synchronizace: přeplánovat práci na pozadí. */

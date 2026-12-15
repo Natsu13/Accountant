@@ -83,12 +83,59 @@ class InvoicePaymentsTest {
     }
 
     @Test fun reminder() {
-        val b = InvoiceReminder.body(inv(1, "20260001"), "8 500,00 Kč", "Jan Novák",
+        val v = InvoiceReminder.vars(inv(1, "20260001"), "8 500,00 Kč", "Jan Novák", "Alza",
             PaymentAccounts.Info("19-2000145399/0800", "", ""), "https://x/f/a#k", day + 20)
-        assertTrue("splatná 27. 12. 2026 (před 6 dny)" in b, b)
+        val b = InvoiceReminder.body(null, v)
+        assertTrue("splatná 27. 12. 2026 (před 6 dny)." in b, b)
         assertTrue("Číslo účtu: 19-2000145399/0800" in b)
         assertTrue("Variabilní symbol: 20260001" in b)
-        assertTrue("https://x/f/a#k" in b)
+        assertTrue("Faktura online: https://x/f/a#k" in b)
+        assertEquals("Upomínka: faktura 20260001 po splatnosti", InvoiceReminder.subject(inv(1, "20260001"), null, v))
+        // bez odkazu a účtu: řádky zmizí, prázdné řádky se nezdvojí
+        val b2 = InvoiceReminder.body(null, v + mapOf("odkaz" to "", "ucet" to ""))
+        assertFalse("Faktura online" in b2 || "Číslo účtu" in b2 || "\n\n\n" in b2, b2)
+        // vlastní šablona, neznámá proměnná zůstane
+        val sup = InvoiceSupplier(name = "X", reminderSubject = "Faktura {cislo}", reminderText = "Ahoj {odberatel}, {dni} dní. {neznamy}")
+        assertEquals("Ahoj Alza, 6 dní. {neznamy}", InvoiceReminder.body(sup, v))
+        assertEquals("Faktura 20260001", InvoiceReminder.subject(inv(1, "20260001"), sup, v))
+    }
+
+    private fun plan() = PlannedPayment(id = 5, alias = "najem", title = "Nájem", kind = TxKind.INCOME, accountId = 1, amount = 100_00, startDate = day)
+    private fun occ(orig: Long, date: Long = orig, skipped: Boolean = false) =
+        Occurrence(plan(), dateOfEpochDay(orig), dateOfEpochDay(date), dateOfEpochDay(date), 100_00, null, skipped, null, null)
+
+    @Test fun plannedInvoices() {
+        val src = inv(1, "20260001").copy(repeatPlannedId = 5, repeatDaysBefore = 7, repeatNext = day, repeatIssue = true)
+        val items = listOf(InvoiceItem(id = 9, invoiceId = 1, name = "Nájem", unitPrice = 100_00))
+        val occs = listOf(occ(day - 30), occ(day + 5, day + 6), occ(day + 35, skipped = true), occ(day + 65))
+        // dnes: jen výskyt za 5 dní (posunutý na +6) je do 7 dní
+        val (made, next) = InvoicePlanned.generate(src, items, occs, emptySet(), day)
+        assertEquals(1, made.size)
+        val (i, its) = made[0]
+        assertEquals(day, i.issueDate); assertEquals(day + 6, i.dueDate)
+        assertEquals(5L, i.plannedId); assertEquals(day + 5, i.occurrenceDate); assertEquals(null, i.repeatPlannedId)
+        assertEquals(InvoiceStatus.DRAFT, i.status); assertEquals(listOf("Nájem"), its.map { it.name })
+        assertEquals(day + 6, next.repeatNext)
+        // znovu: nic (posunutý den i existující faktura)
+        assertTrue(InvoicePlanned.generate(next, items, occs, emptySet(), day).first.isEmpty())
+        assertTrue(InvoicePlanned.generate(src, items, occs, setOf(5L to day + 5), day).first.isEmpty())
+        // za 2 měsíce: přeskočený výskyt se vynechá, další se vystaví
+        val later = InvoicePlanned.generate(next, items, occs, emptySet(), day + 60).first
+        assertEquals(listOf(day + 65), later.map { it.first.dueDate })
+        // konec opakování
+        assertTrue(InvoicePlanned.generate(next.copy(repeatUntil = day + 40), items, occs, emptySet(), day + 60).first.isEmpty())
+        // klasické opakování se pro plán nespouští
+        assertFalse(InvoiceRepeat.due(src.copy(repeatMonths = 1), day + 100))
+    }
+
+    @Test fun plannedPaySync() {
+        val i = inv(1, "20260001").copy(plannedId = 5, occurrenceDate = day + 5)
+        val t = tx(20, 100_00, "Nájem", d = day + 6).copy(plannedId = 5, occurrenceDate = day + 5)
+        val paid = InvoicePlanned.sync(listOf(i, inv(2, "20260002")), listOf(t))
+        assertEquals(listOf(Triple(1L, day + 6, 20L)), paid.map { Triple(it.id, it.paidDate, it.paymentTxId) })
+        assertTrue(InvoicePlanned.sync(paid, listOf(t)).isEmpty())
+        // potvrzení zrušeno → úhrada zrušena
+        assertEquals(listOf(null), InvoicePlanned.sync(paid, emptyList()).map { it.paidDate })
     }
 
     @Test fun isdoc() {

@@ -1,5 +1,10 @@
 package cz.natsu.accountant.ui.screens
 
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Image
 import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -138,15 +143,15 @@ internal fun InvoiceAppearance(sup: InvoiceSupplier, nav: NavController) {
             val bmp = remember(sup.logo) { decodeDataUri(sup.logo) }
             if (bmp != null) Image(bmp, "Logo", Modifier.height(48.dp).widthIn(max = 160.dp))
             OutlinedButton(onClick = { pickLogo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
-                Text(if (bmp == null) "Vybrat logo" else "Změnit")
+                BtnIcon(Icons.Default.Image); Text(if (bmp == null) "Vybrat logo" else "Změnit")
             }
             if (bmp != null) TextButton(onClick = { save(sup.copy(logo = "")) }) { Text("Odebrat") }
         }
 
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { nav.navigate(Routes.INVOICE_TEMPLATE_PREVIEW) }) { Text("Náhled") }
-            OutlinedButton(onClick = { download.launch("sablona-faktury.html") }) { Text("Stáhnout šablonu") }
-            OutlinedButton(onClick = { upload.launch(arrayOf("text/html", "text/plain", "application/octet-stream")) }) { Text("Nahrát vlastní") }
+            OutlinedButton(onClick = { nav.navigate(Routes.INVOICE_TEMPLATE_PREVIEW) }) { BtnIcon(Icons.Default.Visibility); Text("Náhled") }
+            OutlinedButton(onClick = { download.launch("sablona-faktury.html") }) { BtnIcon(Icons.Default.Download); Text("Stáhnout šablonu") }
+            OutlinedButton(onClick = { upload.launch(arrayOf("text/html", "text/plain", "application/octet-stream")) }) { BtnIcon(Icons.Default.Upload); Text("Nahrát vlastní") }
         }
         if (sup.customTemplate.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Vlastní šablona: ${sup.customTemplate.length / 1024 + 1} kB", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)

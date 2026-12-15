@@ -2,6 +2,8 @@
 
 package cz.natsu.accountant.ui.screens
 
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Send
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -24,6 +27,22 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Settings
@@ -194,7 +213,7 @@ fun InvoicesScreen(nav: NavController) {
             if (d.suppliers.isEmpty()) item {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Než vystavíš první fakturu, vyplň svoje údaje (dodavatele), účet pro platbu a číselnou řadu.")
-                    Button(onClick = { nav.navigate(Routes.INVOICE_SETTINGS) }) { Text("Nastavení fakturace") }
+                    Button(onClick = { nav.navigate(Routes.INVOICE_SETTINGS) }) { BtnIcon(Icons.Default.Settings); Text("Nastavení fakturace") }
                 }
             }
             val allOpen = rows.filter { it.second == InvoiceState.UNPAID || it.second == InvoiceState.OVERDUE }
@@ -416,8 +435,8 @@ private fun InvoiceEditor(nav: NavController, d: InvoiceData, existing: Invoice?
             OutlinedTextField(inv.note, { inv = inv.copy(note = it) }, label = { Text("Poznámka pod položkami") }, modifier = Modifier.fillMaxWidth())
             errors.forEach { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { save(issue = false) }, Modifier.weight(1f)) { Text("Uložit koncept") }
-                Button(onClick = { save(issue = true) }, Modifier.weight(1f)) { Text("Vystavit") }
+                OutlinedButton(onClick = { save(issue = false) }, Modifier.weight(1f)) { BtnIcon(Icons.Default.Save); Text("Uložit koncept") }
+                Button(onClick = { save(issue = true) }, Modifier.weight(1f)) { BtnIcon(Icons.Default.Send); Text("Vystavit") }
             }
             Text("Vystavením se faktuře přidělí číslo a zmrazí se údaje dodavatele i odběratele. Pak už ji nepůjde upravit.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -477,7 +496,35 @@ fun InvoiceDetailScreen(nav: NavController, id: Long) {
         nav.navigate(Routes.invoiceEdit(newId))
     }
 
-    AppScaffold(title = inv.title(), onBack = { nav.popBackStack() }) { padding ->
+    var menu by remember { mutableStateOf(false) }
+    var reminding by remember { mutableStateOf(false) }
+    fun exportIsdoc() {
+        val input = d.documentInput(inv, fin.accountById, fin.types, dc, todayDay())
+        val file = InvoicePdf.exportFile(context, Isdoc.fileName(inv))
+        file.writeText(Isdoc.xml(input, inv.relatedInvoiceId?.let { r -> d.invoices.firstOrNull { it.id == r } }))
+        InvoicePdf.share(context, file, inv.title(), "application/xml")
+    }
+    AppScaffold(title = inv.title(), onBack = { nav.popBackStack() }, actions = {
+        IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Další akce") }
+        androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
+            @Composable
+            fun item(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, danger: Boolean = false, onClick: () -> Unit) =
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(label, color = if (danger) MaterialTheme.colorScheme.error else androidx.compose.ui.graphics.Color.Unspecified) },
+                    leadingIcon = { Icon(icon, null, tint = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) },
+                    onClick = { menu = false; onClick() },
+                )
+            if (inv.status != InvoiceStatus.DRAFT) {
+                item("Kopie jako nový koncept", Icons.Default.ContentCopy) { openDraft(InvoiceFlow.duplicate(inv, items, todayDay())) }
+                item("Export ISDOC", Icons.Default.Code) { exportIsdoc() }
+            }
+            if (inv.status == InvoiceStatus.ISSUED && inv.kind != InvoiceKind.CREDIT_NOTE) item("Dobropis", Icons.Default.Replay) {
+                openDraft(InvoiceFlow.creditNote(inv, items, InvoiceFlow.defaultSeries(d.series, inv.supplierId, InvoiceKind.CREDIT_NOTE), todayDay()))
+            }
+            if (inv.status == InvoiceStatus.ISSUED && inv.paidDate == null) item("Stornovat", Icons.Default.Block, danger = true) { confirm = "cancel" }
+            if (inv.status == InvoiceStatus.DRAFT) item("Smazat koncept", Icons.Default.Delete, danger = true) { confirm = "delete" }
+        }
+    }) { padding ->
         Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -494,41 +541,33 @@ fun InvoiceDetailScreen(nav: NavController, id: Long) {
                 }
             }
 
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { nav.navigate(Routes.invoicePreview(inv.id)) }) { Text("PDF") }
-                if (inv.status == InvoiceStatus.DRAFT) {
-                    Button(onClick = { nav.navigate(Routes.invoiceEdit(inv.id)) }) { Text("Upravit a vystavit") }
-                    OutlinedButton(onClick = { confirm = "delete" }) { Text("Smazat") }
+            // hlavní akce v jednom řádku, ostatní v menu ⋮ nahoře
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val w = Modifier.weight(1f)
+                val pdf = @Composable { ActionButton(Icons.Default.PictureAsPdf, "PDF", w, primary = false) { nav.navigate(Routes.invoicePreview(inv.id)) } }
+                when {
+                    inv.status == InvoiceStatus.DRAFT -> {
+                        ActionButton(Icons.Default.Edit, "Upravit a vystavit", Modifier.weight(2f)) { nav.navigate(Routes.invoiceEdit(inv.id)) }
+                        pdf()
+                    }
+                    inv.status == InvoiceStatus.ISSUED && inv.paidDate == null -> {
+                        ActionButton(Icons.Default.CheckCircle, "Uhrazeno", w) { paying = true }
+                        if (state == InvoiceState.OVERDUE) ActionButton(Icons.Default.NotificationsActive, "Upomínka", w, primary = false) { reminding = true }
+                        pdf()
+                    }
+                    inv.status == InvoiceStatus.ISSUED -> {
+                        ActionButton(Icons.Default.Undo, "Zrušit úhradu", w, primary = false) { unpaying = true }
+                        pdf()
+                    }
+                    else -> pdf()
                 }
-                if (inv.status == InvoiceStatus.ISSUED) {
-                    if (inv.paidDate == null) Button(onClick = { paying = true }) { Text("Uhrazeno") }
-                    else OutlinedButton(onClick = { unpaying = true }) { Text("Zrušit úhradu") }
-                    if (state == InvoiceState.OVERDUE) OutlinedButton(onClick = {
-                        val total = Money.format(totals.total, inv.currency, dc)
-                        val body = InvoiceReminder.body(inv, total, supplierParty?.name.orEmpty(), payInfo,
-                            container.invoicePublisher.link(inv), todayDay())
-                        if (sendReminder(context, inv, clientParty?.email.orEmpty(), InvoiceReminder.subject(inv), body))
-                            scope.launch { dao.updateInvoice(inv.copy(reminderDate = todayDay())) }
-                    }) { Text("Upomínka") }
-                    if (inv.kind != InvoiceKind.CREDIT_NOTE) OutlinedButton(onClick = {
-                        openDraft(InvoiceFlow.creditNote(inv, items, InvoiceFlow.defaultSeries(d.series, inv.supplierId, InvoiceKind.CREDIT_NOTE), todayDay()))
-                    }) { Text("Dobropis") }
-                    if (inv.paidDate == null) OutlinedButton(onClick = { confirm = "cancel" }) { Text("Stornovat") }
-                }
-                if (inv.status != InvoiceStatus.DRAFT) OutlinedButton(onClick = { openDraft(InvoiceFlow.duplicate(inv, items, todayDay())) }) { Text("Kopie") }
-                if (inv.status != InvoiceStatus.DRAFT) OutlinedButton(onClick = {
-                    val input = d.documentInput(inv, fin.accountById, fin.types, dc, todayDay())
-                    val file = InvoicePdf.exportFile(context, Isdoc.fileName(inv))
-                    file.writeText(Isdoc.xml(input, inv.relatedInvoiceId?.let { r -> d.invoices.firstOrNull { it.id == r } }))
-                    InvoicePdf.share(context, file, inv.title(), "application/xml")
-                }) { Text("ISDOC") }
             }
 
             val qr = invoiceQrText(inv, totals.total, payInfo, supplierParty?.name.orEmpty(), state)
             if (qr != null) QrPayment(qr)
             if (InvoicePayments.open(inv)) PaymentMatchesCard(invoiceMatches(d, fin).filter { it.invoice.id == inv.id }, fin, false)
             if (inv.status != InvoiceStatus.DRAFT) InvoiceLinkBlock(inv)
-            if (inv.status == InvoiceStatus.ISSUED && inv.kind != InvoiceKind.CREDIT_NOTE) RepeatBlock(inv)
+            if (inv.status == InvoiceStatus.ISSUED && inv.kind != InvoiceKind.CREDIT_NOTE) RepeatBlock(inv, fin)
 
             BlockTitle("Platba")
             Text(listOfNotNull(
@@ -567,6 +606,9 @@ fun InvoiceDetailScreen(nav: NavController, id: Long) {
 
     if (paying) PayInvoiceDialog(inv, totals.total, clientParty?.name.orEmpty(), fin) { paying = false }
     if (unpaying) UnpayDialog(inv, fin) { unpaying = false }
+    if (reminding) ReminderDialog(inv, supplierLive, InvoiceReminder.vars(inv, Money.format(totals.total, inv.currency, dc),
+        supplierParty?.name.orEmpty(), clientParty?.name.orEmpty(), payInfo, container.invoicePublisher.link(inv), todayDay()),
+        clientParty?.email.orEmpty()) { reminding = false }
     when (confirm) {
         "delete" -> ConfirmDialog("Smazat koncept?", "Koncept faktury se smaže i s položkami.", "Smazat",
             { scope.launch { dao.deleteInvoice(inv); nav.popBackStack() } }, { confirm = null })
@@ -651,27 +693,34 @@ private fun InvoiceLinkBlock(inv: Invoice) {
     if (link == null) {
         Text("Odběratel uvidí fakturu v prohlížeči i s aktuálním stavem (uhrazeno, stornováno). Faktura je zašifrovaná klíčem, " +
             "který je jen v odkazu, server ji přečíst neumí.", style = MaterialTheme.typography.bodySmall)
-        Button(enabled = !busy, onClick = { run { pub.create(inv); "Odkaz vytvořen." } }) { Text("Vytvořit odkaz") }
+        ActionButton(Icons.Default.Link, "Vytvořit odkaz", enabled = !busy) { run { pub.create(inv); "Odkaz vytvořen." } }
     } else {
         androidx.compose.foundation.text.selection.SelectionContainer {
             Text(link, style = MaterialTheme.typography.bodySmall)
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val tonal = Modifier
+            androidx.compose.material3.FilledTonalIconButton(onClick = {
                 val cm = context.getSystemService(android.content.ClipboardManager::class.java)
                 cm.setPrimaryClip(android.content.ClipData.newPlainText("Odkaz na fakturu", link))
                 message = "Odkaz zkopírován."
-            }) { Text("Kopírovat") }
-            OutlinedButton(onClick = {
+            }, tonal) { Icon(Icons.Default.ContentCopy, "Kopírovat") }
+            androidx.compose.material3.FilledTonalIconButton(onClick = {
                 val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                     type = "text/plain"
                     putExtra(android.content.Intent.EXTRA_SUBJECT, inv.title())
                     putExtra(android.content.Intent.EXTRA_TEXT, link)
                 }
                 context.startActivity(android.content.Intent.createChooser(send, "Sdílet odkaz"))
-            }) { Text("Sdílet") }
-            OutlinedButton(onClick = { showQr = !showQr }) { Text(if (showQr) "Skrýt QR" else "QR") }
-            OutlinedButton(enabled = !busy, onClick = { run { pub.upload(inv, force = true); "Na webu je aktuální verze." } }) { Text("Aktualizovat") }
+            }, tonal) { Icon(Icons.Default.Share, "Sdílet") }
+            androidx.compose.material3.FilledTonalIconToggleButton(showQr, { showQr = it }, tonal) { Icon(Icons.Default.QrCode2, "QR kód odkazu") }
+            androidx.compose.material3.FilledTonalIconButton(enabled = !busy, onClick = { run { pub.upload(inv, force = true); "Na webu je aktuální verze." } },
+                modifier = tonal) { Icon(Icons.Default.Refresh, "Aktualizovat na webu") }
+            Spacer(Modifier.weight(1f))
+            TextButton(enabled = !busy, onClick = { confirmRevoke = true }) {
+                Icon(Icons.Default.LinkOff, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
+                Spacer(Modifier.size(6.dp)); Text("Zrušit", color = MaterialTheme.colorScheme.error)
+            }
         }
         if (showQr) QrWithContent(link, "Odkaz na fakturu")
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -685,7 +734,6 @@ private fun InvoiceLinkBlock(inv: Invoice) {
                 TextButton(enabled = !busy, onClick = { run { pub.setExpiry(inv, null); "Platnost bez omezení." } }) { Text("Bez omezení") }
             }
         }
-        TextButton(enabled = !busy, onClick = { confirmRevoke = true }) { Text("Zrušit odkaz", color = MaterialTheme.colorScheme.error) }
     }
     message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
     if (confirmRevoke) ConfirmDialog("Zrušit odkaz?", "Faktura z webu zmizí a starý odkaz přestane fungovat. Nový odkaz bude mít jinou adresu.",

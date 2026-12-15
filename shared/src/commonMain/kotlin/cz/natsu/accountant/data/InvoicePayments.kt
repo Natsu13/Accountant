@@ -79,6 +79,7 @@ object InvoiceRepeat {
     fun next(day: Long, months: Int): Long = dateOfEpochDay(day).plusMonths(months.toLong()).toEpochDay()
 
     fun due(inv: Invoice, today: Long): Boolean {
+        if (inv.repeatPlannedId != null) return false
         val n = inv.repeatNext ?: return false
         return inv.repeatMonths > 0 && inv.status == InvoiceStatus.ISSUED && n <= today && (inv.repeatUntil == null || n <= inv.repeatUntil)
     }
@@ -98,27 +99,112 @@ object InvoiceRepeat {
     }
 }
 
-/** Upomínka neuhrazené faktury: text e-mailu. */
-object InvoiceReminder {
-    fun subject(inv: Invoice) = "Upomínka: faktura ${inv.number} po splatnosti"
-
-    fun body(
-        inv: Invoice, total: String, supplierName: String, payment: PaymentAccounts.Info?, link: String?, today: Long,
-    ): String = buildString {
-        val late = (today - inv.dueDate).coerceAtLeast(0)
-        appendLine("Dobrý den,")
-        appendLine()
-        appendLine("dovoluji si připomenout fakturu ${inv.number} na $total, která byla splatná ${InvoiceDocument.day(inv.dueDate)}" +
-            (if (late > 0) " (před $late ${if (late == 1L) "dnem" else "dny"})." else "."))
-        appendLine("Zatím jsem neobdržel(a) platbu. Pokud jste už zaplatili, považujte prosím tuto zprávu za bezpředmětnou.")
-        appendLine()
-        val acc = payment?.let { listOf(it.accountNumber, it.iban.chunked(4).joinToString(" ")).firstOrNull(String::isNotBlank) }
-        if (acc != null) appendLine("Číslo účtu: $acc")
-        appendLine("Variabilní symbol: ${InvoicePayments.vs(inv).ifEmpty { inv.number }}")
-        appendLine("Částka: $total")
-        if (!link.isNullOrBlank()) { appendLine(); appendLine("Faktura online: $link") }
-        appendLine()
-        appendLine("Děkuji a přeji hezký den")
-        append(supplierName)
+/**
+ * Faktury k plánovanému příjmu: ke každému výskytu plánu (od [Invoice.repeatNext], nepřeskočenému) se [Invoice.repeatDaysBefore]
+ * dní předem vystaví kopie zdrojové faktury se splatností v den výskytu. Potvrzením výskytu (pohyb s plánem a dnem) se faktura uhradí.
+ */
+object InvoicePlanned {
+    /** Nové faktury k dnešku a zdroj s posunutým dnem, od kterého se hledají další výskyty. [existing] = (plán, den výskytu) už vystavené. */
+    fun generate(
+        src: Invoice, items: List<InvoiceItem>, occurrences: List<Occurrence>, existing: Set<Pair<Long, Long>>, today: Long,
+    ): Pair<List<Pair<Invoice, List<InvoiceItem>>>, Invoice> {
+        val planId = src.repeatPlannedId ?: return emptyList<Pair<Invoice, List<InvoiceItem>>>() to src
+        if (src.status != InvoiceStatus.ISSUED) return emptyList<Pair<Invoice, List<InvoiceItem>>>() to src
+        var cur = src
+        val out = ArrayList<Pair<Invoice, List<InvoiceItem>>>()
+        for (o in occurrences.filter { it.planned.id == planId }.sortedBy { it.original.toEpochDay() }) {
+            val orig = o.original.toEpochDay()
+            val due = o.date.toEpochDay()
+            if (orig < (cur.repeatNext ?: Long.MIN_VALUE) || o.skipped) continue
+            if (src.repeatUntil != null && due > src.repeatUntil) break
+            val issue = due - src.repeatDaysBefore.coerceAtLeast(0)
+            if (issue > today) break
+            if (planId to orig !in existing) {
+                // vystavuje se dnes (i když se má vystavit dřív, třeba když aplikace dlouho neběžela)
+                val (inv, its) = InvoiceFlow.duplicate(src, items, today)
+                out += inv.copy(dueDate = maxOf(due, inv.issueDate), plannedId = planId, occurrenceDate = orig) to its
+            }
+            cur = cur.copy(repeatNext = orig + 1)
+        }
+        return out to cur
     }
+
+    /**
+     * Úhrady podle potvrzených výskytů: faktura z plánu se uhradí pohybem s týmž plánem a dnem výskytu;
+     * když pohyb zmizí (potvrzení zrušeno), úhrada se zruší. Vrací změněné faktury.
+     */
+    fun sync(invoices: List<Invoice>, transactions: List<Transaction>): List<Invoice> {
+        val byOcc = transactions.filter { it.plannedId != null && it.occurrenceDate != null }.associateBy { it.plannedId!! to it.occurrenceDate!! }
+        val txIds = transactions.mapTo(HashSet()) { it.id }
+        return invoices.mapNotNull { inv ->
+            val key = (inv.plannedId ?: return@mapNotNull null) to (inv.occurrenceDate ?: return@mapNotNull null)
+            if (inv.status != InvoiceStatus.ISSUED) return@mapNotNull null
+            val tx = byOcc[key]
+            when {
+                inv.paidDate == null && tx != null -> inv.copy(paidDate = dateOfMillis(tx.timestamp).toEpochDay(), paymentTxId = tx.id)
+                inv.paidDate != null && inv.paymentTxId != null && inv.paymentTxId !in txIds && tx == null -> inv.copy(paidDate = null, paymentTxId = null)
+                else -> null
+            }
+        }
+    }
+}
+
+/**
+ * Upomínka neuhrazené faktury: předmět a text e-mailu ze šablony dodavatele (prázdná = výchozí).
+ * Proměnné ve složených závorkách; řádek, ve kterém jsou jen prázdné proměnné (např. bez odkazu), se vynechá.
+ */
+object InvoiceReminder {
+    const val DEFAULT_SUBJECT = "Upomínka: faktura {cislo} po splatnosti"
+    val DEFAULT_TEXT = """
+        Dobrý den,
+
+        dovoluji si připomenout fakturu {cislo} na {castka}, která byla splatná {splatnost}{zpozdeni}.
+        Zatím jsem neobdržel(a) platbu. Pokud jste už zaplatili, považujte prosím tuto zprávu za bezpředmětnou.
+
+        Číslo účtu: {ucet}
+        Variabilní symbol: {vs}
+        Částka: {castka}
+
+        Faktura online: {odkaz}
+
+        Děkuji a přeji hezký den
+        {dodavatel}
+    """.trimIndent()
+
+    /** Proměnné a jejich popis (nápověda v nastavení). */
+    val VARIABLES = listOf(
+        "cislo" to "číslo faktury", "castka" to "částka k úhradě", "splatnost" to "datum splatnosti",
+        "zpozdeni" to "„ (před 6 dny)“, když je po splatnosti", "dni" to "počet dní po splatnosti",
+        "ucet" to "číslo účtu (nebo IBAN)", "vs" to "variabilní symbol", "odkaz" to "odkaz na fakturu na webu",
+        "dodavatel" to "tvoje jméno / firma", "odberatel" to "odběratel",
+    )
+
+    fun vars(
+        inv: Invoice, total: String, supplierName: String, clientName: String, payment: PaymentAccounts.Info?, link: String?, today: Long,
+    ): Map<String, String> {
+        val late = (today - inv.dueDate).coerceAtLeast(0)
+        return mapOf(
+            "cislo" to inv.number, "castka" to total, "splatnost" to InvoiceDocument.day(inv.dueDate),
+            "zpozdeni" to if (late > 0) " (před $late ${if (late == 1L) "dnem" else "dny"})" else "",
+            "dni" to late.toString(),
+            "ucet" to (payment?.let { listOf(it.accountNumber, it.iban.chunked(4).joinToString(" ")).firstOrNull(String::isNotBlank) } ?: ""),
+            "vs" to InvoicePayments.vs(inv).ifEmpty { inv.number }, "odkaz" to link.orEmpty(),
+            "dodavatel" to supplierName, "odberatel" to clientName,
+        )
+    }
+
+    private val VAR = Regex("\\{([a-z]+)\\}")
+
+    fun render(template: String, vars: Map<String, String>): String =
+        template.lines().mapNotNull { line ->
+            val names = VAR.findAll(line).map { it.groupValues[1] }.filter { it in vars }.toList()
+            val rest = VAR.replace(line, "").trim()
+            if (names.isNotEmpty() && names.all { vars[it].isNullOrEmpty() } && (rest.isEmpty() || rest.endsWith(":"))) null
+            else VAR.replace(line) { m -> vars[m.groupValues[1]] ?: m.value }
+        }.joinToString("\n").replace(Regex("\n{3,}"), "\n\n").trim()
+
+    fun subject(inv: Invoice, s: InvoiceSupplier? = null, vars: Map<String, String> = mapOf("cislo" to inv.number)) =
+        render(s?.reminderSubject?.ifBlank { null } ?: DEFAULT_SUBJECT, vars)
+
+    fun body(s: InvoiceSupplier?, vars: Map<String, String>) = render(s?.reminderText?.ifBlank { null } ?: DEFAULT_TEXT, vars)
 }

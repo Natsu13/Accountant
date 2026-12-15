@@ -47,6 +47,9 @@ data class InvoiceSupplier(
     @androidx.room.ColumnInfo(defaultValue = "") val customTemplate: String = "",
     /** Logo jako data URI (PNG, zmenšené). */
     @androidx.room.ColumnInfo(defaultValue = "") val logo: String = "",
+    /** Šablona upomínky (předmět a text); prázdné = výchozí ([InvoiceReminder]). */
+    @androidx.room.ColumnInfo(defaultValue = "") val reminderSubject: String = "",
+    @androidx.room.ColumnInfo(defaultValue = "") val reminderText: String = "",
 )
 
 enum class InvoiceKind(val label: String) {
@@ -154,6 +157,12 @@ data class Invoice(
     val repeatUntil: Long? = null,
     /** Další fakturu rovnou vystavit (s číslem); jinak vznikne koncept. */
     @androidx.room.ColumnInfo(defaultValue = "0") val repeatIssue: Boolean = false,
+    /** Opakování podle plánovaného příjmu: faktura se vystaví [repeatDaysBefore] dní před každým výskytem (splatnost = den výskytu). */
+    val repeatPlannedId: Long? = null,
+    @androidx.room.ColumnInfo(defaultValue = "7") val repeatDaysBefore: Int = 7,
+    /** Faktura vytvořená k výskytu plánované platby (plán a původní den výskytu); potvrzením platby se uhradí. */
+    val plannedId: Long? = null,
+    val occurrenceDate: Long? = null,
 )
 
 @Serializable

@@ -75,7 +75,7 @@ object InvoiceFlow {
             issueDate = today, taxDate = today, dueDate = today + (original.dueDate - original.issueDate).coerceAtLeast(0),
             variableSymbol = "", relatedInvoiceId = original.id, paidDate = null, supplierSnapshot = "", clientSnapshot = "",
             publicId = "", publicKey = "", publicExpires = null, paymentTxId = null, reminderDate = null,
-            repeatMonths = 0, repeatNext = null, repeatUntil = null, repeatIssue = false,
+            repeatMonths = 0, repeatNext = null, repeatUntil = null, repeatIssue = false, repeatPlannedId = null, plannedId = null, occurrenceDate = null,
             introText = (if (original.vatMode == VatMode.NONE) "Opravný doklad" else "Opravný daňový doklad") + " k faktuře ${original.number}", createdAt = nowMillis(),
         ) to items.map { it.copy(id = 0, invoiceId = 0, unitPrice = -it.unitPrice) }
 
@@ -86,7 +86,7 @@ object InvoiceFlow {
             dueDate = today + (original.dueDate - original.issueDate).coerceAtLeast(0), variableSymbol = "", relatedInvoiceId = null,
             paidDate = null, supplierSnapshot = "", clientSnapshot = "", createdAt = nowMillis(),
             publicId = "", publicKey = "", publicExpires = null, paymentTxId = null, reminderDate = null,
-            repeatMonths = 0, repeatNext = null, repeatUntil = null, repeatIssue = false,
+            repeatMonths = 0, repeatNext = null, repeatUntil = null, repeatIssue = false, repeatPlannedId = null, plannedId = null, occurrenceDate = null,
         ) to items.map { it.copy(id = 0, invoiceId = 0) }
 }
 

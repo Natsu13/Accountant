@@ -35,6 +35,7 @@ const REFS: Record<string, Record<string, string>> = {
   invoices: {
     supplierId: 'invoice_suppliers', seriesId: 'invoice_series', clientId: 'invoice_clients',
     bankAccountId: 'accounts', relatedInvoiceId: 'invoices', paymentTxId: 'transactions',
+    repeatPlannedId: 'planned', plannedId: 'planned',
   },
   invoice_items: { invoiceId: 'invoices' },
 }
