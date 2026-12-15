@@ -502,6 +502,7 @@ fun InvoiceDetailScreen(nav: NavController, id: Long) {
 
             val qr = invoiceQrText(inv, totals.total, payInfo, supplierParty?.name.orEmpty(), state)
             if (qr != null) QrPayment(qr)
+            if (inv.status != InvoiceStatus.DRAFT) InvoiceLinkBlock(inv)
 
             BlockTitle("Platba")
             Text(listOfNotNull(
@@ -577,21 +578,24 @@ private fun PartyBlock(title: String, p: InvoiceParty?, modifier: Modifier) {
     }
 }
 
-/** QR platba; klepnutím se vedle ukáže, co v kódu opravdu je (přečteno zpět z obrázku). */
 @Composable
-private fun QrPayment(text: String) {
+private fun QrPayment(text: String) = QrWithContent(text, "QR Platba")
+
+/** QR kód; klepnutím se vedle ukáže, co v něm opravdu je (přečteno zpět z obrázku). */
+@Composable
+internal fun QrWithContent(text: String, label: String) {
     val bmp = remember(text) { runCatching { qrBitmap(text, 600) }.getOrNull() }
-    if (bmp == null) { Text("QR platbu se nepodařilo ověřit, proto se nezobrazuje.", color = MaterialTheme.colorScheme.error); return }
+    if (bmp == null) { Text("QR kód se nepodařilo ověřit, proto se nezobrazuje.", color = MaterialTheme.colorScheme.error); return }
     val image = remember(bmp) { bmp.asImageBitmap() }
     var open by remember { mutableStateOf(false) }
     val content = remember(bmp, open) {
-        if (!open) null else cz.natsu.accountant.data.QrCodes.decodeBitmap(bmp).let { t -> t?.let { Spayd.parse(it) ?: listOf("Text" to it) } }
+        if (!open) null else cz.natsu.accountant.data.QrCodes.decodeBitmap(bmp).let { t -> t?.let { Spayd.parse(it) ?: listOf("Obsah" to it) } }
     }
     Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp, if (open) Alignment.Start else Alignment.CenterHorizontally)) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Image(image, "QR platba", Modifier.size(if (open) 150.dp else 200.dp))
-            Text(if (open) "QR Platba" else "QR Platba · klepni pro obsah", style = MaterialTheme.typography.labelMedium)
+            Image(image, label, Modifier.size(if (open) 150.dp else 200.dp))
+            Text(if (open) label else "$label · klepni pro obsah", style = MaterialTheme.typography.labelMedium)
         }
         if (open) Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (content == null) Text("Kód se nepodařilo přečíst.", color = MaterialTheme.colorScheme.error)
@@ -603,4 +607,71 @@ private fun QrPayment(text: String) {
             }
         }
     }
+}
+
+/** Veřejný odkaz na fakturu: vytvoření, sdílení, QR, platnost a zrušení. */
+@Composable
+private fun InvoiceLinkBlock(inv: Invoice) {
+    val c = LocalContainer.current
+    val pub = c.invoicePublisher
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var showQr by remember { mutableStateOf(false) }
+    var confirmRevoke by remember { mutableStateOf(false) }
+    fun run(block: suspend () -> String?) = scope.launch {
+        busy = true
+        message = runCatching { block() }.getOrElse { "Nepodařilo se: ${it.message ?: it.javaClass.simpleName}" }
+        busy = false
+    }
+
+    BlockTitle("Odkaz na web")
+    if (!pub.canPublish) {
+        Text("Odkaz jde vytvořit, když je zapnutá synchronizace (Více → Synchronizace).", style = MaterialTheme.typography.bodySmall)
+        return
+    }
+    val link = pub.link(inv)
+    if (link == null) {
+        Text("Odběratel uvidí fakturu v prohlížeči i s aktuálním stavem (uhrazeno, stornováno). Faktura je zašifrovaná klíčem, " +
+            "který je jen v odkazu, server ji přečíst neumí.", style = MaterialTheme.typography.bodySmall)
+        Button(enabled = !busy, onClick = { run { pub.create(inv); "Odkaz vytvořen." } }) { Text("Vytvořit odkaz") }
+    } else {
+        androidx.compose.foundation.text.selection.SelectionContainer {
+            Text(link, style = MaterialTheme.typography.bodySmall)
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = {
+                val cm = context.getSystemService(android.content.ClipboardManager::class.java)
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("Odkaz na fakturu", link))
+                message = "Odkaz zkopírován."
+            }) { Text("Kopírovat") }
+            OutlinedButton(onClick = {
+                val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(android.content.Intent.EXTRA_SUBJECT, inv.title())
+                    putExtra(android.content.Intent.EXTRA_TEXT, link)
+                }
+                context.startActivity(android.content.Intent.createChooser(send, "Sdílet odkaz"))
+            }) { Text("Sdílet") }
+            OutlinedButton(onClick = { showQr = !showQr }) { Text(if (showQr) "Skrýt QR" else "QR") }
+            OutlinedButton(enabled = !busy, onClick = { run { pub.upload(inv, force = true); "Na webu je aktuální verze." } }) { Text("Aktualizovat") }
+        }
+        if (showQr) QrWithContent(link, "Odkaz na fakturu")
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val exp = inv.publicExpires
+            if (exp == null) {
+                Text("Platí bez omezení", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                TextButton(enabled = !busy, onClick = { run { pub.setExpiry(inv, todayDay() + 30); "Platnost nastavena." } }) { Text("Omezit platnost") }
+            } else {
+                DateField(dayToMillis(exp), { ms -> run { pub.setExpiry(inv, millisToDay(ms)); "Platnost nastavena." } },
+                    Modifier.weight(1f), label = "Platí do")
+                TextButton(enabled = !busy, onClick = { run { pub.setExpiry(inv, null); "Platnost bez omezení." } }) { Text("Bez omezení") }
+            }
+        }
+        TextButton(enabled = !busy, onClick = { confirmRevoke = true }) { Text("Zrušit odkaz", color = MaterialTheme.colorScheme.error) }
+    }
+    message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
+    if (confirmRevoke) ConfirmDialog("Zrušit odkaz?", "Faktura z webu zmizí a starý odkaz přestane fungovat. Nový odkaz bude mít jinou adresu.",
+        "Zrušit odkaz", onConfirm = { confirmRevoke = false; run { pub.revoke(inv); "Odkaz zrušen." } }, onDismiss = { confirmRevoke = false })
 }

@@ -80,6 +80,14 @@ CREATE TABLE IF NOT EXISTS login_log (
 CREATE TABLE IF NOT EXISTS server_settings (  -- nastavení z administrace (oznámení, registrace)
     key TEXT PRIMARY KEY, value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS public_docs (  -- veřejné odkazy (faktury): šifrované klíčem, který je jen v odkazu
+    id TEXT PRIMARY KEY,
+    vault_id TEXT NOT NULL REFERENCES vaults(id) ON DELETE CASCADE,
+    data BLOB NOT NULL,
+    expires INTEGER,
+    updated INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS public_docs_vault ON public_docs (vault_id);
 """
 
 

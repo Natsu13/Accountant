@@ -78,5 +78,13 @@ CREATE TABLE IF NOT EXISTS rate_hits (  -- jen PHP: omezení pokusů (PHP nemá 
     key TEXT NOT NULL, ts REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS rate_hits_key ON rate_hits (key, ts);
+CREATE TABLE IF NOT EXISTS public_docs (  -- veřejné odkazy (faktury): šifrované klíčem, který je jen v odkazu
+    id TEXT PRIMARY KEY,
+    vault_id TEXT NOT NULL REFERENCES vaults(id) ON DELETE CASCADE,
+    data BLOB NOT NULL,
+    expires INTEGER,
+    updated INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS public_docs_vault ON public_docs (vault_id);
 
 SQL;

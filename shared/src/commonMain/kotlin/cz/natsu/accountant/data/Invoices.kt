@@ -136,6 +136,12 @@ data class Invoice(
     val supplierSnapshot: String = "",
     val clientSnapshot: String = "",
     val createdAt: Long = nowMillis(),
+    /** Veřejný odkaz na web: id dokumentu na serveru; prázdné = faktura se nesdílí. */
+    @androidx.room.ColumnInfo(defaultValue = "") val publicId: String = "",
+    /** Klíč, kterým je dokument šifrovaný (base64url); je jen v odkazu za # a v šifrovaných datech uživatele. */
+    @androidx.room.ColumnInfo(defaultValue = "") val publicKey: String = "",
+    /** Poslední den platnosti odkazu (epochDay); null = bez omezení. */
+    val publicExpires: Long? = null,
 )
 
 @Serializable

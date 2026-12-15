@@ -15,6 +15,7 @@ VERSION = 0x01
 KIND_RECORD = 0x01
 KIND_WRAP = 0x02
 KIND_FILE = 0x03
+KIND_PUBLIC = 0x04
 
 NONCE = 24
 TAG = 16
@@ -219,7 +220,21 @@ def recovery_decode(text: str) -> bytes:
 
 # ---------- kontrola serverem ----------
 
-MIN_LEN = {KIND_RECORD: HEADER + TAG + 64, KIND_WRAP: HEADER + TAG + 32, KIND_FILE: HEADER + SS_ABYTES}
+MIN_LEN = {KIND_RECORD: HEADER + TAG + 64, KIND_WRAP: HEADER + TAG + 32, KIND_FILE: HEADER + SS_ABYTES,
+           KIND_PUBLIC: HEADER + TAG + 64}
+
+
+def public_context(pid: str) -> str:
+    return f"pub:{pid}"
+
+
+def seal_public(key: bytes, pid: str, data: bytes, nonce: bytes | None = None) -> bytes:
+    """Dokument pro veřejný odkaz: šifruje se klíčem z odkazu (ne klíčem trezoru)."""
+    return _seal(KIND_PUBLIC, key, pad64(data), public_context(pid), nonce)
+
+
+def open_public(key: bytes, pid: str, env: bytes) -> bytes:
+    return unpad64(_open(KIND_PUBLIC, key, env, public_context(pid)))
 
 
 def looks_encrypted(data: bytes, kind: int) -> bool:

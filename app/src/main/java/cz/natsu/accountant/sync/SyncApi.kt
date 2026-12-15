@@ -178,4 +178,20 @@ class SyncApi(baseUrl: String, private val tokens: () -> String? = { null }) {
     }
 
     fun deleteBlob(vault: String, id: String) = call("DELETE", "/v1/vaults/$vault/blobs/$id")
+
+    /** Šifrovaný dokument pro veřejný odkaz; [expires] = unixový čas konce platnosti, null = bez omezení. */
+    fun putPublic(vault: String, id: String, data: ByteArray, expires: Long?) {
+        val c = open("PUT", "/v1/vaults/$vault/public/$id" + (expires?.let { "?expires=$it" } ?: ""), auth = true)
+        try {
+            c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/octet-stream")
+            c.setFixedLengthStreamingMode(data.size)
+            c.outputStream.use { it.write(data) }
+            read(c)
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    fun deletePublic(vault: String, id: String) = call("DELETE", "/v1/vaults/$vault/public/$id")
 }

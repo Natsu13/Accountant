@@ -94,6 +94,11 @@ zařízeními stejného typu.
   jdou do lokální **historie konfliktů** viditelné v aplikaci.
 - Soubory: `PUT/GET /blobs/{id}`, nahrávají se zvlášť a znovu se nahrávají po částech při přerušení.
   Na webu se stahují až při otevření.
+- Veřejné odkazy na faktury: `PUT/DELETE /v1/vaults/{vault}/public/{id}` (`?expires=` unixový čas konce platnosti) a bez přihlášení
+  `GET /v1/public/{id}` (404 zrušeno, 410 vypršelo). Dokument je obálka `KIND_PUBLIC = 0x04` s kontextem `pub:{id}`,
+  šifrovaná vlastním klíčem faktury (ne klíčem trezoru). Odkaz `{server}/f/{id}#{klíč}`: klíč za `#` prohlížeč na server
+  neposílá; klíč je jinak jen v šifrovaných datech uživatele (pole faktury `publicKey`). Web stránku `/f/{id}` dešifruje
+  a zobrazí v iframe bez skriptů. Aplikace dokument nahraje znovu po každé synchronizaci, když se změnil.
 
 ### Kdy se synchronizuje
 - Zapnuto/vypnuto, **jen přes Wi-Fi**, jen při nabíjení, interval (15 min / 1 h / jen ručně).

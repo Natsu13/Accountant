@@ -280,6 +280,9 @@ final class App
             ['GET', "#^/v1/vaults/$v/blobs/([^/]+)$#", 'getBlob'],
             ['HEAD', "#^/v1/vaults/$v/blobs/([^/]+)$#", 'headBlob'],
             ['DELETE', "#^/v1/vaults/$v/blobs/([^/]+)$#", 'deleteBlob'],
+            ['PUT', "#^/v1/vaults/$v/public/([A-Za-z0-9_-]{16,64})$#", 'putPublic'],
+            ['DELETE', "#^/v1/vaults/$v/public/([A-Za-z0-9_-]{16,64})$#", 'deletePublic'],
+            ['GET', '#^/v1/public/([A-Za-z0-9_-]{16,64})$#', 'getPublic'],
             ['GET', '#^/v1/admin/overview$#', 'adminOverview'],
             ['GET', '#^/v1/admin/users$#', 'adminUsers'],
             ['PUT', '#^/v1/admin/users/(\d+)$#', 'adminUserChange'],
@@ -841,6 +844,57 @@ final class App
         return null;
     }
 
+    // ---------- veřejné odkazy (faktury) ----------
+
+    private const MAX_PUBLIC_DOCS = 1000;
+
+    /** Nahraje nebo přepíše šifrovaný dokument pro veřejný odkaz. ?expires= unixový čas konce platnosti. */
+    private function putPublic(string $vaultId, string $id): array
+    {
+        $this->member($vaultId);
+        $in = fopen('php://input', 'rb');
+        $data = $in ? (string)stream_get_contents($in, self::MAX_RECORD + 1) : '';
+        if (strlen($data) > self::MAX_RECORD) throw new ApiError(413, 'record_too_large');
+        if (!Util::looksEncrypted($data, Util::KIND_PUBLIC)) throw new ApiError(400, 'not_encrypted', 'dokument není šifrovaný');
+        $exp = isset($_GET['expires']) && $_GET['expires'] !== '' ? (int)$_GET['expires'] : null;
+        return $this->tx(function () use ($vaultId, $id, $data, $exp) {
+            $owner = $this->one('SELECT vault_id FROM public_docs WHERE id = ?', [$id]);
+            if ($owner !== null && $owner !== false && $owner !== $vaultId) throw new ApiError(409, 'conflict', 'odkaz patří jinému trezoru');
+            if ($owner === null || $owner === false) {
+                if ((int)$this->one('SELECT COUNT(*) FROM public_docs WHERE vault_id = ?', [$vaultId]) >= self::MAX_PUBLIC_DOCS)
+                    throw new ApiError(413, 'too_many', 'příliš mnoho veřejných odkazů');
+                $this->exec('INSERT INTO public_docs (id, vault_id, data, expires, updated) VALUES (?,?,?,?,?)',
+                    [$id, $vaultId, new Bin($data), $exp, time()]);
+            } else {
+                $this->exec('UPDATE public_docs SET data = ?, expires = ?, updated = ? WHERE id = ?', [new Bin($data), $exp, time(), $id]);
+            }
+            return ['ok' => true];
+        });
+    }
+
+    private function deletePublic(string $vaultId, string $id): array
+    {
+        $this->member($vaultId);
+        $this->exec('DELETE FROM public_docs WHERE id = ? AND vault_id = ?', [$id, $vaultId]);
+        return ['ok' => true];
+    }
+
+    /** Veřejné čtení bez přihlášení: server vrací jen šifrovaná data, klíč zná jen ten, kdo má odkaz. */
+    private function getPublic(string $id): ?array
+    {
+        $row = $this->row('SELECT data, expires, updated FROM public_docs WHERE id = ?', [$id]);
+        if ($row === null) throw new ApiError(404, 'not_found', 'odkaz neexistuje nebo byl zrušen');
+        if ($row['expires'] !== null && (int)$row['expires'] < time()) throw new ApiError(410, 'expired', 'platnost odkazu vypršela');
+        $data = (string)$row['data'];
+        header('Content-Type: application/octet-stream');
+        header('Cache-Control: no-store');
+        header('X-Robots-Tag: noindex');
+        header('X-Updated: ' . (int)$row['updated']);
+        header('Content-Length: ' . strlen($data));
+        echo $data;
+        return null;
+    }
+
     private function deleteBlob(string $vaultId, string $fid): array
     {
         $this->member($vaultId);
@@ -1026,6 +1080,9 @@ final class App
         $root = realpath($this->cfg->web_dir !== '' ? $this->cfg->web_dir : __DIR__ . '/../public');
         if ($root === false) throw new ApiError(404, 'not_found');
         $rel = $path === '/' ? '/index.html' : $path;
+        // veřejný odkaz na fakturu /f/<id>: stránka webu; relativní cesty (assets/) z ní míří pod /f/
+        if (preg_match('#^/f/[A-Za-z0-9_-]+/?$#', $path) === 1) { $rel = '/index.html'; header('X-Robots-Tag: noindex'); }
+        elseif (preg_match('#^/f/(.+)$#', $path, $fm) === 1) $rel = '/' . $fm[1];
         $file = realpath($root . $rel);
         $name = basename($rel);
         if ($file === false || !str_starts_with(str_replace('\\', '/', $file), str_replace('\\', '/', $root) . '/') || !is_file($file)

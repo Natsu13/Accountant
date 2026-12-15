@@ -38,6 +38,19 @@ class AppContainer(private val context: Context) {
             !syncPrefs.settings.value.receiptsWifiOnly || !cm.isActiveNetworkMetered
         })
 
+    /** Veřejné odkazy na faktury: po každé synchronizaci se nahrají změněné (stav, úhrada, vzhled). */
+    val invoicePublisher = cz.natsu.accountant.ui.screens.InvoicePublisher(context, db, syncAccount, sync) { settings.settings.value.decimalComma }
+
+    init {
+        scope.launch {
+            var was = false
+            sync.running.collect { now ->
+                if (was && !now) runCatching { invoicePublisher.refreshAll() }
+                was = now
+            }
+        }
+    }
+
     /** Po přihlášení, odhlášení nebo změně nastavení synchronizace: přeplánovat práci na pozadí. */
     fun syncScheduleChanged() =
         cz.natsu.accountant.sync.SyncWorker.schedule(context, syncPrefs.settings.value, syncAccount.isLoggedIn)

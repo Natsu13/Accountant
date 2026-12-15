@@ -16,6 +16,13 @@ describe('crypto v1', () => {
     expect(C.toHex(k.kek)).toBe(p.kek)
     expect(C.toHex(C.authHash(k.authKey))).toBe(p.authHash)
   })
+  it('public doc (vektor z Python serveru)', () => {
+    const key = new Uint8Array(32).fill(1)
+    const env = C.sealPublic(key, 'AbCdEfGhIjKlMnOpQrStUv', new TextEncoder().encode('{"a":1}'), new Uint8Array(24).fill(2))
+    expect(C.toHex(env)).toBe('0104020202020202020202020202020202020202020202020202b74457cd904681cda06161917250799ecdd5f1a835e62b174067bc6e71d1ff989078c5d166044d0d5b6197e88fba383843cf614c2d2713fbcb912e784f956381c5f53eb1f1bc7e61d6b002d79477470f')
+    expect(new TextDecoder().decode(C.openPublic(key, 'AbCdEfGhIjKlMnOpQrStUv', env))).toBe('{"a":1}')
+    expect(() => C.openPublic(key, 'jine-id-xxxxxxxxxxxx', env)).toThrow()
+  })
   it('subkeys', () => {
     expect(C.toHex(C.subkey(mk, 1))).toBe(v.subkeys.record)
     expect(C.toHex(C.subkey(mk, 2))).toBe(v.subkeys.file)

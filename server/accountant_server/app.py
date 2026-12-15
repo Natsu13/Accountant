@@ -819,6 +819,60 @@ def create_app(cfg: Config) -> FastAPI:
         blob_file(vault_id, fid).unlink(missing_ok=True)
         return {"ok": True}
 
+    # ---------- veřejné odkazy (faktury) ----------
+
+    PUBLIC_ID = r"^[A-Za-z0-9_-]{16,64}$"
+    MAX_PUBLIC_DOCS = 1000
+
+    def check_public_id(pid: str) -> None:
+        if not re.match(PUBLIC_ID, pid):
+            raise ApiError(404, "not_found")
+
+    @app.put("/v1/vaults/{vault_id}/public/{pid}")
+    async def put_public(vault_id: str, pid: str, req: Request, expires: int | None = None, vault=Depends(member)):
+        """Nahraje nebo přepíše šifrovaný dokument pro veřejný odkaz; expires = unixový čas konce platnosti."""
+        check_public_id(pid)
+        data = bytearray()
+        async for chunk in req.stream():
+            data += chunk
+            if len(data) > MAX_RECORD:
+                raise ApiError(413, "record_too_large")
+        if not crypto.looks_encrypted(bytes(data), crypto.KIND_PUBLIC):
+            raise ApiError(400, "not_encrypted", "dokument není šifrovaný")
+        c = con()
+        with db.tx(c):
+            row = c.execute("SELECT vault_id FROM public_docs WHERE id = ?", (pid,)).fetchone()
+            if row and row[0] != vault_id:
+                raise ApiError(409, "conflict", "odkaz patří jinému trezoru")
+            if row:
+                c.execute("UPDATE public_docs SET data = ?, expires = ?, updated = ? WHERE id = ?", (bytes(data), expires, db.now(), pid))
+            else:
+                if c.execute("SELECT COUNT(*) FROM public_docs WHERE vault_id = ?", (vault_id,)).fetchone()[0] >= MAX_PUBLIC_DOCS:
+                    raise ApiError(413, "too_many", "příliš mnoho veřejných odkazů")
+                c.execute("INSERT INTO public_docs (id, vault_id, data, expires, updated) VALUES (?,?,?,?,?)",
+                          (pid, vault_id, bytes(data), expires, db.now()))
+        return {"ok": True}
+
+    @app.delete("/v1/vaults/{vault_id}/public/{pid}")
+    def delete_public(vault_id: str, pid: str, vault=Depends(member)):
+        check_public_id(pid)
+        c = con()
+        with db.tx(c):
+            c.execute("DELETE FROM public_docs WHERE id = ? AND vault_id = ?", (pid, vault_id))
+        return {"ok": True}
+
+    @app.get("/v1/public/{pid}")
+    def get_public(pid: str):
+        """Veřejné čtení bez přihlášení: jen šifrovaná data, klíč zná jen ten, kdo má odkaz."""
+        check_public_id(pid)
+        row = con().execute("SELECT data, expires, updated FROM public_docs WHERE id = ?", (pid,)).fetchone()
+        if not row:
+            raise ApiError(404, "not_found", "odkaz neexistuje nebo byl zrušen")
+        if row["expires"] is not None and row["expires"] < db.now():
+            raise ApiError(410, "expired", "platnost odkazu vypršela")
+        return Response(bytes(row["data"]), media_type="application/octet-stream",
+                        headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex", "X-Updated": str(row["updated"])})
+
     @app.exception_handler(HTTPException)
     async def http_error(_req: Request, exc: HTTPException):
         detail = exc.detail if isinstance(exc.detail, dict) else {"error": "error", "message": str(exc.detail)}
@@ -839,6 +893,16 @@ def create_app(cfg: Config) -> FastAPI:
                 name = str(full_path).replace("\\", "/")
                 r.headers["Cache-Control"] = "public, max-age=31536000, immutable" if "/assets/" in name else "no-cache"
                 return r
+
+        @app.middleware("http")
+        async def public_link_pages(request: Request, call_next):
+            # veřejný odkaz na fakturu /f/<id>: stránka webu; relativní cesty (assets/) z ní míří pod /f/
+            path = request.scope["path"]
+            if re.match(r"^/f/[A-Za-z0-9_-]+/?$", path):
+                request.scope["path"] = "/"
+            elif path.startswith("/f/"):
+                request.scope["path"] = path[2:]
+            return await call_next(request)
 
         app.mount("/", WebFiles(directory=cfg.web_dir, html=True), name="web")
 

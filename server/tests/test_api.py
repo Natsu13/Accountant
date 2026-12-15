@@ -149,6 +149,37 @@ def test_blobs_and_quota(tmp_path):
     assert cli.verify(cfg) == 0
 
 
+def test_public_docs(tmp_path):
+    web = tmp_path / "web"
+    (web / "assets").mkdir(parents=True)
+    (web / "index.html").write_text("<html>web</html>")
+    (web / "assets" / "app.js").write_text("console.log(1)")
+    _, c = make(tmp_path, web_dir=str(web))
+    a = Acct("ja@example.cz")
+    tok = h(register(c, a)["accessToken"])
+    pid, key = "AbCdEfGhIjKlMnOpQrStUv", os.urandom(32)
+    doc = crypto.seal_public(key, pid, b'{"html":"<p>faktura</p>"}')
+    url = f"/v1/vaults/{a.vault}/public/{pid}"
+    assert c.get(f"/v1/public/{pid}").status_code == 404
+    assert c.put(url, content=doc).status_code == 401
+    assert c.put(url, content=b"plain" * 40, headers=tok).json()["error"] == "not_encrypted"
+    assert c.put(url, content=doc, headers=tok).json() == {"ok": True}
+    r = c.get(f"/v1/public/{pid}")
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
+    assert crypto.open_public(key, pid, r.content) == b'{"html":"<p>faktura</p>"}'
+    # přepsání a platnost
+    doc2 = crypto.seal_public(key, pid, b'{"html":"<p>uhrazeno</p>"}')
+    assert c.put(url + "?expires=1", content=doc2, headers=tok).json() == {"ok": True}
+    assert c.get(f"/v1/public/{pid}").json()["error"] == "expired"
+    assert c.put(url, content=doc2, headers=tok).json() == {"ok": True}
+    assert crypto.open_public(key, pid, c.get(f"/v1/public/{pid}").content) == b'{"html":"<p>uhrazeno</p>"}'
+    # stránka webu na /f/<id>, assets relativně pod /f/
+    assert c.get(f"/f/{pid}").text == "<html>web</html>"
+    assert c.get("/f/assets/app.js").text == "console.log(1)"
+    assert c.delete(url, headers=tok).json() == {"ok": True}
+    assert c.get(f"/v1/public/{pid}").status_code == 404
+
+
 def test_totp(tmp_path):
     _, c = make(tmp_path)
     a = Acct("ja@example.cz")

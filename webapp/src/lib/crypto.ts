@@ -4,7 +4,7 @@ import _sodium from 'libsodium-wrappers-sumo'
 
 export class CryptoError extends Error {}
 
-export const VERSION = 1, KIND_RECORD = 1, KIND_WRAP = 2, KIND_FILE = 3
+export const VERSION = 1, KIND_RECORD = 1, KIND_WRAP = 2, KIND_FILE = 3, KIND_PUBLIC = 4
 export const NONCE = 24, TAG = 16, HEADER = 2 + NONCE, CHUNK = 65536
 const SS_ABYTES = 17, SS_TAG_MESSAGE = 0, SS_TAG_FINAL = 3
 const KDF_CTX = 'acctkey1'
@@ -114,6 +114,14 @@ export function unwrapKey(wrappingKey: Uint8Array, env: Uint8Array, purpose: str
   if (k.length !== 32) throw new CryptoError('bad key length')
   return k
 }
+
+// ---------- veřejné odkazy ----------
+
+/** Dokument pro veřejný odkaz (faktura): klíč je jen v odkazu (#klíč), server ho nezná. */
+export const sealPublic = (key: Uint8Array, id: string, data: Uint8Array, nonce?: Uint8Array) =>
+  seal(KIND_PUBLIC, key, pad64(data), `pub:${id}`, nonce)
+
+export const openPublic = (key: Uint8Array, id: string, env: Uint8Array) => unpad64(open(KIND_PUBLIC, key, env, `pub:${id}`))
 
 // ---------- soubory ----------
 

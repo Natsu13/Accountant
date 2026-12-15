@@ -25,6 +25,7 @@ final class Util
     public const KIND_RECORD = 0x01;
     public const KIND_WRAP = 0x02;
     public const KIND_FILE = 0x03;
+    public const KIND_PUBLIC = 0x04;
     public const HEADER = 2 + 24;
     public const TAG = 16;
     public const SS_ABYTES = 17;
@@ -36,6 +37,7 @@ final class Util
         $min = match ($kind) {
             self::KIND_RECORD => self::HEADER + self::TAG + 64,
             self::KIND_WRAP => self::HEADER + self::TAG + 32,
+            self::KIND_PUBLIC => self::HEADER + self::TAG + 64,
             default => self::HEADER + self::SS_ABYTES,
         };
         return strlen($data) >= $min && ord($data[0]) === self::VERSION && ord($data[1]) === $kind;

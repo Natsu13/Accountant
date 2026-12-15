@@ -15,6 +15,7 @@ object CryptoV1 {
     const val KIND_RECORD: Byte = 0x01
     const val KIND_WRAP: Byte = 0x02
     const val KIND_FILE: Byte = 0x03
+    const val KIND_PUBLIC: Byte = 0x04
 
     const val NONCE = 24
     const val TAG = 16
@@ -121,6 +122,14 @@ object CryptoV1 {
         open(KIND_WRAP, wrappingKey, env, "wrap:$purpose:$vault").also {
             if (it.size != 32) throw CryptoException("bad key length")
         }
+
+    // ---------- veřejné odkazy ----------
+
+    /** Dokument pro veřejný odkaz (faktura): šifruje se vlastním klíčem, který je jen v odkazu (#klíč), ne klíčem trezoru. */
+    fun sealPublic(key: ByteArray, id: String, data: ByteArray, nonce: ByteArray? = null) =
+        seal(KIND_PUBLIC, key, pad64(data), "pub:$id", nonce)
+
+    fun openPublic(key: ByteArray, id: String, env: ByteArray) = unpad64(open(KIND_PUBLIC, key, env, "pub:$id"))
 
     // ---------- soubory ----------
 

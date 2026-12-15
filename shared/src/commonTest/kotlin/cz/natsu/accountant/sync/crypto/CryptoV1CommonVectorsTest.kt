@@ -56,6 +56,16 @@ class CryptoV1CommonVectorsTest {
         assertContentEquals(mk, CryptoV1.unwrapKey(hex(r.s("rk")), hex(r.s("envelope")), "recovery", vault))
     }
 
+    /** Vektor z Python serveru (crypto.seal_public), stejný ověřuje i web. */
+    @Test fun publicDoc() = runTest {
+        CryptoV1.init()
+        val key = ByteArray(32) { 1 }
+        val env = CryptoV1.sealPublic(key, "AbCdEfGhIjKlMnOpQrStUv", "{\"a\":1}".encodeToByteArray(), ByteArray(24) { 2 })
+        assertEquals("0104020202020202020202020202020202020202020202020202b74457cd904681cda06161917250799ecdd5f1a835e62b174067bc6e71d1ff989078c5d166044d0d5b6197e88fba383843cf614c2d2713fbcb912e784f956381c5f53eb1f1bc7e61d6b002d79477470f", env.toHex())
+        assertEquals("{\"a\":1}", CryptoV1.openPublic(key, "AbCdEfGhIjKlMnOpQrStUv", env).decodeToString())
+        assertFailsWith<CryptoException> { CryptoV1.openPublic(key, "jine-id-xxxxxxxxxxxx", env) }
+    }
+
     @Test fun record() = runTest {
         CryptoV1.init()
         val r = v.o("record")
