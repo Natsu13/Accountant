@@ -40,6 +40,13 @@ data class InvoiceSupplier(
     val defaultAccountId: Long? = null,
     val isDefault: Boolean = false,
     val sortOrder: Int = 0,
+    /** Vzhled PDF: id vestavěné šablony (viz [InvoiceTemplates]) nebo „custom“. */
+    @androidx.room.ColumnInfo(defaultValue = "classic") val template: String = "classic",
+    @androidx.room.ColumnInfo(defaultValue = "#1E6FD9") val accentColor: String = "#1E6FD9",
+    /** Vlastní šablona (HTML s Mustache), použije se při template = „custom“. */
+    @androidx.room.ColumnInfo(defaultValue = "") val customTemplate: String = "",
+    /** Logo jako data URI (PNG, zmenšené). */
+    @androidx.room.ColumnInfo(defaultValue = "") val logo: String = "",
 )
 
 enum class InvoiceKind(val label: String) {

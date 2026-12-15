@@ -116,4 +116,24 @@ object Spayd {
         clean(message, 60).takeIf { it.isNotEmpty() }?.let { add("MSG:$it") }
         clean(recipient, 35).takeIf { it.isNotEmpty() }?.let { add("RN:$it") }
     }.joinToString("*")
+
+    private val LABELS = mapOf(
+        "ACC" to "Účet", "AM" to "Částka", "CC" to "Měna", "X-VS" to "Variabilní symbol", "X-SS" to "Specifický symbol",
+        "X-KS" to "Konstantní symbol", "DT" to "Splatnost", "MSG" to "Zpráva", "RN" to "Příjemce", "RF" to "Reference",
+    )
+
+    /** Rozloží text QR platby na čitelné dvojice (popis, hodnota); null, když to není QR platba. */
+    fun parse(text: String): List<Pair<String, String>>? {
+        val parts = text.split('*')
+        if (parts.size < 3 || parts[0] != "SPD") return null
+        return parts.drop(2).filter { ':' in it }.map { p ->
+            val key = p.substringBefore(':'); val v = p.substringAfter(':')
+            val value = when (key) {
+                "ACC" -> v.substringBefore('+').chunked(4).joinToString(" ") + v.substringAfter('+', "").let { if (it.isEmpty()) "" else " ($it)" }
+                "DT" -> if (v.length == 8) "${v.substring(6).trimStart('0')}. ${v.substring(4, 6).trimStart('0')}. ${v.substring(0, 4)}" else v
+                else -> v
+            }
+            (LABELS[key] ?: key) to value
+        }
+    }
 }

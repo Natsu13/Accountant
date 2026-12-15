@@ -119,12 +119,17 @@ class SyncEngine(
         withContext(Dispatchers.IO) {
             val st = prepare()
             report = Report()
-            if (account.syncedVault != vault) switchVault()
+            val switching = account.syncedVault != vault
+            // čerstvá instalace (jen výchozí data) se připojuje k existujícímu účtu: výchozí data už jsou na serveru
+            val seedOnly = switching && onlySeedData()
+            if (switching) switchVault()
             shared?.uidOf = { codec.uidOf("accounts", it) }
             shared?.idOf = { codec.localIdOf("accounts", it) }
             try {
                 ensureToken(st.server)
                 authed { pull(account.state()!!.cursor) }
+                if (seedOnly) dropDuplicateSeeds()
+                if (!account.seedDuplicatesCleaned) { removeExactSeedCopies(); account.seedDuplicatesCleaned = true }
                 authed { push() }
                 authed { pushFiles() }
                 if (mediaAllowed()) authed { downloadFiles() }
@@ -149,6 +154,65 @@ class SyncEngine(
         files.reset()
         account.setCursor(0)
         account.syncedVault = vault
+    }
+
+    /** Klíč, podle kterého se výchozí záznam pozná na serveru (tabulky, které aplikace sama založí při instalaci). */
+    private val seedKeys = mapOf(
+        "account_types" to "t.name",
+        "categories" to "t.name || '|' || t.kind",
+        "dashboard_widgets" to "t.type",
+    )
+
+    /** V telefonu nejsou žádná data kromě výchozích (typy účtů, kategorie, dlaždice přehledu). */
+    private fun onlySeedData(): Boolean {
+        val list = seedKeys.keys.joinToString(",") { "'$it'" }
+        return sql.query("SELECT COUNT(*) FROM sync_meta WHERE deletedAt IS NULL AND tbl NOT IN ($list)").use { it.moveToFirst(); it.getInt(0) } == 0
+    }
+
+    /**
+     * Po prvním stažení z existujícího účtu: výchozí záznamy z instalace, které server už má (stejný název),
+     * se zahodí, jinak by bylo všechno dvakrát. Upravené nebo vlastní záznamy zůstanou.
+     */
+    private suspend fun dropDuplicateSeeds() = db.withTransaction {
+        for ((tbl, key) in seedKeys) {
+            fun keys(serverSeq: String) = sql.query(
+                "SELECT m.localId, m.uid, $key FROM sync_meta m JOIN $tbl t ON t.id = m.localId " +
+                    "WHERE m.tbl = ? AND m.deletedAt IS NULL AND m.serverSeq $serverSeq", arrayOf(tbl),
+            ).use { c -> buildList { while (c.moveToNext()) add(Triple(c.getLong(0), c.getString(1), c.getString(2))) } }
+            val server = keys("> 0").map { it.third }.toSet()
+            if (server.isEmpty()) continue
+            for ((id, uid, k) in keys("= 0")) if (k in server) {
+                codec.delete(tbl, id)
+                sql.execSQL("DELETE FROM sync_meta WHERE uid = ?", arrayOf(uid))
+            }
+        }
+    }
+
+    /**
+     * Úklid po starší chybě: výchozí data se po připojení čisté instalace nahrála podruhé. Smaže jen přesné kopie
+     * (všechny sloupce kromě id stejné), na které nic neodkazuje; z každé skupiny jedna zůstane.
+     */
+    private suspend fun removeExactSeedCopies() = db.withTransaction {
+        // podkategorie se porovnávají podle názvu rodiče (rodiče jsou dva různé záznamy)
+        val columns = mapOf(
+            "dashboard_widgets" to "t.type, t.width, t.height, t.sortOrder, t.config",
+            "account_types" to "t.name, t.icon, t.fields, t.sortOrder",
+            "categories" to "t.name, (SELECT p.name FROM categories p WHERE p.id = t.parentId), t.color, t.kind, t.sortOrder, t.budget, t.budgetCurrency",
+        )
+        // děti před rodiči: kategorie-dítě odkazuje na rodiče, smaže se dřív, pak rodič už není odkazovaný
+        for (round in 0..1) for ((tbl, cols) in columns) {
+            val refs = SyncSchema.REFS.flatMap { (t, m) -> m.filterValues { it == tbl }.keys.map { t to it } }
+            val groups = sql.query("SELECT GROUP_CONCAT(t.id) FROM $tbl t GROUP BY $cols HAVING COUNT(*) > 1").use { c ->
+                buildList { while (c.moveToNext()) add(c.getString(0).split(',').map(String::toLong).sorted()) }
+            }
+            for (ids in groups) {
+                fun referenced(id: Long) = refs.any { (t, col) ->
+                    sql.query("SELECT 1 FROM $t WHERE $col = ? LIMIT 1", arrayOf(id)).use { it.moveToFirst() }
+                }
+                val keep = ids.firstOrNull(::referenced) ?: ids.first()
+                for (id in ids) if (id != keep && !referenced(id)) codec.delete(tbl, id)
+            }
+        }
     }
 
     // ---------- tokeny ----------

@@ -74,7 +74,9 @@ object Routes {
     const val INVOICES = "invoices"
     fun invoice(id: Long) = "invoice/$id"
     fun invoiceEdit(id: Long = 0) = "invoice/edit/$id"
+    fun invoicePreview(id: Long) = "invoice/preview/$id"
     const val INVOICE_SETTINGS = "invoices/settings"
+    const val INVOICE_TEMPLATE_PREVIEW = "invoices/settings/preview"
     const val INVOICE_CLIENTS = "invoices/clients"
     fun clientEdit(id: Long = 0) = "invoices/client/edit/$id"
     const val RECURRING = "recurring"
@@ -232,6 +234,10 @@ fun AppRoot() {
             composable("invoice/edit/{id}", listOf(navArgument("id") { type = NavType.LongType })) {
                 cz.natsu.accountant.ui.screens.InvoiceEditScreen(nav, it.arguments!!.getLong("id"))
             }
+            composable("invoice/preview/{id}", listOf(navArgument("id") { type = NavType.LongType })) {
+                cz.natsu.accountant.ui.screens.InvoicePreviewScreen(nav, it.arguments!!.getLong("id"))
+            }
+            composable(Routes.INVOICE_TEMPLATE_PREVIEW) { cz.natsu.accountant.ui.screens.InvoiceTemplatePreviewScreen(nav) }
             composable(Routes.INVOICE_SETTINGS) { cz.natsu.accountant.ui.screens.InvoiceSettingsScreen(nav) }
             composable(Routes.INVOICE_CLIENTS) { cz.natsu.accountant.ui.screens.InvoiceClientsScreen(nav) }
             composable("invoices/client/edit/{id}", listOf(navArgument("id") { type = NavType.LongType })) {

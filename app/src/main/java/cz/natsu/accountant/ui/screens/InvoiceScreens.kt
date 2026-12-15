@@ -101,7 +101,7 @@ import java.time.format.DateTimeFormatter
 
 // ---------- data ----------
 
-private class InvoiceData(
+internal class InvoiceData(
     val suppliers: List<InvoiceSupplier>,
     val series: List<InvoiceSeries>,
     val clients: List<InvoiceClient>,
@@ -120,7 +120,7 @@ private class InvoiceData(
 }
 
 @Composable
-private fun rememberInvoiceData(): InvoiceData? {
+internal fun rememberInvoiceData(): InvoiceData? {
     val dao = LocalContainer.current.db.invoices()
     val suppliers = remember(dao) { dao.observeSuppliers() }.collectAsStateWithLifecycle(null).value
     val series = remember(dao) { dao.observeSeries() }.collectAsStateWithLifecycle(null).value
@@ -136,7 +136,7 @@ private fun dayToMillis(d: Long) = LocalDate.ofEpochDay(d).atTime(12, 0).atZone(
 private fun millisToDay(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate().toEpochDay()
 private val DATE = DateTimeFormatter.ofPattern("d. M. yyyy")
 internal fun fmtDay(d: Long): String = LocalDate.ofEpochDay(d).format(DATE)
-private fun todayDay() = LocalDate.now().toEpochDay()
+internal fun todayDay() = LocalDate.now().toEpochDay()
 
 @Composable
 private fun stateColor(s: InvoiceState): Color = when (s) {
@@ -154,7 +154,15 @@ private fun StateBadge(s: InvoiceState) {
         modifier = Modifier.background(c.copy(alpha = 0.12f), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 2.dp))
 }
 
-private fun Invoice.title() = if (status == InvoiceStatus.DRAFT) "Koncept – ${kind.label.lowercase()}" else "${kind.label} $number"
+internal fun Invoice.title() = if (status == InvoiceStatus.DRAFT) "Koncept – ${kind.label.lowercase()}" else "${kind.label} $number"
+
+/** Text QR platby (SPAYD), nebo null: jen u převodu, kladné částky a neuhrazené faktury s IBAN. */
+internal fun invoiceQrText(inv: Invoice, total: Long, pay: PaymentAccounts.Info?, supplierName: String, state: InvoiceState): String? =
+    if (inv.paymentMethod == PaymentMethod.TRANSFER && pay != null && pay.iban.isNotBlank() && total > 0 &&
+        state != InvoiceState.PAID && state != InvoiceState.CANCELLED && inv.status != InvoiceStatus.DRAFT)
+        Spayd.build(pay.iban, pay.swift, total, inv.currency, inv.variableSymbol.ifBlank { inv.number }, inv.dueDate,
+            "Faktura ${inv.number}".trim(), supplierName)
+    else null
 
 // ---------- seznam ----------
 
@@ -476,6 +484,7 @@ fun InvoiceDetailScreen(nav: NavController, id: Long) {
             }
 
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { nav.navigate(Routes.invoicePreview(inv.id)) }) { Text("PDF") }
                 if (inv.status == InvoiceStatus.DRAFT) {
                     Button(onClick = { nav.navigate(Routes.invoiceEdit(inv.id)) }) { Text("Upravit a vystavit") }
                     OutlinedButton(onClick = { confirm = "delete" }) { Text("Smazat") }
@@ -491,20 +500,8 @@ fun InvoiceDetailScreen(nav: NavController, id: Long) {
                 if (inv.status != InvoiceStatus.DRAFT) OutlinedButton(onClick = { openDraft(InvoiceFlow.duplicate(inv, items, todayDay())) }) { Text("Kopie") }
             }
 
-            val qr = if (inv.paymentMethod == PaymentMethod.TRANSFER && payInfo != null && payInfo.iban.isNotBlank() && totals.total > 0 &&
-                state != InvoiceState.PAID && state != InvoiceState.CANCELLED)
-                Spayd.build(payInfo.iban, payInfo.swift, totals.total, inv.currency, inv.variableSymbol.ifBlank { inv.number }, inv.dueDate,
-                    "Faktura ${inv.number}".trim(), supplierParty?.name.orEmpty())
-            else null
-            if (qr != null) {
-                val bmp = remember(qr) { runCatching { qrBitmap(qr, 600).asImageBitmap() }.getOrNull() }
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (bmp != null) {
-                        Image(bmp, "QR platba", Modifier.size(200.dp))
-                        Text("QR Platba", style = MaterialTheme.typography.labelMedium)
-                    } else Text("QR platbu se nepodařilo ověřit, proto se nezobrazuje.", color = MaterialTheme.colorScheme.error)
-                }
-            }
+            val qr = invoiceQrText(inv, totals.total, payInfo, supplierParty?.name.orEmpty(), state)
+            if (qr != null) QrPayment(qr)
 
             BlockTitle("Platba")
             Text(listOfNotNull(
@@ -577,5 +574,33 @@ private fun PartyBlock(title: String, p: InvoiceParty?, modifier: Modifier) {
         listOf(p.street, listOf(p.zip, p.city).filter(String::isNotBlank).joinToString(" "), p.country.takeIf { it != "CZ" }.orEmpty(),
             p.ico.ifBlank { null }?.let { "IČ $it" }.orEmpty(), p.dic.ifBlank { null }?.let { "DIČ $it" }.orEmpty())
             .filter { it.isNotBlank() }.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
+/** QR platba; klepnutím se vedle ukáže, co v kódu opravdu je (přečteno zpět z obrázku). */
+@Composable
+private fun QrPayment(text: String) {
+    val bmp = remember(text) { runCatching { qrBitmap(text, 600) }.getOrNull() }
+    if (bmp == null) { Text("QR platbu se nepodařilo ověřit, proto se nezobrazuje.", color = MaterialTheme.colorScheme.error); return }
+    val image = remember(bmp) { bmp.asImageBitmap() }
+    var open by remember { mutableStateOf(false) }
+    val content = remember(bmp, open) {
+        if (!open) null else cz.natsu.accountant.data.QrCodes.decodeBitmap(bmp).let { t -> t?.let { Spayd.parse(it) ?: listOf("Text" to it) } }
+    }
+    Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp, if (open) Alignment.Start else Alignment.CenterHorizontally)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Image(image, "QR platba", Modifier.size(if (open) 150.dp else 200.dp))
+            Text(if (open) "QR Platba" else "QR Platba · klepni pro obsah", style = MaterialTheme.typography.labelMedium)
+        }
+        if (open) Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (content == null) Text("Kód se nepodařilo přečíst.", color = MaterialTheme.colorScheme.error)
+            else content.forEach { (k, v) ->
+                Column {
+                    Text(k, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(v, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
     }
 }

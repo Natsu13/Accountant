@@ -59,6 +59,15 @@ class InvoiceFlowTest {
         assertEquals("SPD*1.0*ACC:CZ6508000000192000145399*CC:EUR", Spayd.build("CZ6508000000192000145399", amountMinor = 0, currency = "EUR"))
     }
 
+    @Test fun spaydParse() {
+        val p = Spayd.parse("SPD*1.0*ACC:CZ6508000000192000145399+GIBACZPX*AM:1234.50*CC:CZK*X-VS:2026001*DT:20261229*MSG:Faktura*RN:Jan")!!
+        assertEquals(listOf(
+            "Účet" to "CZ65 0800 0000 1920 0014 5399 (GIBACZPX)", "Částka" to "1234.50", "Měna" to "CZK",
+            "Variabilní symbol" to "2026001", "Splatnost" to "29. 12. 2026", "Zpráva" to "Faktura", "Příjemce" to "Jan",
+        ), p)
+        assertEquals(null, Spayd.parse("https://example.com"))
+    }
+
     @Test fun spaydWithoutDiacritics() {
         val s = Spayd.build("CZ6508000000192000145399", amountMinor = 100, currency = "CZK", message = "Účtenka č. 5", recipient = "Jiří Řehoř s.r.o.")
         assertTrue(s.endsWith("*MSG:Uctenka c. 5*RN:Jiri Rehor s.r.o."), s)

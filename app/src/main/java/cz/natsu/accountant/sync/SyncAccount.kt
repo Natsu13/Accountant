@@ -84,6 +84,11 @@ class SyncAccount(context: Context, prefsName: String = PREFS) {
         get() = prefs.getString("syncedVault", null)
         set(v) { prefs.edit().putString("syncedVault", v).apply() }
 
+    /** Jednorázový úklid zdvojených výchozích dat (chyba při připojení čisté instalace) už proběhl. */
+    var seedDuplicatesCleaned: Boolean
+        get() = prefs.getBoolean("seedDuplicatesCleaned", false)
+        set(v) { prefs.edit().putBoolean("seedDuplicatesCleaned", v).apply() }
+
     val lastServer: String? get() = prefs.getString("server", null)?.takeIf { it.isNotEmpty() }
     val lastEmail: String? get() = prefs.getString("email", null)?.takeIf { it.isNotEmpty() }
 

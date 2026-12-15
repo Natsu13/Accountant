@@ -76,9 +76,17 @@ fun InvoiceSettingsScreen(nav: NavController) {
         Column(Modifier.padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             SectionTitle("Dodavatel")
             SupplierForm(sup) { s ->
-                scope.launch { if (s.id == 0L) dao.createSupplier(s.copy(isDefault = true)) else dao.updateSupplier(s) }
+                // vzhled se ukládá zvlášť (hned), formulář ho nepřepíše
+                scope.launch {
+                    if (s.id == 0L) dao.createSupplier(s.copy(isDefault = true))
+                    else dao.updateSupplier(s.copy(template = sup!!.template, accentColor = sup.accentColor,
+                        customTemplate = sup.customTemplate, logo = sup.logo))
+                }
             }
             if (sup == null) return@Column
+
+            SectionTitle("Vzhled faktury")
+            InvoiceAppearance(sup, nav)
 
             SectionTitle("Účty pro platbu")
             val payable = remember(fin.accounts, fin.types) { PaymentAccounts.list(fin.accounts, fin.types) }
@@ -128,8 +136,9 @@ fun InvoiceSettingsScreen(nav: NavController) {
 
 @Composable
 private fun SupplierForm(existing: InvoiceSupplier?, onSave: (InvoiceSupplier) -> Unit) {
-    var f by remember(existing) { mutableStateOf(existing ?: InvoiceSupplier(name = "")) }
-    var dueDays by remember(existing) { mutableStateOf((existing?.dueDays ?: 14).toString()) }
+    // klíč je id: změna vzhledu (uloží se hned) nesmaže rozepsané údaje ve formuláři
+    var f by remember(existing?.id) { mutableStateOf(existing ?: InvoiceSupplier(name = "")) }
+    var dueDays by remember(existing?.id) { mutableStateOf((existing?.dueDays ?: 14).toString()) }
     var error by remember { mutableStateOf<String?>(null) }
     var saved by remember { mutableStateOf(false) }
     val dirty = existing == null || f != existing || dueDays != existing.dueDays.toString()

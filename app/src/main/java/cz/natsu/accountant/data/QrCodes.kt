@@ -34,6 +34,13 @@ object QrCodes {
         decodePixels(px, w, h)
     }.getOrNull()
 
+    /** Přečte QR z obrázku (to, co je opravdu vidět na obrazovce). */
+    fun decodeBitmap(b: android.graphics.Bitmap): String? {
+        val px = IntArray(b.width * b.height)
+        b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
+        return decodePixels(px, b.width, b.height)
+    }
+
     /** Čte QR z pixelů (ARGB), např. ze snímku obrazovky. */
     fun decodePixels(px: IntArray, w: Int, h: Int): String? = runCatching {
         val bmp = BinaryBitmap(HybridBinarizer(RGBLuminanceSource(w, h, px)))
