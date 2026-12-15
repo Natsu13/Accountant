@@ -71,6 +71,9 @@ object Routes {
     const val CATEGORIES = "categories"
     const val BUDGETS = "budgets"
     const val GOALS = "goals"
+    const val INVOICES = "invoices"
+    fun invoice(id: Long) = "invoice/$id"
+    fun invoiceEdit(id: Long = 0) = "invoice/edit/$id"
     const val INVOICE_SETTINGS = "invoices/settings"
     const val INVOICE_CLIENTS = "invoices/clients"
     fun clientEdit(id: Long = 0) = "invoices/client/edit/$id"
@@ -222,6 +225,13 @@ fun AppRoot() {
             composable(Routes.FLOW) { cz.natsu.accountant.ui.screens.FlowScreen(nav) }
             composable(Routes.RECURRING) { cz.natsu.accountant.ui.screens.RecurringScreen(nav) }
             composable(Routes.GOALS) { cz.natsu.accountant.ui.screens.GoalsScreen(nav) }
+            composable(Routes.INVOICES) { cz.natsu.accountant.ui.screens.InvoicesScreen(nav) }
+            composable("invoice/{id}", listOf(navArgument("id") { type = NavType.LongType })) {
+                cz.natsu.accountant.ui.screens.InvoiceDetailScreen(nav, it.arguments!!.getLong("id"))
+            }
+            composable("invoice/edit/{id}", listOf(navArgument("id") { type = NavType.LongType })) {
+                cz.natsu.accountant.ui.screens.InvoiceEditScreen(nav, it.arguments!!.getLong("id"))
+            }
             composable(Routes.INVOICE_SETTINGS) { cz.natsu.accountant.ui.screens.InvoiceSettingsScreen(nav) }
             composable(Routes.INVOICE_CLIENTS) { cz.natsu.accountant.ui.screens.InvoiceClientsScreen(nav) }
             composable("invoices/client/edit/{id}", listOf(navArgument("id") { type = NavType.LongType })) {

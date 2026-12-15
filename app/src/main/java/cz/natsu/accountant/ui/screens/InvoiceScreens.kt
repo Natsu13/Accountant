@@ -1,0 +1,581 @@
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+
+package cz.natsu.accountant.ui.screens
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavController
+import cz.natsu.accountant.data.Account
+import cz.natsu.accountant.data.Invoice
+import cz.natsu.accountant.data.InvoiceClient
+import cz.natsu.accountant.data.InvoiceFlow
+import cz.natsu.accountant.data.InvoiceItem
+import cz.natsu.accountant.data.InvoiceKind
+import cz.natsu.accountant.data.InvoiceMath
+import cz.natsu.accountant.data.InvoiceParty
+import cz.natsu.accountant.data.InvoiceSeries
+import cz.natsu.accountant.data.InvoiceState
+import cz.natsu.accountant.data.InvoiceStatus
+import cz.natsu.accountant.data.InvoiceSupplier
+import cz.natsu.accountant.data.PaymentAccounts
+import cz.natsu.accountant.data.PaymentMethod
+import cz.natsu.accountant.data.Spayd
+import cz.natsu.accountant.data.VatMode
+import cz.natsu.accountant.money.Money
+import cz.natsu.accountant.ui.AmountField
+import cz.natsu.accountant.ui.AppScaffold
+import cz.natsu.accountant.ui.ConfirmDialog
+import cz.natsu.accountant.ui.DateField
+import cz.natsu.accountant.ui.DeleteAction
+import cz.natsu.accountant.ui.Dropdown
+import cz.natsu.accountant.ui.Loading
+import cz.natsu.accountant.ui.LocalContainer
+import cz.natsu.accountant.ui.Routes
+import cz.natsu.accountant.ui.evaluateAmount
+import cz.natsu.accountant.ui.rememberCalcContext
+import cz.natsu.accountant.ui.rememberFinance
+import cz.natsu.accountant.ui.rememberSettings
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+// ---------- data ----------
+
+private class InvoiceData(
+    val suppliers: List<InvoiceSupplier>,
+    val series: List<InvoiceSeries>,
+    val clients: List<InvoiceClient>,
+    val invoices: List<Invoice>,
+    items: List<InvoiceItem>,
+) {
+    val itemsByInvoice: Map<Long, List<InvoiceItem>> = items.groupBy { it.invoiceId }
+    val clientById = clients.associateBy { it.id }
+    fun items(id: Long) = itemsByInvoice[id].orEmpty()
+    fun supplier(inv: Invoice) = suppliers.firstOrNull { it.id == inv.supplierId } ?: suppliers.firstOrNull()
+    fun total(inv: Invoice) = InvoiceMath.totals(items(inv.id), inv.vatMode).total
+    fun clientName(inv: Invoice) = InvoiceFlow.party(inv.clientSnapshot)?.name ?: inv.clientId?.let { clientById[it]?.name } ?: "Bez odběratele"
+    /** Čísla vystavených dokladů v řadě (pro další číslo). */
+    fun numbers(seriesId: Long, except: Long) =
+        invoices.filter { it.seriesId == seriesId && it.status != InvoiceStatus.DRAFT && it.id != except }.map { it.number }
+}
+
+@Composable
+private fun rememberInvoiceData(): InvoiceData? {
+    val dao = LocalContainer.current.db.invoices()
+    val suppliers = remember(dao) { dao.observeSuppliers() }.collectAsStateWithLifecycle(null).value
+    val series = remember(dao) { dao.observeSeries() }.collectAsStateWithLifecycle(null).value
+    val clients = remember(dao) { dao.observeClients() }.collectAsStateWithLifecycle(null).value
+    val invoices = remember(dao) { dao.observeInvoices() }.collectAsStateWithLifecycle(null).value
+    val items = remember(dao) { dao.observeAllItems() }.collectAsStateWithLifecycle(null).value
+    if (suppliers == null || series == null || clients == null || invoices == null || items == null) return null
+    return remember(suppliers, series, clients, invoices, items) { InvoiceData(suppliers, series, clients, invoices, items) }
+}
+
+private val zone: ZoneId get() = ZoneId.systemDefault()
+private fun dayToMillis(d: Long) = LocalDate.ofEpochDay(d).atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+private fun millisToDay(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate().toEpochDay()
+private val DATE = DateTimeFormatter.ofPattern("d. M. yyyy")
+internal fun fmtDay(d: Long): String = LocalDate.ofEpochDay(d).format(DATE)
+private fun todayDay() = LocalDate.now().toEpochDay()
+
+@Composable
+private fun stateColor(s: InvoiceState): Color = when (s) {
+    InvoiceState.DRAFT -> MaterialTheme.colorScheme.onSurfaceVariant
+    InvoiceState.UNPAID -> MaterialTheme.colorScheme.tertiary
+    InvoiceState.OVERDUE -> MaterialTheme.colorScheme.error
+    InvoiceState.PAID -> MaterialTheme.colorScheme.primary
+    InvoiceState.CANCELLED -> MaterialTheme.colorScheme.outline
+}
+
+@Composable
+private fun StateBadge(s: InvoiceState) {
+    val c = stateColor(s)
+    Text(s.label, color = c, style = MaterialTheme.typography.labelMedium,
+        modifier = Modifier.background(c.copy(alpha = 0.12f), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 2.dp))
+}
+
+private fun Invoice.title() = if (status == InvoiceStatus.DRAFT) "Koncept – ${kind.label.lowercase()}" else "${kind.label} $number"
+
+// ---------- seznam ----------
+
+@Composable
+fun InvoicesScreen(nav: NavController) {
+    val d = rememberInvoiceData()
+    val s = rememberSettings()
+    var filter by remember { mutableStateOf<InvoiceState?>(null) }
+    AppScaffold(
+        title = "Faktury", onBack = { nav.popBackStack() },
+        actions = {
+            IconButton(onClick = { nav.navigate(Routes.INVOICE_CLIENTS) }) { Icon(Icons.Default.People, "Odběratelé") }
+            IconButton(onClick = { nav.navigate(Routes.INVOICE_SETTINGS) }) { Icon(Icons.Default.Settings, "Nastavení fakturace") }
+        },
+        fab = {
+            if (d != null && d.suppliers.isNotEmpty()) FloatingActionButton(onClick = { nav.navigate(Routes.invoiceEdit()) }) {
+                Icon(Icons.Default.Add, "Nová faktura")
+            }
+        },
+    ) { padding ->
+        if (d == null) { Loading(); return@AppScaffold }
+        val t = todayDay()
+        val rows = d.invoices.map { it to InvoiceFlow.state(it, t) }
+        LazyColumn(Modifier.padding(padding), contentPadding = PaddingValues(bottom = 96.dp)) {
+            if (d.suppliers.isEmpty()) item {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Než vystavíš první fakturu, vyplň svoje údaje (dodavatele), účet pro platbu a číselnou řadu.")
+                    Button(onClick = { nav.navigate(Routes.INVOICE_SETTINGS) }) { Text("Nastavení fakturace") }
+                }
+            }
+            val allOpen = rows.filter { it.second == InvoiceState.UNPAID || it.second == InvoiceState.OVERDUE }
+            // dobropisy nejsou pohledávka: ukážou se zvlášť jako částka k vrácení
+            val open = allOpen.filter { it.first.kind != InvoiceKind.CREDIT_NOTE }
+            val refunds = allOpen.filter { it.first.kind == InvoiceKind.CREDIT_NOTE }
+            if (allOpen.isNotEmpty()) item {
+                Card(Modifier.fillMaxWidth().padding(16.dp, 8.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        fun sums(l: List<Pair<Invoice, InvoiceState>>) = l.groupBy { it.first.currency }
+                            .map { (cur, list) -> Money.format(list.sumOf { d.total(it.first) }, cur, s.decimalComma) }.joinToString(" + ")
+                        if (open.isNotEmpty()) Text("Neuhrazeno: ${sums(open)} (${open.size})", fontWeight = FontWeight.SemiBold)
+                        val overdue = open.filter { it.second == InvoiceState.OVERDUE }
+                        if (overdue.isNotEmpty()) Text("Po splatnosti: ${sums(overdue)} (${overdue.size})", color = MaterialTheme.colorScheme.error)
+                        if (refunds.isNotEmpty()) Text("K vrácení z dobropisů: ${sums(refunds).replace("-", "")} (${refunds.size})")
+                    }
+                }
+            }
+            if (rows.isNotEmpty()) item {
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(filter == null, { filter = null }, label = { Text("Vše") })
+                    listOf(InvoiceState.DRAFT, InvoiceState.UNPAID, InvoiceState.OVERDUE, InvoiceState.PAID, InvoiceState.CANCELLED).forEach { st ->
+                        val n = rows.count { it.second == st }
+                        if (n > 0) FilterChip(filter == st, { filter = if (filter == st) null else st }, label = { Text("${st.label} $n") })
+                    }
+                }
+            }
+            if (d.suppliers.isNotEmpty() && rows.isEmpty()) item {
+                Text("Zatím žádná faktura. Novou založíš tlačítkem +.", Modifier.padding(16.dp))
+            }
+            items(rows.filter { filter == null || it.second == filter }, key = { it.first.id }) { (inv, st) ->
+                ListItem(
+                    modifier = Modifier.clickable { nav.navigate(Routes.invoice(inv.id)) },
+                    headlineContent = { Text(d.clientName(inv)) },
+                    supportingContent = {
+                        Text(listOf(if (inv.status == InvoiceStatus.DRAFT) "Koncept" else inv.number,
+                            if (st == InvoiceState.PAID) "uhrazeno ${fmtDay(inv.paidDate!!)}" else "splatnost ${fmtDay(inv.dueDate)}").joinToString(" · "))
+                    },
+                    trailingContent = {
+                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(Money.format(d.total(inv), inv.currency, s.decimalComma), fontWeight = FontWeight.SemiBold)
+                            StateBadge(st)
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
+// ---------- úprava konceptu ----------
+
+private data class ItemRow(val name: String = "", val qty: String = "1", val unit: String = "", val price: String = "", val vat: Int = 21)
+
+private val VAT_RATES = listOf(21, 12, 0)
+private val INVOICE_CURRENCY_LIST = listOf("CZK", "EUR", "USD", "GBP", "PLN", "CHF")
+
+private fun qtyText(q: Double): String =
+    if (q == Math.floor(q)) q.toLong().toString() else q.toString().replace('.', ',')
+
+@Composable
+fun InvoiceEditScreen(nav: NavController, id: Long) {
+    val d = rememberInvoiceData()
+    if (d == null) { AppScaffold(title = "Faktura", onBack = { nav.popBackStack() }) { Loading() }; return }
+    val existing = d.invoices.firstOrNull { it.id == id }
+    val supplier0 = existing?.let(d::supplier) ?: d.suppliers.firstOrNull()
+    if ((id > 0 && existing == null) || supplier0 == null) { AppScaffold(title = "Faktura", onBack = { nav.popBackStack() }) { Loading() }; return }
+    if (existing != null && existing.status != InvoiceStatus.DRAFT) {
+        AppScaffold(title = "Faktura", onBack = { nav.popBackStack() }) { p ->
+            Text("Vystavená faktura se nedá upravit. Oprav ji dobropisem.", Modifier.padding(p).padding(16.dp))
+        }
+        return
+    }
+    InvoiceEditor(nav, d, existing, supplier0)
+}
+
+@Composable
+private fun InvoiceEditor(nav: NavController, d: InvoiceData, existing: Invoice?, supplier: InvoiceSupplier) {
+    val dao = LocalContainer.current.db.invoices()
+    val fin = rememberFinance()
+    val st = rememberSettings()
+    val ctx = rememberCalcContext()
+    val scope = rememberCoroutineScope()
+    val dc = st.decimalComma
+
+    var inv by remember {
+        mutableStateOf(existing ?: InvoiceFlow.draft(supplier, null, InvoiceFlow.defaultSeries(d.series, supplier.id, InvoiceKind.INVOICE), todayDay()))
+    }
+    val rows = remember {
+        mutableStateListOf<ItemRow>().apply {
+            val src = existing?.let { d.items(it.id) }.orEmpty()
+            if (src.isEmpty()) add(ItemRow(vat = if (supplier.vatPayer) 21 else 0))
+            else addAll(src.map { ItemRow(it.name, qtyText(it.quantity), it.unit, Money.toInput(it.unitPrice, inv.currency, dc), it.vatRate) })
+        }
+    }
+    var errors by remember { mutableStateOf<List<String>>(emptyList()) }
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    val client = inv.clientId?.let { d.clientById[it] }
+    val seriesForKind = d.series.filter { it.supplierId == supplier.id && it.kind == inv.kind }
+    val series = seriesForKind.firstOrNull { it.id == inv.seriesId }
+    val payable = remember(fin.accounts, fin.types) { PaymentAccounts.list(fin.accounts, fin.types) }
+
+    /** Řádky jako položky; null u řádku = neplatná cena nebo množství. */
+    fun parsed(): List<InvoiceItem?> = rows.map { r ->
+        val q = r.qty.replace(',', '.').replace(" ", "").toDoubleOrNull()
+        val p = if (r.price.isBlank()) null else evaluateAmount(r.price, inv.currency, ctx).minor
+        if (q == null || p == null) null
+        else InvoiceItem(invoiceId = inv.id, name = r.name.trim(), quantity = q, unit = r.unit.trim(), unitPrice = p,
+            vatRate = if (inv.vatMode == VatMode.NONE) 0 else r.vat)
+    }
+
+    fun save(issue: Boolean) {
+        val p = parsed()
+        val bad = p.withIndex().filter { it.value == null }.map { "Položka ${it.index + 1}: chybí nebo neplatná cena či množství" }
+        val items = p.filterNotNull()
+        val problems = bad + if (issue) InvoiceFlow.problems(inv, items, client, series) else emptyList()
+        errors = problems
+        if (problems.isNotEmpty()) return
+        val toSave = if (issue) InvoiceFlow.issue(inv, supplier, client!!, series!!, d.numbers(series.id, inv.id)) else inv
+        scope.launch {
+            val newId = dao.saveInvoice(toSave, items)
+            if (issue) nav.navigate(Routes.invoice(newId)) { popUpTo(Routes.INVOICES) }
+            else nav.popBackStack()
+        }
+    }
+
+    AppScaffold(
+        title = if (existing == null) "Nová faktura" else "Upravit koncept", onBack = { nav.popBackStack() },
+        actions = { if (existing != null) DeleteAction { confirmDelete = true } },
+    ) { padding ->
+        Column(Modifier.padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Dropdown("Druh", InvoiceKind.entries, inv.kind, { it.label }, { k ->
+                    inv = inv.copy(kind = k, seriesId = InvoiceFlow.defaultSeries(d.series, supplier.id, k)?.id)
+                }, Modifier.weight(1f))
+                Dropdown("Řada", seriesForKind, series, { it.name }, { inv = inv.copy(seriesId = it.id) }, Modifier.weight(1f),
+                    isError = series == null)
+            }
+            val clients = d.clients.filter { !it.archived || it.id == inv.clientId }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Dropdown("Odběratel", clients, client, { it.name }, { c ->
+                    inv = inv.copy(clientId = c.id, dueDate = inv.issueDate + InvoiceFlow.dueDays(supplier, c))
+                }, Modifier.weight(1f))
+                TextButton(onClick = { nav.navigate(Routes.clientEdit()) }) { Text("+ Nový") }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DateField(dayToMillis(inv.issueDate), { ms ->
+                    val day = millisToDay(ms)
+                    // splatnost se posune spolu s datem vystavení
+                    inv = inv.copy(issueDate = day, taxDate = if (inv.taxDate == inv.issueDate) day else inv.taxDate,
+                        dueDate = day + (inv.dueDate - inv.issueDate))
+                }, Modifier.weight(1f), label = "Vystaveno")
+                DateField(dayToMillis(inv.dueDate), { inv = inv.copy(dueDate = millisToDay(it)) }, Modifier.weight(1f), label = "Splatnost")
+            }
+            if (supplier.vatPayer) DateField(dayToMillis(inv.taxDate), { inv = inv.copy(taxDate = millisToDay(it)) }, Modifier.fillMaxWidth(),
+                label = "Datum zdanitelného plnění (DUZP)")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Dropdown("Měna", INVOICE_CURRENCY_LIST, inv.currency, { it }, { inv = inv.copy(currency = it) }, Modifier.weight(1f))
+                Dropdown("Úhrada", PaymentMethod.entries, inv.paymentMethod, { it.label }, { inv = inv.copy(paymentMethod = it) }, Modifier.weight(1f))
+            }
+            if (inv.paymentMethod == PaymentMethod.TRANSFER) {
+                val none = Account(id = -1, alias = "", name = "Žádný účet", typeId = 0, currency = "", color = 0)
+                val opts = listOf(none) + payable.map { it.first }
+                AccountDropdown("Účet pro platbu", opts, opts.firstOrNull { it.id == (inv.bankAccountId ?: -1) },
+                    { inv = inv.copy(bankAccountId = it.id.takeIf { id -> id > 0 }) }, Modifier.fillMaxWidth())
+                if (payable.isEmpty()) Text("Žádný účet s číslem účtu – nastav ho v Nastavení fakturace.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(inv.variableSymbol, { inv = inv.copy(variableSymbol = it.filter(Char::isDigit).take(10)) },
+                    label = { Text("Variabilní symbol") }, placeholder = { Text("= číslo faktury") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                OutlinedTextField(inv.orderNumber, { inv = inv.copy(orderNumber = it) }, label = { Text("Objednávka") }, singleLine = true,
+                    modifier = Modifier.weight(1f))
+            }
+            OutlinedTextField(inv.introText, { inv = inv.copy(introText = it) }, label = { Text("Text před položkami") },
+                modifier = Modifier.fillMaxWidth())
+
+            BlockTitle("Položky")
+            if (supplier.vatPayer) {
+                val modes = listOf(VatMode.WITHOUT_VAT, VatMode.WITH_VAT)
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    modes.forEachIndexed { i, m ->
+                        SegmentedButton(inv.vatMode == m, { inv = inv.copy(vatMode = m) }, SegmentedButtonDefaults.itemShape(i, modes.size)) { Text(m.label) }
+                    }
+                }
+            }
+            rows.forEachIndexed { i, r ->
+                OutlinedCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(r.name, { rows[i] = r.copy(name = it) }, label = { Text("Položka ${i + 1}") },
+                                modifier = Modifier.weight(1f))
+                            if (rows.size > 1) IconButton(onClick = { rows.removeAt(i) }) { Icon(Icons.Default.Close, "Odebrat položku") }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(r.qty, { rows[i] = r.copy(qty = it) }, label = { Text("Množství") }, singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
+                            OutlinedTextField(r.unit, { rows[i] = r.copy(unit = it) }, label = { Text("Jednotka") }, singleLine = true,
+                                placeholder = { Text("ks, hod") }, modifier = Modifier.weight(1f))
+                            if (inv.vatMode != VatMode.NONE)
+                                Dropdown("DPH", VAT_RATES, r.vat, { "$it %" }, { rows[i] = r.copy(vat = it) }, Modifier.weight(1f))
+                        }
+                        AmountField(r.price, { rows[i] = r.copy(price = it) }, inv.currency,
+                            if (inv.vatMode == VatMode.WITH_VAT) "Cena za jednotku s DPH" else "Cena za jednotku", Modifier.fillMaxWidth(),
+                            allowNegative = true, hint = "Záporná cena = sleva")
+                    }
+                }
+            }
+            TextButton(onClick = { rows.add(ItemRow(vat = rows.lastOrNull()?.vat ?: 21)) }) { Text("+ Přidat položku") }
+
+            val totals = InvoiceMath.totals(parsed().filterNotNull(), inv.vatMode)
+            TotalsBlock(totals, inv.vatMode, inv.currency, dc)
+
+            OutlinedTextField(inv.note, { inv = inv.copy(note = it) }, label = { Text("Poznámka pod položkami") }, modifier = Modifier.fillMaxWidth())
+            errors.forEach { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { save(issue = false) }, Modifier.weight(1f)) { Text("Uložit koncept") }
+                Button(onClick = { save(issue = true) }, Modifier.weight(1f)) { Text("Vystavit") }
+            }
+            Text("Vystavením se faktuře přidělí číslo a zmrazí se údaje dodavatele i odběratele. Pak už ji nepůjde upravit.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    if (confirmDelete && existing != null) ConfirmDialog("Smazat koncept?", "Koncept faktury se smaže i s položkami.", "Smazat",
+        { scope.launch { dao.deleteInvoice(existing); nav.popBackStack(Routes.INVOICES, false) } }, { confirmDelete = false })
+}
+
+@Composable
+private fun TotalsBlock(t: InvoiceMath.Totals, mode: VatMode, currency: String, dc: Boolean) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        @Composable
+        fun line(label: String, v: Long, bold: Boolean = false) = Row(Modifier.fillMaxWidth()) {
+            Text(label, Modifier.weight(1f), fontWeight = if (bold) FontWeight.Bold else null)
+            Text(Money.format(v, currency, dc), fontWeight = if (bold) FontWeight.Bold else null)
+        }
+        if (mode != VatMode.NONE) {
+            t.vatRows.forEach { r ->
+                line("Základ ${r.rate} %", r.base)
+                line("DPH ${r.rate} %", r.vat)
+            }
+            HorizontalDivider()
+        }
+        line("Celkem k úhradě", t.total, bold = true)
+    }
+}
+
+// ---------- detail ----------
+
+@Composable
+fun InvoiceDetailScreen(nav: NavController, id: Long) {
+    val d = rememberInvoiceData()
+    val fin = rememberFinance()
+    val st = rememberSettings()
+    val dao = LocalContainer.current.db.invoices()
+    val scope = rememberCoroutineScope()
+    val inv = d?.invoices?.firstOrNull { it.id == id }
+    if (d == null || inv == null) { AppScaffold(title = "Faktura", onBack = { nav.popBackStack() }) { Loading() }; return }
+    val dc = st.decimalComma
+    val state = InvoiceFlow.state(inv, todayDay())
+    val supplierLive = d.supplier(inv)
+    val supplierParty = InvoiceFlow.party(inv.supplierSnapshot) ?: supplierLive?.let(InvoiceParty::of)
+    val clientParty = InvoiceFlow.party(inv.clientSnapshot) ?: inv.clientId?.let { d.clientById[it] }?.let(InvoiceParty::of)
+    val items = d.items(inv.id)
+    val totals = InvoiceMath.totals(items, inv.vatMode)
+    val account = inv.bankAccountId?.let { fin.accountById[it] }
+    val payInfo = account?.let { a -> PaymentAccounts.of(a, fin.types.firstOrNull { it.id == a.typeId }) }
+    var paying by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf<String?>(null) }
+
+    fun openDraft(pair: Pair<Invoice, List<InvoiceItem>>) = scope.launch {
+        val newId = dao.saveInvoice(pair.first, pair.second)
+        nav.navigate(Routes.invoiceEdit(newId))
+    }
+
+    AppScaffold(title = inv.title(), onBack = { nav.popBackStack() }) { padding ->
+        Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(clientParty?.name ?: "Bez odběratele", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        StateBadge(state)
+                    }
+                    Text(Money.format(totals.total, inv.currency, dc), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text("Vystaveno ${fmtDay(inv.issueDate)} · splatnost ${fmtDay(inv.dueDate)}" +
+                        (inv.paidDate?.let { " · uhrazeno ${fmtDay(it)}" } ?: ""), style = MaterialTheme.typography.bodySmall)
+                    if (supplierParty?.vatPayer == true) Text("DUZP ${fmtDay(inv.taxDate)}", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (inv.status == InvoiceStatus.DRAFT) {
+                    Button(onClick = { nav.navigate(Routes.invoiceEdit(inv.id)) }) { Text("Upravit a vystavit") }
+                    OutlinedButton(onClick = { confirm = "delete" }) { Text("Smazat") }
+                }
+                if (inv.status == InvoiceStatus.ISSUED) {
+                    if (inv.paidDate == null) Button(onClick = { paying = true }) { Text("Uhrazeno") }
+                    else OutlinedButton(onClick = { scope.launch { dao.updateInvoice(inv.copy(paidDate = null)) } }) { Text("Zrušit úhradu") }
+                    if (inv.kind != InvoiceKind.CREDIT_NOTE) OutlinedButton(onClick = {
+                        openDraft(InvoiceFlow.creditNote(inv, items, InvoiceFlow.defaultSeries(d.series, inv.supplierId, InvoiceKind.CREDIT_NOTE), todayDay()))
+                    }) { Text("Dobropis") }
+                    if (inv.paidDate == null) OutlinedButton(onClick = { confirm = "cancel" }) { Text("Stornovat") }
+                }
+                if (inv.status != InvoiceStatus.DRAFT) OutlinedButton(onClick = { openDraft(InvoiceFlow.duplicate(inv, items, todayDay())) }) { Text("Kopie") }
+            }
+
+            val qr = if (inv.paymentMethod == PaymentMethod.TRANSFER && payInfo != null && payInfo.iban.isNotBlank() && totals.total > 0 &&
+                state != InvoiceState.PAID && state != InvoiceState.CANCELLED)
+                Spayd.build(payInfo.iban, payInfo.swift, totals.total, inv.currency, inv.variableSymbol.ifBlank { inv.number }, inv.dueDate,
+                    "Faktura ${inv.number}".trim(), supplierParty?.name.orEmpty())
+            else null
+            if (qr != null) {
+                val bmp = remember(qr) { runCatching { qrBitmap(qr, 600).asImageBitmap() }.getOrNull() }
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (bmp != null) {
+                        Image(bmp, "QR platba", Modifier.size(200.dp))
+                        Text("QR Platba", style = MaterialTheme.typography.labelMedium)
+                    } else Text("QR platbu se nepodařilo ověřit, proto se nezobrazuje.", color = MaterialTheme.colorScheme.error)
+                }
+            }
+
+            BlockTitle("Platba")
+            Text(listOfNotNull(
+                inv.paymentMethod.label,
+                payInfo?.let { listOf(it.accountNumber, it.iban.chunked(4).joinToString(" ")).filter(String::isNotBlank).joinToString(" · ") },
+                (inv.variableSymbol.ifBlank { null } ?: inv.number.ifBlank { null })?.let { "VS $it" },
+                inv.orderNumber.ifBlank { null }?.let { "objednávka $it" },
+            ).joinToString("\n"))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                PartyBlock("Dodavatel", supplierParty, Modifier.weight(1f))
+                PartyBlock("Odběratel", clientParty, Modifier.weight(1f))
+            }
+
+            BlockTitle("Položky")
+            if (inv.introText.isNotBlank()) Text(inv.introText)
+            totals.lines.forEach { l ->
+                Row(Modifier.fillMaxWidth()) {
+                    Column(Modifier.weight(1f)) {
+                        Text(l.item.name)
+                        Text("${qtyText(l.item.quantity)} ${l.item.unit} × ${Money.format(l.item.unitPrice, inv.currency, dc)}" +
+                            if (inv.vatMode != VatMode.NONE) " · DPH ${l.item.vatRate} %" else "",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(Money.format(if (inv.vatMode == VatMode.WITH_VAT) l.total else l.base, inv.currency, dc), textAlign = TextAlign.End)
+                }
+            }
+            HorizontalDivider()
+            TotalsBlock(totals, inv.vatMode, inv.currency, dc)
+            if (supplierParty?.vatPayer == false) Text("Nejsem plátce DPH.", style = MaterialTheme.typography.bodySmall)
+            if (inv.note.isNotBlank()) Text(inv.note)
+            if (inv.status == InvoiceStatus.DRAFT) Text("Koncept – údaje odběratele a dodavatele se zmrazí až při vystavení.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+
+    if (paying) {
+        var day by remember { mutableStateOf(dayToMillis(todayDay())) }
+        AlertDialog(
+            onDismissRequest = { paying = false },
+            title = { Text("Faktura uhrazena") },
+            text = { DateField(day, { day = it }, Modifier.fillMaxWidth(), label = "Datum úhrady") },
+            confirmButton = {
+                TextButton(onClick = { scope.launch { dao.updateInvoice(inv.copy(paidDate = millisToDay(day))) }; paying = false }) { Text("Uložit") }
+            },
+            dismissButton = { TextButton(onClick = { paying = false }) { Text("Zrušit") } },
+        )
+    }
+    when (confirm) {
+        "delete" -> ConfirmDialog("Smazat koncept?", "Koncept faktury se smaže i s položkami.", "Smazat",
+            { scope.launch { dao.deleteInvoice(inv); nav.popBackStack() } }, { confirm = null })
+        "cancel" -> ConfirmDialog("Stornovat fakturu?",
+            "Faktura ${inv.number} zůstane v evidenci jako stornovaná (číslo se nepoužije znovu). " +
+                "Pokud už ji odběratel dostal a zaúčtoval, vystav raději dobropis.", "Stornovat",
+            { scope.launch { dao.updateInvoice(inv.copy(status = InvoiceStatus.CANCELLED)) }; confirm = null }, { confirm = null })
+    }
+}
+
+@Composable
+private fun BlockTitle(text: String) =
+    Text(text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(top = 8.dp))
+
+@Composable
+private fun PartyBlock(title: String, p: InvoiceParty?, modifier: Modifier) {
+    Column(modifier) {
+        Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        if (p == null) { Text("—"); return@Column }
+        Text(p.name, fontWeight = FontWeight.SemiBold)
+        listOf(p.street, listOf(p.zip, p.city).filter(String::isNotBlank).joinToString(" "), p.country.takeIf { it != "CZ" }.orEmpty(),
+            p.ico.ifBlank { null }?.let { "IČ $it" }.orEmpty(), p.dic.ifBlank { null }?.let { "DIČ $it" }.orEmpty())
+            .filter { it.isNotBlank() }.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+    }
+}

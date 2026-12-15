@@ -106,10 +106,13 @@ fun MoreScreen(nav: NavController) {
             MoreItem("Najít opakované platby", "Pravidelné pohyby z historie, ze kterých jde udělat plán", Icons.Default.EventRepeat) { nav.navigate(Routes.RECURRING) }
 
             SectionTitle("Fakturace")
+            MoreItem("Faktury", "Vystavení, úhrady, QR platba, dobropisy", Icons.Default.Description) {
+                nav.navigate(Routes.INVOICES)
+            }
             MoreItem("Odběratelé", "Klienti pro faktury, načtení údajů z ARES podle IČ", Icons.Default.People) {
                 nav.navigate(Routes.INVOICE_CLIENTS)
             }
-            MoreItem("Nastavení fakturace", "Dodavatel, plátce DPH, bankovní účty, číselné řady", Icons.Default.Description) {
+            MoreItem("Nastavení fakturace", "Dodavatel, plátce DPH, účty pro platbu, číselné řady", Icons.Default.Tune) {
                 nav.navigate(Routes.INVOICE_SETTINGS)
             }
 

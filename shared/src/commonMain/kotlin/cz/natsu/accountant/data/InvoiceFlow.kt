@@ -1,0 +1,119 @@
+package cz.natsu.accountant.data
+
+import cz.natsu.accountant.money.Money
+import cz.natsu.accountant.num.*
+import cz.natsu.accountant.time.*
+import kotlinx.serialization.json.Json
+
+/** Stav faktury pro seznam a filtry (z [Invoice.status], úhrady a splatnosti). */
+enum class InvoiceState(val label: String) {
+    DRAFT("Koncept"), UNPAID("Neuhrazená"), OVERDUE("Po splatnosti"), PAID("Uhrazená"), CANCELLED("Stornovaná")
+}
+
+/** Životní cyklus faktury: koncept → vystavení → úhrada / storno, dobropis, kopie. */
+object InvoiceFlow {
+    private val JSON = Json { ignoreUnknownKeys = true; encodeDefaults = false }
+
+    fun state(inv: Invoice, today: Long): InvoiceState = when {
+        inv.status == InvoiceStatus.DRAFT -> InvoiceState.DRAFT
+        inv.status == InvoiceStatus.CANCELLED -> InvoiceState.CANCELLED
+        inv.paidDate != null -> InvoiceState.PAID
+        inv.dueDate < today -> InvoiceState.OVERDUE
+        else -> InvoiceState.UNPAID
+    }
+
+    fun dueDays(supplier: InvoiceSupplier, client: InvoiceClient?): Int = client?.dueDays ?: supplier.dueDays
+
+    /** Nový koncept s výchozími hodnotami dodavatele (a odběratele). */
+    fun draft(
+        supplier: InvoiceSupplier, client: InvoiceClient?, series: InvoiceSeries?, today: Long,
+        kind: InvoiceKind = series?.kind ?: InvoiceKind.INVOICE,
+    ) = Invoice(
+        kind = kind, supplierId = supplier.id, seriesId = series?.id, clientId = client?.id,
+        issueDate = today, taxDate = today, dueDate = today + dueDays(supplier, client),
+        currency = supplier.currency, vatMode = if (supplier.vatPayer) VatMode.WITHOUT_VAT else VatMode.NONE,
+        bankAccountId = supplier.defaultAccountId,
+    )
+
+    /** Výchozí řada pro druh dokladu: označená jako výchozí, jinak první toho druhu. */
+    fun defaultSeries(all: List<InvoiceSeries>, supplierId: Long, kind: InvoiceKind): InvoiceSeries? =
+        all.filter { it.supplierId == supplierId && it.kind == kind }.let { l -> l.firstOrNull { it.isDefault } ?: l.firstOrNull() }
+
+    /** Co brání vystavení (prázdné = jde vystavit). */
+    fun problems(inv: Invoice, items: List<InvoiceItem>, client: InvoiceClient?, series: InvoiceSeries?): List<String> = buildList {
+        if (client == null) add("Vyber odběratele")
+        if (series == null) add("Vyber číselnou řadu")
+        if (items.isEmpty()) add("Přidej aspoň jednu položku")
+        if (items.any { it.name.isBlank() }) add("Každá položka musí mít název")
+        if (inv.dueDate < inv.issueDate) add("Splatnost je před datem vystavení")
+        if (inv.kind != InvoiceKind.CREDIT_NOTE && InvoiceMath.totals(items, inv.vatMode).total < 0) add("Celková částka je záporná")
+    }
+
+    /**
+     * Vystavení: přidělí číslo z řady (podle data vystavení), variabilní symbol (když není vyplněný)
+     * a zmrazí údaje dodavatele a odběratele.
+     */
+    fun issue(inv: Invoice, supplier: InvoiceSupplier, client: InvoiceClient, series: InvoiceSeries, existingNumbers: Collection<String>): Invoice {
+        val d = dateOfEpochDay(inv.issueDate)
+        val number = InvoiceNumbering.next(series.format, existingNumbers, d.year, d.monthValue)
+        return inv.copy(
+            status = InvoiceStatus.ISSUED, number = number, seriesId = series.id, kind = series.kind,
+            variableSymbol = inv.variableSymbol.ifBlank { InvoiceNumbering.variableSymbol(number) },
+            supplierSnapshot = JSON.encodeToString(InvoiceParty.serializer(), InvoiceParty.of(supplier)),
+            clientSnapshot = JSON.encodeToString(InvoiceParty.serializer(), InvoiceParty.of(client)),
+        )
+    }
+
+    /** Zmrazené údaje strany z vystavené faktury; u konceptu null. */
+    fun party(snapshot: String): InvoiceParty? =
+        snapshot.takeIf { it.isNotBlank() }?.let { runCatching { JSON.decodeFromString(InvoiceParty.serializer(), it) }.getOrNull() }
+
+    /** Koncept dobropisu k vystavené faktuře: stejné položky se zápornou cenou. */
+    fun creditNote(original: Invoice, items: List<InvoiceItem>, series: InvoiceSeries?, today: Long): Pair<Invoice, List<InvoiceItem>> =
+        original.copy(
+            id = 0, kind = InvoiceKind.CREDIT_NOTE, status = InvoiceStatus.DRAFT, seriesId = series?.id, number = "",
+            issueDate = today, taxDate = today, dueDate = today + (original.dueDate - original.issueDate).coerceAtLeast(0),
+            variableSymbol = "", relatedInvoiceId = original.id, paidDate = null, supplierSnapshot = "", clientSnapshot = "",
+            introText = (if (original.vatMode == VatMode.NONE) "Opravný doklad" else "Opravný daňový doklad") + " k faktuře ${original.number}", createdAt = nowMillis(),
+        ) to items.map { it.copy(id = 0, invoiceId = 0, unitPrice = -it.unitPrice) }
+
+    /** Koncept jako kopie jiné faktury s novými daty. */
+    fun duplicate(original: Invoice, items: List<InvoiceItem>, today: Long): Pair<Invoice, List<InvoiceItem>> =
+        original.copy(
+            id = 0, status = InvoiceStatus.DRAFT, number = "", issueDate = today, taxDate = today,
+            dueDate = today + (original.dueDate - original.issueDate).coerceAtLeast(0), variableSymbol = "", relatedInvoiceId = null,
+            paidDate = null, supplierSnapshot = "", clientSnapshot = "", createdAt = nowMillis(),
+        ) to items.map { it.copy(id = 0, invoiceId = 0) }
+}
+
+/**
+ * QR Platba (SPAYD 1.0, standard České bankovní asociace). Hodnoty nesmí obsahovat „*“
+ * (oddělovač), proto se nahradí; zpráva max. 60 znaků, jméno příjemce 35.
+ */
+object Spayd {
+    private const val FROM = "áčďéěíňóřšťúůýžäëöüľĺŕôÁČĎÉĚÍŇÓŘŠŤÚŮÝŽÄËÖÜĽĹŔÔ"
+    private const val TO = "acdeeinorstuuyzaeoullroACDEEINORSTUUYZAEOULLRO"
+
+    /** Bez diakritiky a jen ASCII: bankovní aplikace pak QR čtou spolehlivě. */
+    fun ascii(s: String) = s.map { c -> FROM.indexOf(c).let { if (it >= 0) TO[it] else c } }
+        .filter { it.code in 32..126 }.joinToString("")
+
+    private fun clean(s: String, max: Int) = ascii(s.replace("*", "").replace("\n", " ")).trim().take(max)
+
+    fun build(
+        iban: String, swift: String = "", amountMinor: Long, currency: String, variableSymbol: String = "",
+        dueDate: Long? = null, message: String = "", recipient: String = "",
+    ): String = buildList {
+        add("SPD"); add("1.0")
+        add("ACC:" + iban.replace(" ", "").uppercase() + if (swift.isNotBlank()) "+" + swift.trim().uppercase() else "")
+        if (amountMinor > 0) add("AM:" + Money.fromMinor(amountMinor, currency).dSetScale(2, Rounding.HALF_UP).dPlain())
+        add("CC:" + currency.uppercase())
+        variableSymbol.filter(Char::isDigit).take(10).takeIf { it.isNotEmpty() }?.let { add("X-VS:$it") }
+        dueDate?.let { d ->
+            val x = dateOfEpochDay(d)
+            add("DT:" + x.year.toString().padStart(4, '0') + x.monthValue.toString().padStart(2, '0') + x.dayOfMonth.toString().padStart(2, '0'))
+        }
+        clean(message, 60).takeIf { it.isNotEmpty() }?.let { add("MSG:$it") }
+        clean(recipient, 35).takeIf { it.isNotEmpty() }?.let { add("RN:$it") }
+    }.joinToString("*")
+}

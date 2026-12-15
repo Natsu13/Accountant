@@ -71,10 +71,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.EncodeHintType
-import com.google.zxing.qrcode.QRCodeWriter
-import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import cz.natsu.accountant.sync.ApiException
 import cz.natsu.accountant.sync.SyncApi
 import cz.natsu.accountant.sync.SyncAuth
@@ -513,8 +509,7 @@ private fun RecoverForm(auth: SyncAuth, server: String, lastEmail: String?, onDo
 // ---------- klíč pro obnovení ----------
 
 fun qrBitmap(text: String, size: Int): Bitmap {
-    val m = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, size, size,
-        mapOf(EncodeHintType.MARGIN to 1, EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M))
+    val m = cz.natsu.accountant.data.QrCodes.encode(text, size)
     val px = IntArray(size * size) { if (m[it % size, it / size]) android.graphics.Color.BLACK else android.graphics.Color.WHITE }
     return Bitmap.createBitmap(px, size, size, Bitmap.Config.ARGB_8888)
 }

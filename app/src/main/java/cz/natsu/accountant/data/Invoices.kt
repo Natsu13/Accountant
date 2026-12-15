@@ -15,6 +15,7 @@ interface InvoiceDao {
     @Query("SELECT * FROM invoice_clients ORDER BY archived, name COLLATE NOCASE") fun observeClients(): Flow<List<InvoiceClient>>
     @Query("SELECT * FROM invoices ORDER BY issueDate DESC, id DESC") fun observeInvoices(): Flow<List<Invoice>>
     @Query("SELECT * FROM invoice_items WHERE invoiceId = :invoiceId ORDER BY sortOrder, id") suspend fun items(invoiceId: Long): List<InvoiceItem>
+    @Query("SELECT * FROM invoice_items ORDER BY sortOrder, id") fun observeAllItems(): Flow<List<InvoiceItem>>
 
     @Insert suspend fun insertSupplier(v: InvoiceSupplier): Long
     @Update suspend fun updateSupplier(v: InvoiceSupplier)
