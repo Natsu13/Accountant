@@ -60,7 +60,9 @@ private val TABLE_LABELS = mapOf(
     "notes" to "Poznámka", "planned" to "Plánovaný pohyb", "transactions" to "Pohyb", "transaction_items" to "Položka pohybu",
     "debt_imports" to "Import dluhů", "debt_items" to "Dluh", "debt_sub_items" to "Položka dluhu", "debt_history" to "Historie dluhu",
     "planned_sub_items" to "Položka plánu", "planned_exceptions" to "Výjimka plánu", "planned_price_changes" to "Změna ceny plánu",
-    "goals" to "Spořicí cíl", "dashboard_widgets" to "Dlaždice přehledu", SharedSync.COLLECTION to "Nastavení",
+    "goals" to "Spořicí cíl", "dashboard_widgets" to "Dlaždice přehledu",
+    "invoice_suppliers" to "Dodavatel (faktury)", "invoice_series" to "Číselná řada",
+    "invoice_clients" to "Odběratel", "invoices" to "Faktura", "invoice_items" to "Položka faktury", SharedSync.COLLECTION to "Nastavení",
 )
 
 private fun bytes(n: Long): String = when {

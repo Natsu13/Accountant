@@ -126,6 +126,11 @@ class RecordModel {
             "planned_price_changes" to PlannedPriceChange.serializer(),
             "goals" to Goal.serializer(),
             "dashboard_widgets" to DashboardWidget.serializer(),
+            "invoice_suppliers" to InvoiceSupplier.serializer(),
+            "invoice_series" to InvoiceSeries.serializer(),
+            "invoice_clients" to InvoiceClient.serializer(),
+            "invoices" to Invoice.serializer(),
+            "invoice_items" to InvoiceItem.serializer(),
         )
     }
 }

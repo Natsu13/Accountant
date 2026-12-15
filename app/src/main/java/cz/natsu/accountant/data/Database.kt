@@ -110,8 +110,9 @@ interface CategoryDao {
         AccountType::class, Account::class, Transaction::class, TransactionItem::class, Category::class,
         Person::class, DebtItem::class, DebtSubItem::class, DebtHistory::class, DebtImport::class,
         PlannedPayment::class, PlannedSubItem::class, PlannedException::class, PlannedPriceChange::class, cz.natsu.accountant.rates.RatePoint::class, Note::class, DashboardWidget::class, Goal::class,
+        InvoiceSupplier::class, InvoiceSeries::class, InvoiceClient::class, Invoice::class, InvoiceItem::class,
     ],
-    version = 21,
+    version = 22,
     autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5),
         AutoMigration(from = 5, to = 6),
@@ -129,6 +130,7 @@ interface CategoryDao {
         AutoMigration(from = 17, to = 18), // spořicí cíle
         AutoMigration(from = 18, to = 19), // množství a jednotka u položek
         AutoMigration(from = 19, to = 20), // plánované převody, navázání na jiný plán
+        AutoMigration(from = 21, to = 22), // fakturace
     ],
 )
 @TypeConverters(Converters::class)
@@ -144,6 +146,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun notes(): NoteDao
     abstract fun dashboard(): DashboardDao
     abstract fun goals(): GoalDao
+    abstract fun invoices(): InvoiceDao
 
     companion object {
         fun create(context: Context): AppDatabase =

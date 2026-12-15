@@ -263,5 +263,10 @@
             "createdAt": 1790000000000
         }
     ],
+    "invoiceSuppliers": [],
+    "invoiceSeries": [],
+    "invoiceClients": [],
+    "invoices": [],
+    "invoiceItems": [],
     "receipts": {}
 }

@@ -12,6 +12,7 @@ object SyncSchema {
         "debt_imports", "debt_items", "debt_sub_items", "debt_history",
         "planned_sub_items", "planned_exceptions", "planned_price_changes",
         "goals", "dashboard_widgets",
+        "invoice_suppliers", "invoice_series", "invoice_clients", "invoices", "invoice_items",
     ) // shodu s SyncMeta.TABLES (triggery v aplikaci) hlídá SyncEngine
 
     /** tabulka → (sloupec → cílová tabulka) */
@@ -33,6 +34,13 @@ object SyncSchema {
         "planned_exceptions" to mapOf("plannedId" to "planned"),
         "planned_price_changes" to mapOf("plannedId" to "planned"),
         "goals" to mapOf("accountId" to "accounts"),
+        "invoice_suppliers" to mapOf("defaultAccountId" to "accounts"),
+        "invoice_series" to mapOf("supplierId" to "invoice_suppliers"),
+        "invoices" to mapOf(
+            "supplierId" to "invoice_suppliers", "seriesId" to "invoice_series", "clientId" to "invoice_clients",
+            "bankAccountId" to "accounts", "relatedInvoiceId" to "invoices",
+        ),
+        "invoice_items" to mapOf("invoiceId" to "invoices"),
     )
 
     /** Klíče v JSON sloupci `dashboard_widgets.config`, které odkazují na řádky. */

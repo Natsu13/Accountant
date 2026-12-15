@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Flag
@@ -102,6 +103,11 @@ fun MoreScreen(nav: NavController) {
             MoreItem("Rozpočty", "Měsíční limity výdajů podle kategorií", Icons.Default.Savings) { nav.navigate(Routes.BUDGETS) }
             MoreItem("Spořicí cíle", "Na co šetříš, kolik měsíčně a kdy to bude", Icons.Default.Flag) { nav.navigate(Routes.GOALS) }
             MoreItem("Najít opakované platby", "Pravidelné pohyby z historie, ze kterých jde udělat plán", Icons.Default.EventRepeat) { nav.navigate(Routes.RECURRING) }
+
+            SectionTitle("Fakturace")
+            MoreItem("Nastavení fakturace", "Dodavatel, plátce DPH, bankovní účty, číselné řady", Icons.Default.Description) {
+                nav.navigate(Routes.INVOICE_SETTINGS)
+            }
 
             SectionTitle("Přehledy")
             MoreItem("Výhled zůstatku", "Kolik budeš mít za měsíc až rok, nejnižší bod", Icons.AutoMirrored.Filled.ShowChart) {

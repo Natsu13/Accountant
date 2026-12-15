@@ -38,12 +38,18 @@ data class Backup(
     val notes: List<Note> = emptyList(),
     val dashboard: List<DashboardWidget> = emptyList(),
     val goals: List<Goal> = emptyList(),
+    val invoiceSuppliers: List<InvoiceSupplier> = emptyList(),
+    val invoiceSeries: List<InvoiceSeries> = emptyList(),
+    val invoiceClients: List<InvoiceClient> = emptyList(),
+    val invoices: List<Invoice> = emptyList(),
+    val invoiceItems: List<InvoiceItem> = emptyList(),
     /** Jen starší exporty v1/v2: fotky účtenek v Base64 (nové jsou v ZIPu zvlášť). */
     val receipts: Map<String, String> = emptyMap(),
 ) {
     val summary: String
         get() = "účtů ${accounts.size}, pohybů ${transactions.size}, lidí ${persons.size}, " +
-            "položek dluhů ${debtItems.size}, plánovaných ${planned.size}, poznámek ${notes.size}"
+            "položek dluhů ${debtItems.size}, plánovaných ${planned.size}, poznámek ${notes.size}" +
+            if (invoices.isEmpty()) "" else ", faktur ${invoices.size}"
 }
 
 @Dao
@@ -102,6 +108,7 @@ class BackupFile(val data: Backup, val images: Map<String, ByteArray>) {
 
 class BackupManager(private val db: AppDatabase, private val receiptsDir: java.io.File) {
     private val dao = db.backup()
+    private val inv = db.invoices()
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true; encodeDefaults = true }
 
     companion object {
@@ -117,6 +124,8 @@ class BackupManager(private val db: AppDatabase, private val receiptsDir: java.i
             persons = dao.persons(), debtItems = dao.debtItems(), debtSubItems = dao.debtSubItems(),
             debtHistory = dao.debtHistory(), debtImports = dao.debtImports(), planned = dao.planned(), plannedSubItems = dao.plannedSubItems(),
             plannedExceptions = dao.plannedExceptions(), priceChanges = dao.priceChanges(), notes = db.notes().all(), dashboard = db.dashboard().all(), goals = db.goals().all(),
+            invoiceSuppliers = inv.allSuppliers(), invoiceSeries = inv.allSeries(),
+            invoiceClients = inv.allClients(), invoices = inv.allInvoices(), invoiceItems = inv.allItems(),
         )
     }
 
@@ -191,6 +200,7 @@ class BackupManager(private val db: AppDatabase, private val receiptsDir: java.i
     private suspend fun restoreData(b: Backup) = db.withTransaction {
         db.notes().clear()
         db.goals().clear()
+        inv.clearAll()
         db.dashboard().clear()
         dao.clearPriceChanges(); dao.clearPlannedExceptions(); dao.clearPlannedSubItems(); dao.clearPlanned()
         dao.clearDebtImports(); dao.clearDebtHistory(); dao.clearDebtSubItems(); dao.clearDebtItems(); dao.clearPersons()
@@ -208,6 +218,8 @@ class BackupManager(private val db: AppDatabase, private val receiptsDir: java.i
         dao.insertPriceChanges(b.priceChanges)
         db.notes().insertAll(b.notes)
         db.goals().insertAll(b.goals)
+        inv.insertSuppliers(b.invoiceSuppliers); inv.insertSeriesAll(b.invoiceSeries)
+        inv.insertClients(b.invoiceClients); inv.insertInvoices(b.invoices); inv.insertItems(b.invoiceItems)
         if (b.dashboard.isEmpty()) db.dashboard().seedIfEmpty() else db.dashboard().insertAll(b.dashboard)
     }
 }
