@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Savings
@@ -105,6 +106,9 @@ fun MoreScreen(nav: NavController) {
             MoreItem("Najít opakované platby", "Pravidelné pohyby z historie, ze kterých jde udělat plán", Icons.Default.EventRepeat) { nav.navigate(Routes.RECURRING) }
 
             SectionTitle("Fakturace")
+            MoreItem("Odběratelé", "Klienti pro faktury, načtení údajů z ARES podle IČ", Icons.Default.People) {
+                nav.navigate(Routes.INVOICE_CLIENTS)
+            }
             MoreItem("Nastavení fakturace", "Dodavatel, plátce DPH, bankovní účty, číselné řady", Icons.Default.Description) {
                 nav.navigate(Routes.INVOICE_SETTINGS)
             }

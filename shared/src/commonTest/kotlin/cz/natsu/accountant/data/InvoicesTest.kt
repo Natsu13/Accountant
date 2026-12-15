@@ -77,6 +77,18 @@ class InvoicesTest {
         assertEquals("SK3112000000198742637541", list[1].second.iban)
     }
 
+    @Test fun invoiceFieldsForType() {
+        val cash = AccountType(id = 2, name = "Hotovost", icon = "cash")
+        val bank = AccountType(id = 3, name = "Moje banka", icon = "other", fields = listOf(FieldDef("cislo_uctu", "Poznámka")))
+        assertFalse(PaymentAccounts.looksLikeBank(cash))
+        assertTrue(PaymentAccounts.looksLikeBank(bank))
+        val b2 = PaymentAccounts.withInvoiceFields(bank, swift = true)
+        assertEquals(listOf("cislo_uctu", "cislo_uctu2", "swift"), b2.fields.map { it.key })
+        assertTrue(PaymentAccounts.hasAccountField(b2) && PaymentAccounts.hasSwiftField(b2))
+        assertEquals(b2, PaymentAccounts.withInvoiceFields(b2, swift = true))
+        assertEquals(1, PaymentAccounts.withInvoiceFields(cash, swift = false).fields.size)
+    }
+
     @Test fun czechIban() {
         assertEquals("CZ6508000000192000145399", CzechIban.fromAccount("19-2000145399/0800"))
         assertEquals("CZ6508000000192000145399", CzechIban.fromAccount("19 - 2000145399 / 0800".replace(" ", "")))

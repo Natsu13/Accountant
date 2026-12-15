@@ -178,6 +178,28 @@ object PaymentAccounts {
         return Info(number, iban, swift)
     }
 
+    private fun isSwift(f: FieldDef) = (f.label + " " + f.key).lowercase().let { "swift" in it || "bic" in it }
+    fun hasAccountField(t: AccountType) = t.fields.any { it.kind == FieldKind.ACCOUNT_NUMBER }
+    fun hasSwiftField(t: AccountType) = t.fields.any { isSwift(it) }
+
+    /** Typ, který vypadá jako bankovní účet (ikona banky / spoření, pole „Banka“, název s „účet“ nebo „bank“). */
+    fun looksLikeBank(t: AccountType): Boolean {
+        val n = t.name.lowercase()
+        return t.icon in setOf("bank", "savings") || t.fields.any { it.key == "banka" || it.label.lowercase() == "banka" } ||
+            "účet" in n || "ucet" in n || "bank" in n
+    }
+
+    /** Typ s doplněnými poli pro faktury: „Číslo účtu / IBAN“, a když [swift], i „SWIFT / BIC“. Existující pole zůstanou. */
+    fun withInvoiceFields(t: AccountType, swift: Boolean): AccountType {
+        val keys = t.fields.map { it.key }.toMutableSet()
+        fun key(base: String) = generateSequence(1) { it + 1 }.map { if (it == 1) base else "$base$it" }.first { it !in keys }.also { keys += it }
+        val add = buildList {
+            if (!hasAccountField(t)) add(FieldDef(key("cislo_uctu"), "Číslo účtu / IBAN", FieldKind.ACCOUNT_NUMBER))
+            if (swift && !hasSwiftField(t)) add(FieldDef(key("swift"), "SWIFT / BIC"))
+        }
+        return if (add.isEmpty()) t else t.copy(fields = t.fields + add)
+    }
+
     /** Účty pro výběr na faktuře (nearchivované, s číslem účtu nebo IBAN). */
     fun list(accounts: List<Account>, types: List<AccountType>): List<Pair<Account, Info>> {
         val byId = types.associateBy { it.id }

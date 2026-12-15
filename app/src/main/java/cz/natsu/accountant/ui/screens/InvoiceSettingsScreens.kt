@@ -19,6 +19,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -71,6 +72,7 @@ fun InvoiceSettingsScreen(nav: NavController) {
         if (suppliers == null) { Loading(); return@AppScaffold }
         val sup = suppliers.firstOrNull()
         var editSeries by remember { mutableStateOf<InvoiceSeries?>(null) }
+        var fieldsDialog by remember { mutableStateOf(false) }
         Column(Modifier.padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             SectionTitle("Dodavatel")
             SupplierForm(sup) { s ->
@@ -97,10 +99,11 @@ fun InvoiceSettingsScreen(nav: NavController) {
             Text(
                 (if (payable.isEmpty()) "Zatím žádný účet nejde použít. " else "Klepnutím vybereš výchozí účet. ") +
                     "Na fakturu jde účet, jehož typ má pole druhu „Číslo účtu / IBAN“ a to je vyplněné (např. typ Bankovní účet). " +
-                    "IBAN se dopočítá z čísla účtu. SWIFT se vezme z pole, které se jmenuje „SWIFT“ nebo „BIC“ – přidáš ho v Typech účtů.",
+                    "IBAN se dopočítá z čísla účtu. SWIFT se vezme z pole, které se jmenuje „SWIFT“ nebo „BIC“.",
                 Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            TextButton(onClick = { fieldsDialog = true }, Modifier.padding(horizontal = 8.dp)) { Text("Doplnit pole typům účtů…") }
 
             SectionTitle("Číselné řady")
             val today = LocalDate.now()
@@ -119,6 +122,7 @@ fun InvoiceSettingsScreen(nav: NavController) {
             }
         }
         editSeries?.let { s -> SeriesDialog(s, series) { editSeries = null } }
+        if (fieldsDialog) InvoiceFieldsDialog(nav) { fieldsDialog = false }
     }
 }
 
@@ -182,6 +186,77 @@ private fun SupplierForm(existing: InvoiceSupplier?, onSave: (InvoiceSupplier) -
             onSave(f.copy(name = f.name.trim(), ico = f.ico.padStart(if (f.ico.isEmpty()) 0 else 8, '0'), dueDays = dueDays.toInt()))
         }) { Text(if (existing == null) "Uložit dodavatele" else "Uložit změny") }
     }
+}
+
+/**
+ * Doplní vybraným typům účtů pole „Číslo účtu / IBAN“ (a volitelně „SWIFT / BIC“). Předvybere typy, které vypadají
+ * jako bankovní a pole nemají. Pod tím účty, které pole mají, ale číslo v nich chybí.
+ */
+@Composable
+private fun InvoiceFieldsDialog(nav: NavController, onDismiss: () -> Unit) {
+    val container = LocalContainer.current
+    val fin = rememberFinance()
+    val scope = rememberCoroutineScope()
+    var swift by remember { mutableStateOf(false) }
+    var showAll by remember { mutableStateOf(false) }
+    val incomplete = fin.types.filter { !PaymentAccounts.hasAccountField(it) || (swift && !PaymentAccounts.hasSwiftField(it)) }
+    val others = incomplete.count { !PaymentAccounts.looksLikeBank(it) }
+    val candidates = incomplete.filter { showAll || PaymentAccounts.looksLikeBank(it) }.sortedByDescending { PaymentAccounts.looksLikeBank(it) }
+    var picked by remember { mutableStateOf(fin.types.filter { !PaymentAccounts.hasAccountField(it) && PaymentAccounts.looksLikeBank(it) }.map { it.id }.toSet()) }
+    val typeById = fin.types.associateBy { it.id }
+    val missingNumber = fin.accounts.filter { a ->
+        !a.archived && typeById[a.typeId]?.let(PaymentAccounts::hasAccountField) == true && PaymentAccounts.of(a, typeById[a.typeId]) == null
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Pole pro faktury") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Vybraným typům účtů přidám pole „Číslo účtu / IBAN“. Číslo pak vyplníš v úpravě účtu.",
+                    style = MaterialTheme.typography.bodySmall)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Přidat i pole SWIFT / BIC (platby ze zahraničí)", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Switch(swift, { swift = it })
+                }
+                if (candidates.isEmpty()) Text(
+                    if (incomplete.isEmpty()) "Všechny typy účtů už potřebná pole mají." else "Bankovní typy účtů už potřebná pole mají.",
+                    Modifier.padding(vertical = 8.dp))
+                candidates.forEach { t ->
+                    val missing = listOfNotNull(
+                        "číslo účtu".takeIf { !PaymentAccounts.hasAccountField(t) },
+                        "SWIFT".takeIf { swift && !PaymentAccounts.hasSwiftField(t) },
+                    )
+                    Row(Modifier.fillMaxWidth().clickable { picked = if (t.id in picked) picked - t.id else picked + t.id },
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(t.id in picked, null)
+                        Column(Modifier.weight(1f)) {
+                            Text(t.name)
+                            Text("chybí: " + missing.joinToString(", ") + if (PaymentAccounts.looksLikeBank(t)) " · doporučeno" else "",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                if (!showAll && others > 0) TextButton(onClick = { showAll = true }) { Text("Ukázat i ostatní typy ($others)") }
+                if (missingNumber.isNotEmpty()) {
+                    Text("Účty bez vyplněného čísla", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelLarge)
+                    missingNumber.forEach { a ->
+                        Text(a.name, Modifier.fillMaxWidth().clickable { onDismiss(); nav.navigate(Routes.accountEdit(a.id)) }.padding(vertical = 6.dp),
+                            color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            val chosen = candidates.filter { it.id in picked }
+            TextButton(enabled = chosen.isNotEmpty(), onClick = {
+                scope.launch {
+                    chosen.forEach { container.db.accountTypes().update(PaymentAccounts.withInvoiceFields(it, swift)) }
+                    onDismiss()
+                }
+            }) { Text("Přidat pole") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Zavřít") } },
+    )
 }
 
 @Composable

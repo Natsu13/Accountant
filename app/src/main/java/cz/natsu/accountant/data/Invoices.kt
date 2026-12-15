@@ -30,6 +30,7 @@ interface InvoiceDao {
     @Insert suspend fun insertClient(v: InvoiceClient): Long
     @Update suspend fun updateClient(v: InvoiceClient)
     @Delete suspend fun deleteClient(v: InvoiceClient)
+    @Query("SELECT COUNT(*) FROM invoices WHERE clientId = :clientId") suspend fun countForClient(clientId: Long): Int
 
     @Insert suspend fun insertInvoice(v: Invoice): Long
     @Update suspend fun updateInvoice(v: Invoice)
