@@ -129,6 +129,23 @@ class ReminderWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
                 "z ${Money.format(g.target, g.currency, s.decimalComma)} 🎉")
             notified += key
         }
+        // Faktury: jednou oznámit, že je po splatnosti; opakované vytvořit (se synchronizací je vytvoří ona)
+        if (!container.syncAccount.isLoggedIn) runCatching { container.invoiceRepeater.run() }
+        val invDao = container.db.invoices()
+        val itemsByInvoice = invDao.allItems().groupBy { it.invoiceId }
+        for (inv in invDao.allInvoices()) {
+            if (cz.natsu.accountant.data.InvoiceFlow.state(inv, today.toEpochDay()) != cz.natsu.accountant.data.InvoiceState.OVERDUE) continue
+            if (inv.kind == cz.natsu.accountant.data.InvoiceKind.CREDIT_NOTE) continue
+            val key = "invoice:${inv.id}:${inv.dueDate}:overdue"
+            if (key in notified) continue
+            val total = cz.natsu.accountant.data.InvoiceMath.totals(itemsByInvoice[inv.id].orEmpty(), inv.vatMode).total
+            val client = cz.natsu.accountant.data.InvoiceFlow.party(inv.clientSnapshot)?.name.orEmpty()
+            val due = java.time.LocalDate.ofEpochDay(inv.dueDate)
+            notify(key.hashCode(), "Faktura ${inv.number} je po splatnosti",
+                listOf(client, Money.format(total, inv.currency, s.decimalComma), "splatná ${due.dayOfMonth}. ${due.monthValue}.")
+                    .filter(String::isNotBlank).joinToString(" · "))
+            notified += key
+        }
         // Staré klíče netřeba držet věčně
         prefs.edit().putStringSet("keys", notified.toList().takeLast(500).toSet()).apply()
         return Result.success()

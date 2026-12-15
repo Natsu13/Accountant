@@ -38,7 +38,7 @@ object SyncSchema {
         "invoice_series" to mapOf("supplierId" to "invoice_suppliers"),
         "invoices" to mapOf(
             "supplierId" to "invoice_suppliers", "seriesId" to "invoice_series", "clientId" to "invoice_clients",
-            "bankAccountId" to "accounts", "relatedInvoiceId" to "invoices",
+            "bankAccountId" to "accounts", "relatedInvoiceId" to "invoices", "paymentTxId" to "transactions",
         ),
         "invoice_items" to mapOf("invoiceId" to "invoices"),
     )

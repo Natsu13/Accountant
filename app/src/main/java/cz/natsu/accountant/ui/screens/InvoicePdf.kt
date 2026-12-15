@@ -120,10 +120,10 @@ object InvoicePdf {
         pngDataUri(bmp)
     }.getOrNull()
 
-    fun share(context: Context, file: File, subject: String) {
+    fun share(context: Context, file: File, subject: String, mime: String = "application/pdf") {
         val uri = FileProvider.getUriForFile(context, context.packageName + ".files", file)
         val send = Intent(Intent.ACTION_SEND).apply {
-            type = "application/pdf"
+            type = mime
             putExtra(Intent.EXTRA_STREAM, uri)
             putExtra(Intent.EXTRA_SUBJECT, subject)
             clipData = android.content.ClipData.newRawUri(file.name, uri)

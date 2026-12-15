@@ -142,6 +142,18 @@ data class Invoice(
     @androidx.room.ColumnInfo(defaultValue = "") val publicKey: String = "",
     /** Poslední den platnosti odkazu (epochDay); null = bez omezení. */
     val publicExpires: Long? = null,
+    /** Příjem (pohyb na účtu), kterým byla faktura uhrazena; null = bez spárovaného pohybu. */
+    val paymentTxId: Long? = null,
+    /** Den poslední upomínky (epochDay). */
+    val reminderDate: Long? = null,
+    /** Opakování: po kolika měsících vystavit další fakturu (0 = neopakuje se). */
+    @androidx.room.ColumnInfo(defaultValue = "0") val repeatMonths: Int = 0,
+    /** Den vystavení další faktury z opakování (epochDay). */
+    val repeatNext: Long? = null,
+    /** Poslední den, kdy se ještě smí vystavit (epochDay); null = bez konce. */
+    val repeatUntil: Long? = null,
+    /** Další fakturu rovnou vystavit (s číslem); jinak vznikne koncept. */
+    @androidx.room.ColumnInfo(defaultValue = "0") val repeatIssue: Boolean = false,
 )
 
 @Serializable

@@ -71,6 +71,9 @@ import cz.natsu.accountant.data.InvoiceItem
 import cz.natsu.accountant.data.InvoiceKind
 import cz.natsu.accountant.data.InvoiceMath
 import cz.natsu.accountant.data.InvoiceParty
+import cz.natsu.accountant.data.InvoicePayments
+import cz.natsu.accountant.data.InvoiceReminder
+import cz.natsu.accountant.data.Isdoc
 import cz.natsu.accountant.data.InvoiceSeries
 import cz.natsu.accountant.data.InvoiceState
 import cz.natsu.accountant.data.InvoiceStatus
@@ -132,8 +135,8 @@ internal fun rememberInvoiceData(): InvoiceData? {
 }
 
 private val zone: ZoneId get() = ZoneId.systemDefault()
-private fun dayToMillis(d: Long) = LocalDate.ofEpochDay(d).atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
-private fun millisToDay(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate().toEpochDay()
+internal fun dayToMillis(d: Long) = LocalDate.ofEpochDay(d).atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+internal fun millisToDay(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate().toEpochDay()
 private val DATE = DateTimeFormatter.ofPattern("d. M. yyyy")
 internal fun fmtDay(d: Long): String = LocalDate.ofEpochDay(d).format(DATE)
 internal fun todayDay() = LocalDate.now().toEpochDay()
@@ -170,6 +173,7 @@ internal fun invoiceQrText(inv: Invoice, total: Long, pay: PaymentAccounts.Info?
 fun InvoicesScreen(nav: NavController) {
     val d = rememberInvoiceData()
     val s = rememberSettings()
+    val fin = rememberFinance()
     var filter by remember { mutableStateOf<InvoiceState?>(null) }
     AppScaffold(
         title = "Faktury", onBack = { nav.popBackStack() },
@@ -209,6 +213,8 @@ fun InvoicesScreen(nav: NavController) {
                     }
                 }
             }
+            val matches = invoiceMatches(d, fin)
+            if (matches.isNotEmpty()) item { Column(Modifier.padding(16.dp, 8.dp)) { PaymentMatchesCard(matches, fin, true) } }
             if (rows.isNotEmpty()) item {
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(filter == null, { filter = null }, label = { Text("Vše") })
@@ -461,7 +467,10 @@ fun InvoiceDetailScreen(nav: NavController, id: Long) {
     val account = inv.bankAccountId?.let { fin.accountById[it] }
     val payInfo = account?.let { a -> PaymentAccounts.of(a, fin.types.firstOrNull { it.id == a.typeId }) }
     var paying by remember { mutableStateOf(false) }
+    var unpaying by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<String?>(null) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val container = LocalContainer.current
 
     fun openDraft(pair: Pair<Invoice, List<InvoiceItem>>) = scope.launch {
         val newId = dao.saveInvoice(pair.first, pair.second)
@@ -478,7 +487,9 @@ fun InvoiceDetailScreen(nav: NavController, id: Long) {
                     }
                     Text(Money.format(totals.total, inv.currency, dc), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     Text("Vystaveno ${fmtDay(inv.issueDate)} · splatnost ${fmtDay(inv.dueDate)}" +
-                        (inv.paidDate?.let { " · uhrazeno ${fmtDay(it)}" } ?: ""), style = MaterialTheme.typography.bodySmall)
+                        (inv.paidDate?.let { " · uhrazeno ${fmtDay(it)}" } ?: "") +
+                        (inv.reminderDate?.takeIf { inv.paidDate == null }?.let { " · upomínka ${fmtDay(it)}" } ?: ""),
+                        style = MaterialTheme.typography.bodySmall)
                     if (supplierParty?.vatPayer == true) Text("DUZP ${fmtDay(inv.taxDate)}", style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -491,18 +502,33 @@ fun InvoiceDetailScreen(nav: NavController, id: Long) {
                 }
                 if (inv.status == InvoiceStatus.ISSUED) {
                     if (inv.paidDate == null) Button(onClick = { paying = true }) { Text("Uhrazeno") }
-                    else OutlinedButton(onClick = { scope.launch { dao.updateInvoice(inv.copy(paidDate = null)) } }) { Text("Zrušit úhradu") }
+                    else OutlinedButton(onClick = { unpaying = true }) { Text("Zrušit úhradu") }
+                    if (state == InvoiceState.OVERDUE) OutlinedButton(onClick = {
+                        val total = Money.format(totals.total, inv.currency, dc)
+                        val body = InvoiceReminder.body(inv, total, supplierParty?.name.orEmpty(), payInfo,
+                            container.invoicePublisher.link(inv), todayDay())
+                        if (sendReminder(context, inv, clientParty?.email.orEmpty(), InvoiceReminder.subject(inv), body))
+                            scope.launch { dao.updateInvoice(inv.copy(reminderDate = todayDay())) }
+                    }) { Text("Upomínka") }
                     if (inv.kind != InvoiceKind.CREDIT_NOTE) OutlinedButton(onClick = {
                         openDraft(InvoiceFlow.creditNote(inv, items, InvoiceFlow.defaultSeries(d.series, inv.supplierId, InvoiceKind.CREDIT_NOTE), todayDay()))
                     }) { Text("Dobropis") }
                     if (inv.paidDate == null) OutlinedButton(onClick = { confirm = "cancel" }) { Text("Stornovat") }
                 }
                 if (inv.status != InvoiceStatus.DRAFT) OutlinedButton(onClick = { openDraft(InvoiceFlow.duplicate(inv, items, todayDay())) }) { Text("Kopie") }
+                if (inv.status != InvoiceStatus.DRAFT) OutlinedButton(onClick = {
+                    val input = d.documentInput(inv, fin.accountById, fin.types, dc, todayDay())
+                    val file = InvoicePdf.exportFile(context, Isdoc.fileName(inv))
+                    file.writeText(Isdoc.xml(input, inv.relatedInvoiceId?.let { r -> d.invoices.firstOrNull { it.id == r } }))
+                    InvoicePdf.share(context, file, inv.title(), "application/xml")
+                }) { Text("ISDOC") }
             }
 
             val qr = invoiceQrText(inv, totals.total, payInfo, supplierParty?.name.orEmpty(), state)
             if (qr != null) QrPayment(qr)
+            if (InvoicePayments.open(inv)) PaymentMatchesCard(invoiceMatches(d, fin).filter { it.invoice.id == inv.id }, fin, false)
             if (inv.status != InvoiceStatus.DRAFT) InvoiceLinkBlock(inv)
+            if (inv.status == InvoiceStatus.ISSUED && inv.kind != InvoiceKind.CREDIT_NOTE) RepeatBlock(inv)
 
             BlockTitle("Platba")
             Text(listOfNotNull(
@@ -539,18 +565,8 @@ fun InvoiceDetailScreen(nav: NavController, id: Long) {
         }
     }
 
-    if (paying) {
-        var day by remember { mutableStateOf(dayToMillis(todayDay())) }
-        AlertDialog(
-            onDismissRequest = { paying = false },
-            title = { Text("Faktura uhrazena") },
-            text = { DateField(day, { day = it }, Modifier.fillMaxWidth(), label = "Datum úhrady") },
-            confirmButton = {
-                TextButton(onClick = { scope.launch { dao.updateInvoice(inv.copy(paidDate = millisToDay(day))) }; paying = false }) { Text("Uložit") }
-            },
-            dismissButton = { TextButton(onClick = { paying = false }) { Text("Zrušit") } },
-        )
-    }
+    if (paying) PayInvoiceDialog(inv, totals.total, clientParty?.name.orEmpty(), fin) { paying = false }
+    if (unpaying) UnpayDialog(inv, fin) { unpaying = false }
     when (confirm) {
         "delete" -> ConfirmDialog("Smazat koncept?", "Koncept faktury se smaže i s položkami.", "Smazat",
             { scope.launch { dao.deleteInvoice(inv); nav.popBackStack() } }, { confirm = null })
@@ -562,7 +578,7 @@ fun InvoiceDetailScreen(nav: NavController, id: Long) {
 }
 
 @Composable
-private fun BlockTitle(text: String) =
+internal fun BlockTitle(text: String) =
     Text(text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(top = 8.dp))
 

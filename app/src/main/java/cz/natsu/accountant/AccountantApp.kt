@@ -41,14 +41,21 @@ class AppContainer(private val context: Context) {
     /** Veřejné odkazy na faktury: po každé synchronizaci se nahrají změněné (stav, úhrada, vzhled). */
     val invoicePublisher = cz.natsu.accountant.ui.screens.InvoicePublisher(context, db, syncAccount, sync) { settings.settings.value.decimalComma }
 
+    /** Opakované faktury: se synchronizací až po ní, jinak při startu (a denně z ReminderWorker). */
+    val invoiceRepeater = cz.natsu.accountant.data.InvoiceRepeater(db)
+
     init {
         scope.launch {
             var was = false
             sync.running.collect { now ->
-                if (was && !now) runCatching { invoicePublisher.refreshAll() }
+                if (was && !now) {
+                    runCatching { invoiceRepeater.run() }
+                    runCatching { invoicePublisher.refreshAll() }
+                }
                 was = now
             }
         }
+        scope.launch { if (!syncAccount.isLoggedIn) runCatching { invoiceRepeater.run() } }
     }
 
     /** Po přihlášení, odhlášení nebo změně nastavení synchronizace: přeplánovat práci na pozadí. */
