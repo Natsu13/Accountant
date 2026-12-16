@@ -24,6 +24,21 @@ enum class WidgetType(val label: String, val description: String, val defaultWid
     BUDGETS("Rozpočty", "Čerpání měsíčních rozpočtů kategorií", 4, 2),
     GOALS("Spořicí cíle", "Pokrok spořicích cílů", 4, 2),
     DEBTS_DUE("Očekávané splátky", "Dluhy se splatností: po splatnosti, dnes a nejbližší (všichni nebo jeden člověk)", 2, 2),
+    INV_OPEN("Neuhrazené faktury", "Kolik čeká na úhradu a kolik je po splatnosti", 2, 2),
+    INV_DUE("Splatnost faktur", "Faktury po splatnosti a ty, které brzy budou splatné", 4, 2),
+    INV_BILLED("Vyfakturováno", "Součet vystavených faktur za období a srovnání s předchozím", 2, 2),
+    INV_MONTHLY("Fakturace po měsících", "Sloupce: vyfakturováno a uhrazeno po měsících", 4, 3),
+    INV_CLIENTS("Odběratelé", "Koláč nebo sloupce: komu jsi kolik vyfakturoval", 4, 3),
+    INV_TURNOVER("Obrat a limit", "Letošní obrat podle DUZP proti limitu (DPH, paušál)", 4, 1),
+    INV_RECENT("Poslední faktury", "Nejnovější faktury se stavem", 4, 3),
+    ;
+
+    val invoice: Boolean get() = name.startsWith("INV_")
+
+    companion object {
+        /** Výchozí dlaždice nového přehledu fakturace. */
+        val INVOICE_PRESET = listOf(INV_OPEN, INV_BILLED, INV_TURNOVER, INV_DUE, INV_MONTHLY, INV_CLIENTS, INV_RECENT)
+    }
 }
 
 enum class Period(val label: String) {
@@ -61,4 +76,15 @@ data class DashboardWidget(
     /** Zobrazení grafu: koláč nebo sloupce. */
     val bars: Boolean get() = config["style"] == "bars"
     val months: Int get() = config["months"]?.toIntOrNull() ?: 6
+    /** Přehled (záložka), do kterého dlaždice patří; bez klíče = výchozí [DEFAULT_BOARD]. */
+    val board: String get() = config["board"]?.takeIf { it.isNotBlank() } ?: DEFAULT_BOARD
+
+    companion object {
+        const val DEFAULT_BOARD = "Přehled"
+
+        /** Přehledy v pořadí podle nejnižšího sortOrder jejich dlaždic (výchozí první, když nemá dlaždice jinde). */
+        fun boards(widgets: List<DashboardWidget>): List<String> =
+            widgets.groupBy { it.board }.entries.sortedBy { e -> e.value.minOf { it.sortOrder } }.map { it.key }
+                .ifEmpty { listOf(DEFAULT_BOARD) }
+    }
 }

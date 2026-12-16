@@ -7,9 +7,9 @@
   import Icon from './Icon.svelte'
   import Pick from './Pick.svelte'
   import ScopePicker from './ScopePicker.svelte'
-  import WidgetTile, { LABEL, TYPE_ICON } from './WidgetTile.svelte'
+  import WidgetTile, { DEFAULT_BOARD, LABEL, TYPE_ICON, boardOf } from './WidgetTile.svelte'
 
-  let { w, onsave, onclose }: { w: Widget; onsave: (w: Widget) => void; onclose: () => void } = $props()
+  let { w, boards = [], onsave, onclose }: { w: Widget; boards?: string[]; onsave: (w: Widget) => void; onclose: () => void } = $props()
 
   const BALANCE = new Set(['TOTAL', 'ACCOUNTS', 'PIE_ACCOUNTS', 'FORECAST', 'PENDING', 'NEXT_PAYMENT'])
   const TX = new Set(['PIE_CATEGORIES', 'PIE_INCOME_EXPENSE', 'MONTHLY', 'RECENT'])
@@ -55,6 +55,9 @@
       <div class="col form">
         <label class="field"><span>Vlastní nadpis (nepovinné)</span>
           <input class="input" value={d.config.title ?? ''} oninput={(e) => (d.config.title = e.currentTarget.value)} placeholder={LABEL[d.type]} /></label>
+        {#if boards.length > 1}
+          <Pick label="Přehled" value={boardOf(d)} onchange={(v) => c('board', v === DEFAULT_BOARD ? null : v)} options={boards.map((b) => ({ value: b, label: b }))} />
+        {/if}
         {#if BALANCE.has(d.type) || TX.has(d.type)}
           <ScopePicker value={d.config.accounts ?? (TX.has(d.type) ? 'all' : 'overview')} onchange={(v) => c('accounts', v)} />
         {/if}
@@ -94,6 +97,18 @@
         {:else if d.type === 'FORECAST'}
           <Pick label="Dní dopředu" value={d.config.days ?? '30'} onchange={(v) => c('days', v)} options={[7, 14, 30, 60, 90, 180, 365].map((n) => ({ value: String(n), label: `${n} dní` }))} />
           <Pick label="Počítat s" value={d.config.spend ?? 'NONE'} onchange={(v) => c('spend', v)} options={opt(Object.entries(SPEND) as [string, string][])} />
+        {:else if d.type === 'INV_BILLED' || d.type === 'INV_CLIENTS'}
+          <Pick label="Období" value={d.config.period ?? 'THIS_MONTH'} onchange={(v) => c('period', v)} options={opt(Object.entries(PERIOD_LABEL) as [string, string][])} />
+          {#if d.type === 'INV_CLIENTS'}
+            <Pick label="Zobrazení" value={d.config.style === 'bars' ? 'bars' : 'pie'} onchange={(v) => c('style', v)} options={opt([['pie', 'Koláč'], ['bars', 'Sloupce']])} />
+          {/if}
+        {:else if d.type === 'INV_MONTHLY'}
+          <Pick label="Měsíců zpět" value={d.config.months ?? '6'} onchange={(v) => c('months', v)} options={[3, 6, 12, 24].map((m) => ({ value: String(m), label: `${m} měsíců` }))} />
+        {:else if d.type === 'INV_DUE'}
+          <Pick label="Splatné do" value={d.config.days ?? '30'} onchange={(v) => c('days', v)} options={[0, 7, 14, 30, 60].map((n) => ({ value: String(n), label: n === 0 ? 'Jen po splatnosti a dnes' : `${n} dní` }))} />
+        {:else if d.type === 'INV_TURNOVER'}
+          <Pick label="Limit obratu" value={d.config.limit ?? '2000000'} onchange={(v) => c('limit', v)}
+            options={[1000000, 1500000, 2000000, 2536500].map((n) => ({ value: String(n), label: `${n.toLocaleString('cs-CZ')} Kč` }))} />
         {/if}
         <div class="row">
           <div class="grow"><Pick label="Šířka" value={d.width} onchange={(v) => (d.width = v)} options={range(4).map((n) => ({ value: n, label: `${n} ${n === 1 ? 'sloupec' : n < 5 ? 'sloupce' : 'sloupců'}` }))} /></div>

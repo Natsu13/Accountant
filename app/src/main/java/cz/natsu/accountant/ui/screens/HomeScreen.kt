@@ -17,6 +17,13 @@ import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.AssistChip
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.RequestQuote
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
@@ -155,11 +162,21 @@ fun HomeScreen(nav: NavController) {
     val dao = container.db.dashboard()
     val scope = rememberCoroutineScope()
     val stored by remember { dao.observeAll() }.collectAsStateWithLifecycle(emptyList())
+    // Více přehledů (záložek): dlaždice nesou název přehledu v config["board"]. Nový prázdný přehled
+    // existuje jen v [pendingBoard], dokud do něj nepřibude dlaždice.
+    var selectedBoard by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingBoard by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val boards = remember(stored, pendingBoard) {
+        DashboardWidget.boards(stored).let { b -> if (pendingBoard != null && pendingBoard !in b) b + pendingBoard!! else b }
+    }
+    val board = selectedBoard?.takeIf { it in boards } ?: boards.first()
     var list by remember { mutableStateOf<List<DashboardWidget>>(emptyList()) }
-    LaunchedEffect(stored) { list = stored }
+    LaunchedEffect(stored, board) { list = stored.filter { it.board == board } }
     var editing by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
     var configuring by remember { mutableStateOf<DashboardWidget?>(null) }
+    var boardDialog by remember { mutableStateOf<String?>(null) } // null = zavřený, "" = nový, jinak přejmenování
+    var deletingBoard by remember { mutableStateOf(false) }
 
     val gridState = rememberLazyGridState()
     val reorder = rememberReorderableLazyGridState(gridState) { from, to ->
@@ -169,12 +186,18 @@ fun HomeScreen(nav: NavController) {
             if (f >= 0 && t >= 0) add(t, removeAt(f))
         }
     }
-    fun persistOrder() = scope.launch { dao.updateAll(list.mapIndexed { i, w -> w.copy(sortOrder = i) }) }
+    // Pořadí v přehledu: dlaždice si mezi sebou vymění svoje sortOrder (pořadí přehledů se tím nezmění)
+    fun persistOrder() = scope.launch {
+        val orders = list.map { it.sortOrder }.sorted().let { o -> if (o.toSet().size == o.size) o else o.indices.map { o.first() + it } }
+        dao.updateAll(list.mapIndexed { i, w -> w.copy(sortOrder = orders[i]) })
+    }
+    fun withBoard(c: Map<String, String>, name: String) =
+        if (name == DashboardWidget.DEFAULT_BOARD) c - "board" else c + ("board" to name)
     // Zpět při úpravách jen ukončí úpravy (nezavře aplikaci)
     androidx.activity.compose.BackHandler(enabled = editing) { editing = false }
 
     AppScaffold(
-        title = "Přehled",
+        title = if (boards.size > 1) board else "Přehled",
         tab = true,
         // Tlačítka a jejich pořadí si uživatel nastaví (Nastavení → Lišta přehledu a rychlé akce)
         actions = { cz.natsu.accountant.ui.HomeToolbar(nav, editing) { editing = !editing } },
@@ -198,6 +221,11 @@ fun HomeScreen(nav: NavController) {
             horizontalArrangement = Arrangement.spacedBy(GAP),
             verticalArrangement = Arrangement.spacedBy(GAP),
         ) {
+            if (boards.size > 1 || editing) item(key = "boards", span = { GridItemSpan(4) }) {
+                BoardTabs(boards, board, editing, onSelect = { selectedBoard = it },
+                    onAdd = { boardDialog = "" }, onRename = { boardDialog = board },
+                    onDelete = if (boards.size > 1) ({ deletingBoard = true }) else null)
+            }
             if (!editing) item(key = "rates", span = { GridItemSpan(4) }) { StaleRatesBar() }
             if (editing) item(key = "hint", span = { GridItemSpan(4) }) {
                 Text("Táhni za úchyt nahoře pro přesun, za kuličku vpravo dole pro velikost.",
@@ -224,8 +252,9 @@ fun HomeScreen(nav: NavController) {
                     }
                 }
             }
-            if (stored.isEmpty()) item(key = "empty", span = { GridItemSpan(4) }) {
-                Text("Přehled je prázdný. Klepni na ✎ nahoře a přidej dlaždice.", Modifier.padding(16.dp))
+            if (list.isEmpty()) item(key = "empty", span = { GridItemSpan(4) }) {
+                Text(if (editing) "Přehled je prázdný. Přidej dlaždice tlačítkem dole." else "Přehled je prázdný. Klepni na ✎ nahoře a přidej dlaždice.",
+                    Modifier.padding(16.dp))
             }
         }
       }
@@ -235,22 +264,114 @@ fun HomeScreen(nav: NavController) {
         adding = false
         scope.launch {
             val fin = container.finance.state.value
-            val config = buildMap {
+            val config = withBoard(buildMap {
                 if (type == WidgetType.ACCOUNT) fin.accounts.firstOrNull()?.let { put("accountId", it.id.toString()) }
-            }
+            }, board)
+            // Za poslední dlaždici přehledu; když za ním jsou další přehledy, posunou se o jedno dál
+            val after = (list.maxOfOrNull { it.sortOrder } ?: (stored.maxOfOrNull { it.sortOrder } ?: -1))
+            val later = stored.filter { it.board != board && it.sortOrder > after }
+            if (later.isNotEmpty()) dao.updateAll(later.map { it.copy(sortOrder = it.sortOrder + 1) })
             val w = DashboardWidget(type = type, width = type.defaultWidth, height = type.defaultHeight,
-                sortOrder = (list.maxOfOrNull { it.sortOrder } ?: 0) + 1, config = config)
+                sortOrder = after + 1, config = config)
             val id = dao.insert(w)
             if (type == WidgetType.NOTE || type == WidgetType.NOTE_TEXT || type == WidgetType.NOTE_VALUE || type == WidgetType.ACCOUNT) configuring = w.copy(id = id)
         }
     }
     configuring?.let { w ->
-        ConfigDialog(w, onDismiss = { configuring = null }) { updated ->
+        ConfigDialog(w, boards, onDismiss = { configuring = null }) { updated ->
             configuring = null
             val current = list.firstOrNull { it.id == w.id } ?: w
-            scope.launch { dao.update(current.copy(config = updated.config)) }
+            scope.launch {
+                // Přesun do jiného přehledu: na jeho konec
+                val moved = updated.board != current.board
+                val order = if (moved) (stored.filter { it.board == updated.board }.maxOfOrNull { it.sortOrder } ?: stored.maxOf { it.sortOrder }) + 1
+                    else current.sortOrder
+                if (moved) dao.updateAll(stored.filter { it.id != current.id && it.board != updated.board && it.sortOrder >= order }
+                    .map { it.copy(sortOrder = it.sortOrder + 1) })
+                dao.update(current.copy(config = updated.config, sortOrder = order))
+            }
         }
     }
+    boardDialog?.let { old ->
+        BoardDialog(old, boards, onDismiss = { boardDialog = null }) { name, preset ->
+            boardDialog = null
+            scope.launch {
+                if (old.isNotEmpty()) {
+                    dao.updateAll(stored.filter { it.board == old }.map { it.copy(config = withBoard(it.config, name)) })
+                    if (pendingBoard == old) pendingBoard = name
+                } else {
+                    val start = (stored.maxOfOrNull { it.sortOrder } ?: -1) + 1
+                    if (preset.isEmpty()) pendingBoard = name
+                    else dao.insertAll(preset.mapIndexed { i, t ->
+                        DashboardWidget(type = t, width = t.defaultWidth, height = t.defaultHeight, sortOrder = start + i, config = withBoard(emptyMap(), name))
+                    })
+                    editing = true
+                }
+                selectedBoard = name
+            }
+        }
+    }
+    if (deletingBoard) AlertDialog(
+        onDismissRequest = { deletingBoard = false },
+        title = { Text("Smazat přehled „$board“?") },
+        text = { Text("Smažou se i jeho dlaždice (${list.size}). Data v aplikaci zůstanou.") },
+        confirmButton = {
+            TextButton(onClick = {
+                deletingBoard = false
+                val gone = list
+                if (pendingBoard == board) pendingBoard = null
+                selectedBoard = boards.firstOrNull { it != board }
+                scope.launch { gone.forEach { dao.delete(it) } }
+            }) { Text("Smazat", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onClick = { deletingBoard = false }) { Text("Zrušit") } },
+    )
+}
+
+/** Záložky přehledů; v režimu úprav i přidání, přejmenování a smazání přehledu. */
+@Composable
+private fun BoardTabs(boards: List<String>, current: String, editing: Boolean, onSelect: (String) -> Unit,
+                      onAdd: () -> Unit, onRename: () -> Unit, onDelete: (() -> Unit)?) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        boards.forEach { b ->
+            FilterChip(selected = b == current, onClick = { onSelect(b) }, label = { Text(b) },
+                leadingIcon = if (b == current) ({ Icon(Icons.Default.Check, null, Modifier.size(16.dp)) }) else null)
+        }
+        if (editing) {
+            AssistChip(onClick = onAdd, label = { Text("Nový přehled") }, leadingIcon = { Icon(Icons.Default.Add, null, Modifier.size(16.dp)) })
+            IconButton(onClick = onRename) { Icon(Icons.Default.Edit, "Přejmenovat přehled") }
+            if (onDelete != null) IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, "Smazat přehled", tint = MaterialTheme.colorScheme.error) }
+        }
+    }
+}
+
+/** Nový přehled (název + výchozí dlaždice) nebo přejmenování ([old] neprázdný). */
+@Composable
+private fun BoardDialog(old: String, boards: List<String>, onDismiss: () -> Unit, onSave: (String, List<WidgetType>) -> Unit) {
+    var name by remember { mutableStateOf(old.ifEmpty { "Fakturace" }) }
+    val presets = listOf(
+        "Fakturace" to WidgetType.INVOICE_PRESET,
+        "Výdaje a účty" to listOf(WidgetType.TOTAL, WidgetType.PIE_CATEGORIES, WidgetType.MONTHLY, WidgetType.BUDGETS, WidgetType.RECENT),
+        "Prázdný" to emptyList(),
+    )
+    var preset by remember { mutableStateOf(presets.first()) }
+    val clean = name.trim()
+    val taken = clean != old && boards.any { it.equals(clean, ignoreCase = true) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (old.isEmpty()) "Nový přehled" else "Přejmenovat přehled") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text("Název") }, singleLine = true, isError = taken,
+                    supportingText = if (taken) ({ Text("Přehled s tímto názvem už je") }) else null, modifier = Modifier.fillMaxWidth())
+                if (old.isEmpty()) Dropdown("Začít s dlaždicemi", presets, preset, { it.first }, { preset = it;
+                    if (name.isBlank() || presets.any { p -> p.first == name }) name = if (it.second.isEmpty()) "" else it.first }, Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = { TextButton(enabled = clean.isNotEmpty() && !taken, onClick = { onSave(clean, preset.second) }) { Text("Uložit") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Zrušit") } },
+    )
 }
 
 /**
@@ -383,6 +504,8 @@ private val TILE_SHAPE = RoundedCornerShape(12.dp)
 /** Dlaždice, kde jde vybrat účty. Zůstatky výchozí „v přehledu“, pohyby výchozí „všechny“. */
 private val BALANCE_TILES = setOf(WidgetType.TOTAL, WidgetType.ACCOUNTS, WidgetType.PIE_ACCOUNTS, WidgetType.FORECAST, WidgetType.PENDING,
     WidgetType.NEXT_PAYMENT)
+/** Dlaždice, které si nadpis kreslí samy (vejdou se do jednoho řádku). */
+private val NO_HEADER = setOf(WidgetType.TOTAL, WidgetType.ACCOUNT, WidgetType.NOTE_VALUE, WidgetType.INV_BILLED, WidgetType.INV_TURNOVER)
 private val TX_TILES = setOf(WidgetType.PIE_CATEGORIES, WidgetType.PIE_INCOME_EXPENSE, WidgetType.MONTHLY, WidgetType.RECENT)
 
 private fun DashboardWidget.scope(): AccountScope =
@@ -402,7 +525,12 @@ private fun WidgetType.icon() = when (this) {
     WidgetType.NOTE, WidgetType.NOTE_TEXT, WidgetType.NOTE_VALUE -> Icons.Default.Calculate
     WidgetType.DEBTS -> Icons.Default.People
     WidgetType.RECENT -> Icons.AutoMirrored.Filled.ReceiptLong
-    WidgetType.MONTHLY -> Icons.Default.BarChart
+    WidgetType.MONTHLY, WidgetType.INV_MONTHLY -> Icons.Default.BarChart
+    WidgetType.INV_OPEN, WidgetType.INV_BILLED -> Icons.Default.RequestQuote
+    WidgetType.INV_DUE -> Icons.Default.Alarm
+    WidgetType.INV_CLIENTS -> Icons.Default.Groups
+    WidgetType.INV_TURNOVER -> Icons.Default.Speed
+    WidgetType.INV_RECENT -> Icons.Default.Description
 }
 
 @Composable
@@ -412,13 +540,19 @@ private fun AddWidgetDialog(onDismiss: () -> Unit, onPick: (WidgetType) -> Unit)
         title = { Text("Přidat dlaždici") },
         text = {
             LazyColumn {
-                lazyItems(WidgetType.entries) { t ->
-                    ListItem(
-                        modifier = Modifier.clickable { onPick(t) },
-                        headlineContent = { Text(t.label) },
-                        supportingContent = { Text(t.description) },
-                    )
-                }
+                listOf("Peníze" to WidgetType.entries.filter { !it.invoice }, "Fakturace" to WidgetType.entries.filter { it.invoice })
+                    .forEach { (section, types) ->
+                        item { Text(section, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp)) }
+                        lazyItems(types) { t ->
+                            ListItem(
+                                modifier = Modifier.clickable { onPick(t) },
+                                leadingContent = { Icon(t.icon(), null) },
+                                headlineContent = { Text(t.label) },
+                                supportingContent = { Text(t.description) },
+                            )
+                        }
+                    }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Zavřít") } },
@@ -426,7 +560,7 @@ private fun AddWidgetDialog(onDismiss: () -> Unit, onPick: (WidgetType) -> Unit)
 }
 
 @Composable
-private fun ConfigDialog(w: DashboardWidget, onDismiss: () -> Unit, onSave: (DashboardWidget) -> Unit) {
+private fun ConfigDialog(w: DashboardWidget, boards: List<String>, onDismiss: () -> Unit, onSave: (DashboardWidget) -> Unit) {
     val fin = rememberFinance()
     val notesDao = LocalContainer.current.db.notes()
     val notes by remember { notesDao.observeAll() }.collectAsStateWithLifecycle(emptyList())
@@ -444,6 +578,8 @@ private fun ConfigDialog(w: DashboardWidget, onDismiss: () -> Unit, onSave: (Das
     var scope by remember { mutableStateOf(w.scope()) }
     var valueKey by remember { mutableStateOf(w.config["value"]) }
     var spend by remember { mutableStateOf(w.config["spend"] ?: cz.natsu.accountant.data.SpendingMode.NONE.name) }
+    var board by remember { mutableStateOf(w.board) }
+    var limit by remember { mutableStateOf(w.config["limit"]?.toLongOrNull() ?: cz.natsu.accountant.data.InvoiceStats.DEFAULT_LIMIT) }
     val calcCtx = rememberCalcContext()
     val noteOptions = remember(noteId, notes, calcCtx) {
         notes.firstOrNull { it.id == noteId }?.let { noteValueOptions(it.content, calcCtx) } ?: emptyList()
@@ -455,6 +591,7 @@ private fun ConfigDialog(w: DashboardWidget, onDismiss: () -> Unit, onSave: (Das
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(title, { title = it }, label = { Text("Vlastní nadpis (nepovinné)") }, singleLine = true,
                     modifier = Modifier.fillMaxWidth())
+                if (boards.size > 1) Dropdown("Přehled", boards, board, { it }, { board = it }, Modifier.fillMaxWidth())
                 if (w.type in BALANCE_TILES || w.type in TX_TILES) AccountScopePicker(scope, { scope = it }, Modifier.fillMaxWidth())
                 when (w.type) {
                     WidgetType.ACCOUNT -> AccountDropdown("Účet", fin.accounts, fin.accountById[accountId],
@@ -503,6 +640,16 @@ private fun ConfigDialog(w: DashboardWidget, onDismiss: () -> Unit, onSave: (Das
                         Dropdown("Počítat s", cz.natsu.accountant.data.SpendingMode.entries.map { it.name }, spend,
                             { cz.natsu.accountant.data.SpendingMode.valueOf(it).label }, { spend = it }, Modifier.fillMaxWidth())
                     }
+                    WidgetType.INV_BILLED -> Dropdown("Období", Period.entries, period, { it.label }, { period = it }, Modifier.fillMaxWidth())
+                    WidgetType.INV_CLIENTS -> {
+                        Dropdown("Období", Period.entries, period, { it.label }, { period = it }, Modifier.fillMaxWidth())
+                        Dropdown("Zobrazení", listOf(false, true), bars, { if (it) "Sloupce" else "Koláč" }, { bars = it }, Modifier.fillMaxWidth())
+                    }
+                    WidgetType.INV_MONTHLY -> Dropdown("Měsíců zpět", listOf(3, 6, 12, 24), months, { "$it měsíců" }, { months = it }, Modifier.fillMaxWidth())
+                    WidgetType.INV_DUE -> Dropdown("Splatné do", listOf(0, 7, 14, 30, 60), days,
+                        { if (it == 0) "Jen po splatnosti a dnes" else "$it dní" }, { days = it }, Modifier.fillMaxWidth())
+                    WidgetType.INV_TURNOVER -> Dropdown("Limit obratu", cz.natsu.accountant.data.InvoiceStats.LIMITS, limit,
+                        { "${Money.formatAmount(BigDecimal(it), "CZK", true).substringBefore(",")} Kč" }, { limit = it }, Modifier.fillMaxWidth())
                     else -> Text("Velikost měníš kuličkou vpravo dole v režimu úprav.", style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -523,6 +670,8 @@ private fun ConfigDialog(w: DashboardWidget, onDismiss: () -> Unit, onSave: (Das
                 c["months"] = months.toString()
                 if (w.type == WidgetType.FORECAST) c["spend"] = spend
                 if (w.type in BALANCE_TILES || w.type in TX_TILES) c["accounts"] = scope.encode()
+                if (w.type == WidgetType.INV_TURNOVER) c["limit"] = limit.toString()
+                if (board == DashboardWidget.DEFAULT_BOARD) c.remove("board") else c["board"] = board
                 onSave(w.copy(config = c))
             }) { Text("Uložit") }
         },
@@ -553,7 +702,7 @@ private fun WidgetTile(w: DashboardWidget, nav: NavController) {
     // Pohyb patří do výběru, když se týká některého z vybraných účtů
     fun inScope(t: cz.natsu.accountant.data.Transaction) = t.accountId in scopedIds
     val subtitle = when (w.type) {
-        WidgetType.PIE_CATEGORIES, WidgetType.PIE_INCOME_EXPENSE -> w.period.label
+        WidgetType.PIE_CATEGORIES, WidgetType.PIE_INCOME_EXPENSE, WidgetType.INV_CLIENTS -> w.period.label
         WidgetType.FORECAST -> "${w.days} dní" + when (w.config["spend"]) { "AVERAGE" -> " + útrata"; "BUDGET" -> " + rozpočty"; else -> "" }
         else -> null
     }
@@ -568,7 +717,7 @@ private fun WidgetTile(w: DashboardWidget, nav: NavController) {
         border = if (hero) null else androidx.compose.foundation.BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
     ) {
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = if (w.height == 1) 10.dp else 14.dp).clipToBounds()) {
-            if (w.type != WidgetType.TOTAL && w.type != WidgetType.ACCOUNT && w.type != WidgetType.NOTE_VALUE) {
+            if (w.type !in NO_HEADER) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(w.type.icon(), null, Modifier.size(16.dp), tint = cs.primary)
                     Spacer(Modifier.width(8.dp))
@@ -831,6 +980,8 @@ private fun WidgetTile(w: DashboardWidget, nav: NavController) {
                 WidgetType.RECENT -> Column(content) {
                     fin.transactions.filter { it.accountId in scopedIds || it.toAccountId in scopedIds }.take(12).forEach { t -> TxRow(t, fin, dc) { nav.navigate(Routes.txEdit(t.id)) } }
                 }
+                WidgetType.INV_OPEN, WidgetType.INV_DUE, WidgetType.INV_BILLED, WidgetType.INV_MONTHLY, WidgetType.INV_CLIENTS,
+                WidgetType.INV_TURNOVER, WidgetType.INV_RECENT -> InvoiceTile(w, nav, cur, dc, rates, content)
             }
         }
     }
@@ -941,5 +1092,133 @@ private fun NoteValues(noteId: Long?, fin: FinanceState, modifier: Modifier, nav
                 }
             }
         }
+    }
+}
+
+// ---------------- Fakturace ----------------
+
+@Composable
+private fun InvoiceTile(w: DashboardWidget, nav: NavController, cur: String, dc: Boolean, rates: RateProvider, modifier: Modifier) {
+    val d = rememberInvoiceData() ?: return
+    val today = remember { LocalDate.now().toEpochDay() }
+    val st = remember(d, cur, rates) {
+        cz.natsu.accountant.data.InvoiceStats(d.invoices.map { cz.natsu.accountant.data.InvoiceStats.Row(it, d.total(it), d.clientName(it)) }, today, cur, rates)
+    }
+    val cs = MaterialTheme.colorScheme
+    fun major(v: Long) = Money.fromMinor(v, cur).toDouble()
+    val fmt = { v: Double -> Money.formatAmount(BigDecimal(v), cur, dc) }
+    val strong = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
+    val muted = cs.onSurfaceVariant
+    when (w.type) {
+        WidgetType.INV_OPEN -> {
+            val o = st.open()
+            Column(modifier.clickable { nav.navigate(Routes.INVOICES) }, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text("Čeká na úhradu · ${o.count}", style = MaterialTheme.typography.labelMedium, color = muted, maxLines = 1)
+                MoneyText(o.sum, cur, dc, style = strong)
+                Text("Po splatnosti · ${o.overdueCount}", style = MaterialTheme.typography.labelMedium, maxLines = 1,
+                    color = if (o.overdueCount > 0) cs.error else muted)
+                MoneyText(o.overdueSum, cur, dc, style = strong, color = if (o.overdueCount > 0) cs.error else androidx.compose.ui.graphics.Color.Unspecified)
+                if (w.height >= 3 && o.avgPayDays != null) Text("Průměrně zaplaceno za ${o.avgPayDays} dní od vystavení",
+                    style = MaterialTheme.typography.bodySmall, color = muted)
+            }
+        }
+        WidgetType.INV_DUE -> {
+            val due = st.due(w.days)
+            val limit = maxOf(1, (w.height - 1) * 2)
+            Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                if (due.isEmpty()) Text("Nic nečeká na úhradu ✓", style = MaterialTheme.typography.bodyMedium, color = muted)
+                due.take(limit).forEach { r ->
+                    val over = r.invoice.dueDate < today
+                    Row(Modifier.fillMaxWidth().background(if (over) cs.errorContainer else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(6.dp))
+                        .clickable { nav.navigate(Routes.invoice(r.id)) }.padding(horizontal = 4.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("${r.invoice.number} · ${r.client}", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(st.dueLabel(r), style = MaterialTheme.typography.labelSmall, color = if (over) cs.error else muted, maxLines = 1)
+                        }
+                        MoneyText(r.total, r.invoice.currency, dc, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium))
+                    }
+                }
+                if (due.size > limit) Text("+ ${due.size - limit} další", style = MaterialTheme.typography.labelSmall, color = muted,
+                    modifier = Modifier.clickable { nav.navigate(Routes.INVOICES) })
+            }
+        }
+        WidgetType.INV_BILLED -> {
+            val b = st.billed(w.period)
+            Column(Modifier.fillMaxSize().clickable { nav.navigate(Routes.INVOICES) }, verticalArrangement = Arrangement.Center) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(w.type.icon(), null, Modifier.size(16.dp), tint = cs.primary)
+                    Spacer(Modifier.width(6.dp))
+                    Text(w.title ?: "Vyfakturováno · ${w.period.label.lowercase()}", style = MaterialTheme.typography.labelLarge, color = muted,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                MoneyText(b.sum, cur, dc, style = (if (w.height > 1 && w.width >= 2) MaterialTheme.typography.headlineSmall
+                    else MaterialTheme.typography.titleLarge).copy(fontWeight = FontWeight.SemiBold))
+                if (w.height > 1) {
+                    Text("${b.count} ${if (b.count == 1) "faktura" else if (b.count in 2..4) "faktury" else "faktur"}",
+                        style = MaterialTheme.typography.bodySmall, color = muted)
+                    if (w.period != Period.ALL) {
+                        val diff = b.sum - b.previous
+                        val pct = if (b.previous > 0) " (${if (diff >= 0) "+" else ""}${(diff * 100 / b.previous)} %)" else ""
+                        Text("Předtím ${Money.format(b.previous, cur, dc)}$pct", style = MaterialTheme.typography.bodySmall, maxLines = 1,
+                            color = if (diff >= 0) IncomeColor else cs.error)
+                    }
+                }
+            }
+        }
+        WidgetType.INV_MONTHLY -> {
+            val m = st.monthly(w.months)
+            ColumnChart(m.map { BarGroup("${it.month}/${it.year % 100}", listOf(major(it.billed), major(it.paid))) },
+                listOf(BarSeries("Vyfakturováno", 0xFF1E88E5.toInt()), BarSeries("Uhrazeno", 0xFF43A047.toInt())), fmt, modifier)
+        }
+        WidgetType.INV_CLIENTS -> {
+            val colors = cz.natsu.accountant.data.InvoiceStats.CLIENT_COLORS
+            val slices = foldSlices(st.byClient(w.period).mapIndexed { i, (name, v) ->
+                Slice(name, major(v), colors[i % colors.size], fmt(major(v)))
+            }, 7, fmt)
+            if (w.bars) HorizontalBars(slices, modifier)
+            else DonutChart(slices, "Celkem", fmt(slices.sumOf { it.value }), wide = w.width >= 3, modifier = modifier)
+        }
+        WidgetType.INV_TURNOVER -> {
+            val t = st.turnover(w.config["limit"]?.toLongOrNull() ?: cz.natsu.accountant.data.InvoiceStats.DEFAULT_LIMIT)
+            val color = when { t.ratio >= 1 -> cs.error; t.ratio >= 0.8 -> DueTodayColor; else -> cs.primary }
+            Column(Modifier.fillMaxSize().clickable { nav.navigate(Routes.INVOICES) }, verticalArrangement = Arrangement.Center) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(w.type.icon(), null, Modifier.size(16.dp), tint = cs.primary)
+                    Spacer(Modifier.width(6.dp))
+                    Text(w.title ?: "Obrat ${t.year} · ${(t.ratio * 100).roundToInt()} % limitu", Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelLarge, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    MoneyText(t.sum, cur, dc, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
+                }
+                Spacer(Modifier.height(6.dp))
+                androidx.compose.material3.LinearProgressIndicator(
+                    progress = { t.ratio.toFloat().coerceIn(0f, 1f) }, color = color, trackColor = cs.surfaceContainerHighest,
+                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)), drawStopIndicator = {})
+                if (w.height > 1) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(if (t.sum >= t.limit) "Limit ${Money.format(t.limit, cur, dc)} překročen o ${Money.format(t.sum - t.limit, cur, dc)}"
+                        else "Do limitu ${Money.format(t.limit, cur, dc)} zbývá ${Money.format(t.limit - t.sum, cur, dc)}",
+                        style = MaterialTheme.typography.bodySmall, color = if (t.sum >= t.limit) cs.error else muted, maxLines = 1)
+                }
+            }
+        }
+        WidgetType.INV_RECENT -> Column(modifier) {
+            if (st.rows.isEmpty()) Text("Zatím žádné faktury", style = MaterialTheme.typography.bodyMedium, color = muted)
+            st.rows.take(maxOf(2, w.height * 2 + w.height / 2)).forEach { r ->
+                val state = st.state(r)
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { nav.navigate(Routes.invoice(r.id)) }.padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(r.invoice.title(), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(r.client, style = MaterialTheme.typography.labelSmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        MoneyText(r.total, r.invoice.currency, dc, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
+                        Text(state.label, style = MaterialTheme.typography.labelSmall, color = stateColor(state))
+                    }
+                }
+            }
+        }
+        else -> {}
     }
 }

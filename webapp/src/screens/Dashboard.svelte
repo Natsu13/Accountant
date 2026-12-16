@@ -2,7 +2,7 @@
   // Přehled: dlaždice z dashboard_widgets (mřížka 4 sloupce, stejné jako v telefonu).
   // Režim úprav: přesun tažením za úchyt (nebo šipkami), velikost tažením rohu, nastavení, smazání, přidání.
   import Icon from '../components/Icon.svelte'
-  import WidgetTile, { LABEL, TYPE_ICON, WIDGET_TYPES } from '../components/WidgetTile.svelte'
+  import WidgetTile, { DEFAULT_BOARD, INVOICE_PRESET, LABEL, TYPE_ICON, WIDGET_TYPES, boardOf } from '../components/WidgetTile.svelte'
   import WidgetConfig from '../components/WidgetConfig.svelte'
   import { app, go } from '../lib/state.svelte'
   import { del, fieldsOf, put } from '../lib/records'
@@ -15,7 +15,60 @@
 
   let fin = $derived(app.fin!)
   let stored = $derived(fin.widgets)
-  let base = $derived<Widget[]>(stored.length ? stored : DEFAULTS.map(([type, width, height], i) => ({ uid: 'default-' + i, type, width, height, sortOrder: i, config: {} })))
+  let all = $derived<Widget[]>(stored.length ? stored : DEFAULTS.map(([type, width, height], i) => ({ uid: 'default-' + i, type, width, height, sortOrder: i, config: {} })))
+
+  // Více přehledů (záložek): název v config.board. Nový prázdný přehled žije jen v pendingBoard, dokud nemá dlaždici.
+  const BOARD_KEY = 'accountant.board'
+  let selected = $state<string | null>(localStorage.getItem(BOARD_KEY))
+  let pendingBoard = $state<string | null>(null)
+  let boards = $derived.by(() => {
+    const min = new Map<string, number>()
+    for (const w of all) { const b = boardOf(w); min.set(b, Math.min(min.get(b) ?? Infinity, w.sortOrder)) }
+    const l = [...min].sort((a, b) => a[1] - b[1]).map((x) => x[0])
+    if (!l.length) l.push(DEFAULT_BOARD)
+    if (pendingBoard && !l.includes(pendingBoard)) l.push(pendingBoard)
+    return l
+  })
+  let board = $derived(selected && boards.includes(selected) ? selected : boards[0])
+  function selectBoard(b: string) { selected = b; localStorage.setItem(BOARD_KEY, b) }
+  let base = $derived(all.filter((w) => boardOf(w) === board))
+  const withBoard = (c: Record<string, string>, name: string) => { const x = { ...c }; if (name === DEFAULT_BOARD) delete x.board; else x.board = name; return x }
+  let boardDialog = $state<{ old: string; name: string; preset: string } | null>(null)
+  let confirmBoardDel = $state(false)
+  const SECTIONS: [string, typeof WIDGET_TYPES][] = [['Peníze', WIDGET_TYPES.filter((t) => !t[0].startsWith('INV_'))], ['Fakturace', WIDGET_TYPES.filter((t) => t[0].startsWith('INV_'))]]
+  const PRESETS: [string, string, string[]][] = [
+    ['invoice', 'Fakturace', INVOICE_PRESET], ['money', 'Výdaje a účty', ['TOTAL', 'PIE_CATEGORIES', 'MONTHLY', 'BUDGETS', 'RECENT']], ['empty', 'Prázdný', []],
+  ]
+  let nameTaken = $derived(!!boardDialog && boardDialog.name.trim() !== boardDialog.old && boards.some((b) => b.toLowerCase() === boardDialog!.name.trim().toLowerCase()))
+  function saveBoard() {
+    if (!boardDialog) return
+    const name = boardDialog.name.trim(), old = boardDialog.old
+    if (!name || nameTaken) return
+    if (old) {
+      materialize()
+      for (const w of stored.filter((x) => boardOf(x) === old)) save({ ...w, config: withBoard(w.config, name) })
+      if (pendingBoard === old) pendingBoard = name
+    } else {
+      materialize()
+      const types = PRESETS.find((p) => p[0] === boardDialog!.preset)?.[2] ?? []
+      const start = Math.max(DEFAULTS.length - 1, ...stored.map((w) => w.sortOrder)) + 1
+      if (!types.length) pendingBoard = name
+      types.forEach((t, i) => {
+        const d = WIDGET_TYPES.find((x) => x[0] === t)!
+        put('dashboard_widgets', null, { type: t, width: d[3], height: d[4], sortOrder: start + i, config: JSON.stringify(withBoard({}, name)) })
+      })
+      editing = true
+    }
+    boardDialog = null
+    selectBoard(name)
+  }
+  function deleteBoard() {
+    if (!confirmBoardDel) { confirmBoardDel = true; setTimeout(() => (confirmBoardDel = false), 3000); return }
+    confirmBoardDel = false
+    for (const w of stored.filter((x) => boardOf(x) === board)) del('dashboard_widgets', w.uid)
+    if (pendingBoard === board) pendingBoard = null
+    selectBoard(boards.find((b) => b !== board) ?? DEFAULT_BOARD)
+  }
 
   let editing = $state(false), adding = $state(false)
   let configuring = $state<Widget | null>(null)
@@ -40,8 +93,11 @@
       put('dashboard_widgets', null, { type, width, height, sortOrder: i, config: '{}' })
   }
   function startEdit() { materialize(); editing = true }
+  // Dlaždice přehledu si mezi sebou vymění svoje sortOrder (pořadí přehledů se tím nezmění)
   function persistOrder(ids: string[]) {
-    ids.forEach((id, i) => { const w = stored.find((x) => x.uid === id); if (w && w.sortOrder !== i) save(w, i) })
+    let orders = ids.map((id) => stored.find((x) => x.uid === id)?.sortOrder ?? 0).sort((a, b) => a - b)
+    if (new Set(orders).size !== orders.length) orders = orders.map((_, i) => orders[0] + i)
+    ids.forEach((id, i) => { const w = stored.find((x) => x.uid === id); if (w && w.sortOrder !== orders[i]) save(w, orders[i]) })
   }
   function move(uid: string, dir: number) {
     const ids = widgets.map((w) => w.uid), i = ids.indexOf(uid), j = i + dir
@@ -51,12 +107,25 @@
   }
   function add(type: string, width: number, height: number) {
     adding = false
-    const config: Record<string, string> = {}
+    const config: Record<string, string> = withBoard({}, board)
     if (type === 'ACCOUNT') { const a = fin.accounts.find((x) => !x.archived); if (a) config.accountId = a.uid }
-    const sortOrder = Math.max(-1, ...stored.map((w) => w.sortOrder)) + 1
+    // Za poslední dlaždici přehledu; přehledy za ním se posunou o jedno dál
+    const mine = stored.filter((w) => boardOf(w) === board)
+    const after = mine.length ? Math.max(...mine.map((w) => w.sortOrder)) : Math.max(-1, ...stored.map((w) => w.sortOrder))
+    for (const w of stored) if (boardOf(w) !== board && w.sortOrder > after) save(w, w.sortOrder + 1)
+    const sortOrder = after + 1
     const uid = put('dashboard_widgets', null, { type, width, height, sortOrder, config: JSON.stringify(config) })
     if (NEEDS_CONFIG.has(type)) configuring = { uid, type, width, height, sortOrder, config }
     setTimeout(() => document.getElementById('w-' + uid)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50)
+  }
+  /** Uložení nastavení; při přesunu do jiného přehledu jde dlaždice na jeho konec (přehledy za ním o jedno dál). */
+  function saveConfig(nw: Widget) {
+    const old = stored.find((x) => x.uid === nw.uid)
+    if (!old || boardOf(old) === boardOf(nw)) { save(nw); return }
+    const target = stored.filter((x) => x.uid !== nw.uid && boardOf(x) === boardOf(nw))
+    const order = (target.length ? Math.max(...target.map((x) => x.sortOrder)) : Math.max(...stored.map((x) => x.sortOrder))) + 1
+    for (const w of stored) if (w.uid !== nw.uid && boardOf(w) !== boardOf(nw) && w.sortOrder >= order) save(w, w.sortOrder + 1)
+    save(nw, order)
   }
   function remove(uid: string) {
     if (confirmDel !== uid) { confirmDel = uid; setTimeout(() => { if (confirmDel === uid) confirmDel = null }, 3000); return }
@@ -107,7 +176,7 @@
 </script>
 
 <div class="row top">
-  <h1 class="grow">Přehled</h1>
+  <h1 class="grow">{boards.length > 1 ? board : 'Přehled'}</h1>
   {#if editing}
     <button class="btn" onclick={() => (adding = true)}><Icon name="add" />Přidat dlaždici</button>
     <button class="btn primary" onclick={() => (editing = false)}><Icon name="check" />Hotovo</button>
@@ -116,6 +185,19 @@
     <button class="btn primary" onclick={() => go('/pohyby/novy')}><Icon name="add" />Pohyb</button>
   {/if}
 </div>
+{#if boards.length > 1 || editing}
+  <div class="boards" role="tablist">
+    {#each boards as b}
+      <button class="chip" class:on={b === board} role="tab" aria-selected={b === board} onclick={() => selectBoard(b)}>{#if b === board}<Icon name="check" size={16} />{/if}{b}</button>
+    {/each}
+    {#if editing}
+      <button class="chip" onclick={() => (boardDialog = { old: '', name: 'Fakturace', preset: 'invoice' })}><Icon name="add" size={16} />Nový přehled</button>
+      <button class="icon-btn" title="Přejmenovat přehled" aria-label="Přejmenovat přehled" onclick={() => (boardDialog = { old: board, name: board, preset: '' })}><Icon name="edit" size={18} /></button>
+      {#if boards.length > 1}<button class="btn text del-board" class:armed={confirmBoardDel} title="Smazat přehled i jeho dlaždice" onclick={deleteBoard}>
+        <Icon name="delete" size={18} />{confirmBoardDel ? `Smazat „${board}“ (${base.length} dlaždic)?` : ''}</button>{/if}
+    {/if}
+  </div>
+{/if}
 {#if editing}<p class="hint small muted"><Icon name="drag" size={16} /> Přesouvej za úchyt (nebo šipkami), velikost měň tažením rohu <Icon name="resize" size={14} />, nastavení ozubeným kolem.</p>{/if}
 
 <div class="grid" class:editing bind:this={grid} role="list">
@@ -150,8 +232,11 @@
   <div class="modal-back" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) adding = false }}>
     <div class="modal wide" role="dialog" aria-modal="true" aria-label="Přidat dlaždici">
       <div class="row"><h2 class="grow" style="margin:0">Přidat dlaždici</h2><button class="icon-btn" aria-label="Zavřít" onclick={() => (adding = false)}><Icon name="close" /></button></div>
+      <div class="typescroll">
+      {#each SECTIONS as [section, types]}
+      <h3 class="sec">{section}</h3>
       <div class="types">
-        {#each WIDGET_TYPES as [type, label, desc, width, height]}
+        {#each types as [type, label, desc, width, height]}
           <button class="type" onclick={() => add(type, width, height)}>
             <span class="ti"><Icon name={TYPE_ICON[type] ?? 'dashboard'} size={22} /></span>
             <span class="col0"><b>{label}</b><span class="small muted">{desc}</span></span>
@@ -159,18 +244,54 @@
           </button>
         {/each}
       </div>
+      {/each}
+      </div>
     </div>
   </div>
 {/if}
 
 {#if configuring}
-  <WidgetConfig w={configuring} onclose={() => (configuring = null)} onsave={(nw) => { configuring = null; save(nw) }} />
+  <WidgetConfig w={configuring} {boards} onclose={() => (configuring = null)} onsave={(nw) => { configuring = null; saveConfig(nw) }} />
 {/if}
 
-<svelte:window onkeydown={(e) => { if (e.key === 'Escape' && adding) adding = false }} />
+{#if boardDialog}
+  {@const bd = boardDialog}
+  <div class="modal-back" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) boardDialog = null }}>
+    <div class="modal" role="dialog" aria-modal="true" aria-label={bd.old ? 'Přejmenovat přehled' : 'Nový přehled'}>
+      <h2 style="margin-top:0">{bd.old ? 'Přejmenovat přehled' : 'Nový přehled'}</h2>
+      <form class="col" style="gap:10px" onsubmit={(e) => { e.preventDefault(); saveBoard() }}>
+        <label class="field"><span>Název</span>
+          <!-- svelte-ignore a11y_autofocus -->
+          <input class="input" bind:value={bd.name} autofocus /></label>
+        {#if nameTaken}<span class="small err">Přehled s tímto názvem už je</span>{/if}
+        {#if !bd.old}
+          <span class="small muted">Začít s dlaždicemi</span>
+          <div class="row" style="flex-wrap:wrap;gap:6px">
+            {#each PRESETS as [id, label]}
+              <button type="button" class="chip" class:on={bd.preset === id}
+                onclick={() => { if (!bd.name.trim() || PRESETS.some((p) => p[1] === bd.name)) bd.name = id === 'empty' ? '' : label; bd.preset = id }}>{label}</button>
+            {/each}
+          </div>
+        {/if}
+        <div class="row" style="justify-content:flex-end">
+          <button type="button" class="btn" onclick={() => (boardDialog = null)}>Zrušit</button>
+          <button class="btn primary" disabled={!bd.name.trim() || nameTaken}><Icon name="save" />Uložit</button>
+        </div>
+      </form>
+    </div>
+  </div>
+{/if}
+
+<svelte:window onkeydown={(e) => { if (e.key === 'Escape') { if (adding) adding = false; if (boardDialog) boardDialog = null } }} />
 
 <style>
   .top { margin-bottom: 12px; }
+  .boards { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: -4px 0 12px; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--outline); background: var(--surface); color: var(--text);
+    border-radius: 10px; padding: 6px 12px; cursor: pointer; font: inherit; font-weight: 600; font-size: .88rem; }
+  .chip:hover { border-color: var(--primary); }
+  .chip.on { background: var(--primary-c); color: var(--on-primary-c); border-color: transparent; }
+  .del-board { color: var(--error); } .del-board.armed { background: var(--error); color: #fff; }
   .hint { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: -4px 0 12px; }
   .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; max-width: 1100px; }
   .cell { position: relative; min-width: 0; transition: opacity .15s; }
@@ -191,7 +312,9 @@
     display: grid; place-items: center; cursor: nwse-resize; touch-action: none; z-index: 2; }
   .addcell { grid-column: 1 / -1; height: 64px; border: 2px dashed var(--outline); border-radius: 18px; background: transparent; color: var(--muted); display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; font-weight: 600; }
   .addcell:hover { border-color: var(--primary); color: var(--primary); }
-  .types { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; max-height: 65vh; overflow-y: auto; overscroll-behavior: contain; padding: 2px; }
+  .typescroll { max-height: 65vh; overflow-y: auto; overscroll-behavior: contain; padding: 2px; }
+  .types { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+  .sec { font-size: .9rem; color: var(--primary); margin: 12px 0 6px; }
   .type { display: flex; align-items: center; gap: 12px; text-align: left; padding: 12px; border: 1px solid var(--outline); border-radius: 14px; background: var(--surface); cursor: pointer; color: var(--text); }
   .type:hover { border-color: var(--primary); background: var(--surface-2); }
   .ti { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; background: var(--primary-c); color: var(--on-primary-c); flex: none; }

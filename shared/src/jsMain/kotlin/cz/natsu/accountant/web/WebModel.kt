@@ -373,6 +373,50 @@ class WebModel(recordsJson: String) {
     // ---------- odběratelé a nastavení ----------
 
     /** Souhrn faktur odběratele a graf za 12 měsíců (vystaveno × uhrazeno, v Kč přes kurz na faktuře). */
+    /**
+     * Data fakturační dlaždice přehledu (InvoiceTile v HomeScreen) jako JSON; tvar podle [type] (INV_…).
+     * [period] = název Period, [limit] = limit obratu v celých jednotkách [currency].
+     */
+    fun invoiceTile(type: String, period: String, months: Int, days: Int, limit: Double, today: Int, currency: String,
+                    rates: (String) -> String?, decimalComma: Boolean): String {
+        val st = InvoiceStats(inv.invoices.map { InvoiceStats.Row(it, inv.total(it), inv.client(it)?.name ?: "Bez odběratele") },
+            today.toLong(), currency, jsRates(rates))
+        fun f(v: Long) = Money.format(v, currency, decimalComma)
+        fun major(v: Long) = Money.fromMinor(v, currency).dPlain().toDouble()
+        val p = Period.entries.firstOrNull { it.name == period } ?: Period.THIS_MONTH
+        return when (type) {
+            "INV_OPEN" -> st.open().let { o -> buildJsonObject {
+                put("count", o.count); put("sum", f(o.sum)); put("overdueCount", o.overdueCount); put("overdue", f(o.overdueSum))
+                put("avgPayDays", o.avgPayDays)
+            } }
+            "INV_DUE" -> buildJsonObject { put("rows", JsonArray(st.due(days).map { r -> buildJsonObject {
+                put("uid", uid(r.id)); put("number", r.invoice.number); put("client", r.client); put("label", st.dueLabel(r))
+                put("over", r.invoice.dueDate < today); put("total", Money.format(r.total, r.invoice.currency, decimalComma))
+            } })) }
+            "INV_BILLED" -> st.billed(p).let { b -> buildJsonObject {
+                put("sum", f(b.sum)); put("count", b.count); put("previous", f(b.previous)); put("hasPrevious", p != Period.ALL)
+                put("pct", if (b.previous > 0) (b.sum - b.previous) * 100 / b.previous else null); put("up", b.sum >= b.previous)
+            } }
+            "INV_MONTHLY" -> buildJsonObject { put("groups", JsonArray(st.monthly(months).map { m -> buildJsonObject {
+                put("label", "${m.month}/${m.year % 100}"); put("values", JsonArray(listOf(JsonPrimitive(major(m.billed)), JsonPrimitive(major(m.paid)))))
+            } })) }
+            "INV_CLIENTS" -> buildJsonObject { put("slices", JsonArray(st.byClient(p).mapIndexed { i, (name, v) -> buildJsonObject {
+                put("label", name); put("value", major(v)); put("color", InvoiceStats.CLIENT_COLORS[i % InvoiceStats.CLIENT_COLORS.size].toLong() and 0xFFFFFFFFL)
+                put("text", f(v))
+            } })) }
+            "INV_TURNOVER" -> st.turnover(limit.toLong()).let { t -> buildJsonObject {
+                put("year", t.year); put("sum", f(t.sum)); put("limit", f(t.limit)); put("ratio", t.ratio)
+                put("over", t.sum >= t.limit); put("rest", f(kotlin.math.abs(t.limit - t.sum)))
+            } }
+            "INV_RECENT" -> buildJsonObject { put("rows", JsonArray(st.rows.map { r -> buildJsonObject {
+                val s = st.state(r)
+                put("uid", uid(r.id)); put("title", if (r.invoice.status == InvoiceStatus.DRAFT) "Koncept – ${r.invoice.kind.label.lowercase()}" else "${r.invoice.kind.label} ${r.invoice.number}")
+                put("client", r.client); put("total", Money.format(r.total, r.invoice.currency, decimalComma)); put("state", s.name); put("stateLabel", s.label)
+            } })) }
+            else -> JsonObject(emptyMap())
+        }.toString()
+    }
+
     fun clientOverview(clientUid: String, today: Int, decimalComma: Boolean): String {
         val cid = id("invoice_clients", clientUid)
         val t = today.toLong()

@@ -19,13 +19,26 @@
     ['NOTE_VALUE', 'Hodnota z poznámky', 'Jedna vybraná hodnota z poznámky velkým písmem', 2, 1],
     ['BUDGETS', 'Rozpočty', 'Čerpání měsíčních rozpočtů kategorií', 4, 2],
     ['GOALS', 'Spořicí cíle', 'Pokrok spořicích cílů', 4, 2],
-    ['DEBTS_DUE', 'Očekávané splátky', 'Dluhy se splatností: po splatnosti, dnes a nejbližší (všichni nebo jeden člověk)', 2, 2]
+    ['DEBTS_DUE', 'Očekávané splátky', 'Dluhy se splatností: po splatnosti, dnes a nejbližší (všichni nebo jeden člověk)', 2, 2],
+    ['INV_OPEN', 'Neuhrazené faktury', 'Kolik čeká na úhradu a kolik je po splatnosti', 2, 2],
+    ['INV_DUE', 'Splatnost faktur', 'Faktury po splatnosti a ty, které brzy budou splatné', 4, 2],
+    ['INV_BILLED', 'Vyfakturováno', 'Součet vystavených faktur za období a srovnání s předchozím', 2, 2],
+    ['INV_MONTHLY', 'Fakturace po měsících', 'Sloupce: vyfakturováno a uhrazeno po měsících', 4, 3],
+    ['INV_CLIENTS', 'Odběratelé', 'Koláč nebo sloupce: komu jsi kolik vyfakturoval', 4, 3],
+    ['INV_TURNOVER', 'Obrat a limit', 'Letošní obrat podle DUZP proti limitu (DPH, paušál)', 4, 1],
+    ['INV_RECENT', 'Poslední faktury', 'Nejnovější faktury se stavem', 4, 3]
   ]
+  /** Výchozí dlaždice nového přehledu fakturace (WidgetType.INVOICE_PRESET). */
+  export const INVOICE_PRESET = ['INV_OPEN', 'INV_BILLED', 'INV_TURNOVER', 'INV_DUE', 'INV_MONTHLY', 'INV_CLIENTS', 'INV_RECENT']
+  export const DEFAULT_BOARD = 'Přehled'
+  /** Přehled (záložka) dlaždice: config.board, bez něj výchozí. */
+  export const boardOf = (w: { config: Record<string, string> }) => w.config.board || DEFAULT_BOARD
   export const LABEL: Record<string, string> = Object.fromEntries(WIDGET_TYPES.map((t) => [t[0], t[1]]))
   export const TYPE_ICON: Record<string, IconName> = {
     TOTAL: 'bank', ACCOUNT: 'wallet', ACCOUNTS: 'wallet', PIE_CATEGORIES: 'pie', PIE_INCOME_EXPENSE: 'pie', PIE_ACCOUNTS: 'pie', FORECAST: 'showChart',
     PENDING: 'repeat', NEXT_PAYMENT: 'event', DEBTS_DUE: 'alarm', BUDGETS: 'payments', GOALS: 'flag', NOTE: 'calculate', NOTE_TEXT: 'calculate',
     NOTE_VALUE: 'calculate', DEBTS: 'people', RECENT: 'history', MONTHLY: 'barChart',
+    INV_OPEN: 'payments', INV_DUE: 'alarm', INV_BILLED: 'payments', INV_MONTHLY: 'barChart', INV_CLIENTS: 'people', INV_TURNOVER: 'chart', INV_RECENT: 'file',
   }
 </script>
 
@@ -46,6 +59,7 @@
   import TxRow from './TxRow.svelte'
 
   const TX_TILES = new Set(['PIE_CATEGORIES', 'PIE_INCOME_EXPENSE', 'MONTHLY', 'RECENT'])
+  const NO_HEADER = new Set(['TOTAL', 'ACCOUNT', 'NOTE_VALUE', 'INV_BILLED', 'INV_TURNOVER'])
 
   let { w, preview = false }: { w: Widget; preview?: boolean } = $props()
   let fin = $derived(app.fin!)
@@ -168,14 +182,25 @@
     .sort((a, b) => Number(a.fields.sortOrder ?? 0) - Number(b.fields.sortOrder ?? 0)))
   let goalProgress = $derived(new Map([...fin.model.goals(ratesFn)].map((p) => [p.goalUid, p])))
   const budgetColor = (r: number) => (r >= 1 ? '#e53935' : r >= 0.8 ? '#fb8c00' : '#43a047')
+
+  // --- fakturace (InvoiceTile v HomeScreen; výpočet ve sdíleném InvoiceStats)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let inv = $derived.by((): any => {
+    if (!w.type.startsWith('INV_') || !fin) return null
+    void app.vault?.version
+    return JSON.parse(fin.model.invoiceTile(w.type, w.config.period ?? 'THIS_MONTH', Number(w.config.months) || 6,
+      w.config.days != null && w.config.days !== '' ? Number(w.config.days) : 30, Number(w.config.limit) || 2000000, T, cur, ratesFn, dc))
+  })
+  const STATE_COLOR: Record<string, string> = { DRAFT: 'var(--muted)', UNPAID: 'var(--tertiary, #7c5800)', OVERDUE: 'var(--error)', PAID: 'var(--primary)', CANCELLED: 'var(--outline)' }
+  const fakturCount = (n: number) => `${n} ${n === 1 ? 'faktura' : n >= 2 && n <= 4 ? 'faktury' : 'faktur'}`
 </script>
 
 <div class="tile" class:hero class:preview>
-  {#if w.type !== 'TOTAL' && w.type !== 'ACCOUNT' && w.type !== 'NOTE_VALUE'}
+  {#if !NO_HEADER.has(w.type)}
     <div class="head">
       <Icon name={TYPE_ICON[w.type] ?? 'dashboard'} size={16} />
       <span class="grow ell">{w.config.title || LABEL[w.type] || w.type}</span>
-      {#if w.type === 'PIE_CATEGORIES' || w.type === 'PIE_INCOME_EXPENSE'}<span class="badge">{PERIOD_LABEL[period(w)]}</span>{/if}
+      {#if w.type === 'PIE_CATEGORIES' || w.type === 'PIE_INCOME_EXPENSE' || w.type === 'INV_CLIENTS'}<span class="badge">{PERIOD_LABEL[period(w)]}</span>{/if}
       {#if w.type === 'FORECAST'}<span class="badge">{w.config.days || 30} dní</span>{/if}
     </div>
   {/if}
@@ -320,6 +345,55 @@
         {/each}
         {#if due.length > limit}<span class="small muted">+ {due.length - limit} další</span>{/if}
       </div>
+    {:else if w.type === 'INV_OPEN'}
+      <button class="plain col0" onclick={() => go('/faktury')}>
+        <span class="small muted">Čeká na úhradu · {inv.count}</span><span class="num strong">{inv.sum}</span>
+        <span class="small" class:muted={!inv.overdueCount} class:err={inv.overdueCount}>Po splatnosti · {inv.overdueCount}</span>
+        <span class="num strong" class:err={inv.overdueCount}>{inv.overdue}</span>
+        {#if w.height >= 3 && inv.avgPayDays != null}<span class="small muted">Průměrně zaplaceno za {inv.avgPayDays} dní od vystavení</span>{/if}
+      </button>
+    {:else if w.type === 'INV_DUE'}
+      {@const limit = Math.max(1, (w.height - 1) * 2)}
+      <div class="scroll col0">
+        {#if !inv.rows.length}<span class="muted">Nic nečeká na úhradu ✓</span>{/if}
+        {#each inv.rows.slice(0, limit) as r (r.uid)}
+          <button class="plain row small due tight" class:over={r.over} onclick={() => go('/faktury/' + r.uid)}>
+            <span class="grow col0"><span class="ell">{r.number} · {r.client}</span><span class:muted={!r.over} class:err={r.over}>{r.label}</span></span>
+            <span class="num">{r.total}</span>
+          </button>
+        {/each}
+        {#if inv.rows.length > limit}<button class="plain small muted" onclick={() => go('/faktury')}>+ {inv.rows.length - limit} další</button>{/if}
+      </div>
+    {:else if w.type === 'INV_BILLED'}
+      <button class="plain col0" onclick={() => go('/faktury')}>
+        <span class="small muted ell"><Icon name="payments" size={14} /> {w.config.title || `Vyfakturováno · ${PERIOD_LABEL[period(w)].toLowerCase()}`}</span>
+        <span class="big num" class:huge={w.height > 1 && w.width >= 2}>{inv.sum}</span>
+        {#if w.height > 1}
+          <span class="small muted">{fakturCount(inv.count)}</span>
+          {#if inv.hasPrevious}<span class="small" class:inc={inv.up} class:err={!inv.up}>Předtím {inv.previous}{inv.pct != null ? ` (${inv.pct >= 0 ? '+' : ''}${inv.pct} %)` : ''}</span>{/if}
+        {/if}
+      </button>
+    {:else if w.type === 'INV_MONTHLY'}
+      <Columns groups={inv.groups} series={[{ label: 'Vyfakturováno', color: 0xff1e88e5 }, { label: 'Uhrazeno', color: 0xff43a047 }]} {fmt} />
+    {:else if w.type === 'INV_CLIENTS'}
+      {@const sl = foldSlices(inv.slices, 7, fmt)}
+      <Donut slices={sl} title="Celkem" value={fmt(sl.reduce((a, x) => a + x.value, 0))} bars={w.config.style === 'bars'} />
+    {:else if w.type === 'INV_TURNOVER'}
+      <button class="plain col0" onclick={() => go('/faktury')}>
+        <div class="row small"><span class="grow muted ell"><Icon name="chart" size={14} /> {w.config.title || `Obrat ${inv.year} · ${Math.round(inv.ratio * 100)} % limitu`}</span><b class="num">{inv.sum}</b></div>
+        <div class="bar big-bar"><div style:width="{Math.min(100, inv.ratio * 100)}%" style:background={budgetColor(inv.ratio)}></div></div>
+        {#if w.height > 1}<span class="small" class:muted={!inv.over} class:err={inv.over}>{inv.over ? `Limit ${inv.limit} překročen o ${inv.rest}` : `Do limitu ${inv.limit} zbývá ${inv.rest}`}</span>{/if}
+      </button>
+    {:else if w.type === 'INV_RECENT'}
+      <div class="scroll">
+        {#if !inv.rows.length}<span class="muted">Zatím žádné faktury</span>{/if}
+        {#each inv.rows.slice(0, 15) as r (r.uid)}
+          <button class="plain row line" onclick={() => go('/faktury/' + r.uid)}>
+            <span class="grow col0"><span class="ell">{r.title}</span><span class="small muted ell">{r.client}</span></span>
+            <span class="col0 right"><span class="num">{r.total}</span><span class="small" style:color={STATE_COLOR[r.state]}>{r.stateLabel}</span></span>
+          </button>
+        {/each}
+      </div>
     {:else}
       <span class="small muted">Neznámá dlaždice {w.type}</span>
     {/if}
@@ -339,8 +413,11 @@
   .spark { width: 100%; height: 48px; } .spark path { fill: none; stroke: var(--primary); stroke-width: 2.5; vector-effect: non-scaling-stroke; }
   .bar { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; margin-bottom: 4px; }
   .bar div { height: 100%; border-radius: 3px; }
+  .big-bar { height: 10px; border-radius: 5px; margin: 6px 0 2px; }
+  .right { align-items: flex-end; flex: none; }
   .due { border-radius: 6px; padding: 2px 4px; } .due.over { background: color-mix(in srgb, #e53935 22%, transparent); } .due.today { background: color-mix(in srgb, #fb8c00 25%, transparent); }
   .line { padding: 4px 0; }
+  .tight { line-height: 1.2; padding: 2px 4px; margin-bottom: 2px; }
   .mono { font-family: ui-monospace, Consolas, monospace; font-size: .8rem; }
   .nl { white-space: pre-wrap; }
   .small-dot { width: 8px; height: 8px; }

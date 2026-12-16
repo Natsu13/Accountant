@@ -167,3 +167,23 @@ describe('veřejný odkaz', () => {
     expect(m.invoicePublicPayload('I2', 20900, true, () => '')).toBeNull()
   })
 })
+
+describe('fakturační dlaždice přehledu', () => {
+  it('neuhrazené, splatnost, vyfakturováno, odběratelé, obrat, poslední', async () => {
+    const { WebModel } = await import('../src/lib/shared')
+    const m = new WebModel(JSON.stringify(records))
+    const t = (type: string, today = 20810) => JSON.parse(m.invoiceTile(type, 'THIS_YEAR', 6, 30, 2000000, today, 'CZK', () => null, true))
+    const sp = (s: string) => s.replace(/\s/g, ' ')
+    expect(t('INV_OPEN')).toMatchObject({ count: 1, overdueCount: 0 })
+    expect(sp(t('INV_OPEN').sum)).toContain('8 500,00')
+    expect(t('INV_OPEN', 20820)).toMatchObject({ overdueCount: 1 })
+    expect(t('INV_DUE', 20820).rows).toMatchObject([{ uid: 'I1', number: '20260001', over: true, label: 'po splatnosti 6 dní' }])
+    expect(t('INV_BILLED')).toMatchObject({ count: 1, hasPrevious: true, pct: null })
+    expect(t('INV_CLIENTS').slices).toMatchObject([{ label: 'Alza.cz a.s.', value: 8500 }])
+    expect(t('INV_MONTHLY').groups).toHaveLength(6)
+    const to = t('INV_TURNOVER')
+    expect(to.ratio).toBeCloseTo(8500 / 2000000)
+    expect(to.over).toBe(false)
+    expect(t('INV_RECENT').rows.map((r: { uid: string }) => r.uid)).toEqual(['I2', 'I1'])
+  })
+})

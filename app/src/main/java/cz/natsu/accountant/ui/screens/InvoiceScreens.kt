@@ -170,7 +170,7 @@ internal fun fmtDay(d: Long): String = LocalDate.ofEpochDay(d).format(DATE)
 internal fun todayDay() = LocalDate.now().toEpochDay()
 
 @Composable
-private fun stateColor(s: InvoiceState): Color = when (s) {
+internal fun stateColor(s: InvoiceState): Color = when (s) {
     InvoiceState.DRAFT -> MaterialTheme.colorScheme.onSurfaceVariant
     InvoiceState.UNPAID -> MaterialTheme.colorScheme.tertiary
     InvoiceState.OVERDUE -> MaterialTheme.colorScheme.error
