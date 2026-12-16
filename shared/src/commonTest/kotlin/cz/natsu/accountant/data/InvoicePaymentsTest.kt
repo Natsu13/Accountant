@@ -164,4 +164,30 @@ class InvoicePaymentsTest {
         val cn = Isdoc.xml(InvoiceDocument.Input(invoice.copy(kind = InvoiceKind.CREDIT_NOTE, number = "D1"), items, supplier, client, null), invoice)
         assertTrue("<DocumentType>2</DocumentType>" in cn && "<OriginalDocumentReference id=\"OD1\">" in cn, cn)
     }
+
+    @Test fun foreignCurrency() {
+        val items = listOf(InvoiceItem(invoiceId = 1, name = "Konzultace", quantity = 1.0, unitPrice = 100_00, vatRate = 21))
+        val invoice = inv(1, "20260002").copy(vatMode = VatMode.WITHOUT_VAT, currency = "EUR", exchangeRate = 25.125)
+        val input = InvoiceDocument.Input(invoice, items, supplier.copy(dic = "CZ12345678", vatPayer = true), client,
+            PaymentAccounts.Info("19-2000145399/0800", "CZ6508000000192000145399", "GIBACZPX"))
+        assertEquals(304013L, InvoiceFx.czk(121_00, invoice))
+        assertEquals("25,125", InvoiceFx.rateText(25.125, true)); assertEquals("0,06512", InvoiceFx.rateText(0.06512, true))
+        @Suppress("UNCHECKED_CAST") val ex = InvoiceDocument.view(input)["exchange"] as Map<String, Any?>
+        assertEquals("25,125", ex["rate"]); assertTrue((ex["vat"] as String).startsWith("527,63"), ex.toString())
+        for (t in InvoiceTemplates.BUILTIN) {
+            val h = InvoiceDocument.html(t.html, input)
+            assertTrue("Kurz ČNB k 13. 12. 2026: 1 EUR = 25,125 CZK" in h && "DPH celkem 527,63" in h, h)
+        }
+        val x = Isdoc.xml(input)
+        println("ISDOC-FX-BEGIN\n$x\nISDOC-FX-END")
+        listOf(
+            "<LocalCurrencyCode>CZK</LocalCurrencyCode>", "<ForeignCurrencyCode>EUR</ForeignCurrencyCode>", "<CurrRate>25.125</CurrRate>",
+            "<LineExtensionAmountCurr>100.00</LineExtensionAmountCurr>", "<LineExtensionAmount>2512.50</LineExtensionAmount>",
+            "<TaxAmountCurr>21.00</TaxAmountCurr>", "<TaxAmount>527.63</TaxAmount>",
+            "<PayableAmount>3040.13</PayableAmount>", "<PayableAmountCurr>121.00</PayableAmountCurr>",
+        ).forEach { assertTrue(it in x, "$it\n$x") }
+        // bez kurzu zůstává měna faktury jako místní
+        assertTrue("<LocalCurrencyCode>EUR</LocalCurrencyCode>" in Isdoc.xml(InvoiceDocument.Input(invoice.copy(exchangeRate = null), items, supplier, client, null)))
+        assertEquals(null, InvoiceFlow.duplicate(invoice, items, 1).first.exchangeRate)
+    }
 }

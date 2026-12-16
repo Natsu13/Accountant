@@ -71,6 +71,8 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import cz.natsu.accountant.data.InvoiceFx
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -294,7 +296,8 @@ fun InvoiceEditScreen(nav: NavController, id: Long) {
 
 @Composable
 private fun InvoiceEditor(nav: NavController, d: InvoiceData, existing: Invoice?, supplier: InvoiceSupplier) {
-    val dao = LocalContainer.current.db.invoices()
+    val container = LocalContainer.current
+    val dao = container.db.invoices()
     val fin = rememberFinance()
     val st = rememberSettings()
     val ctx = rememberCalcContext()
@@ -313,6 +316,24 @@ private fun InvoiceEditor(nav: NavController, d: InvoiceData, existing: Invoice?
     }
     var errors by remember { mutableStateOf<List<String>>(emptyList()) }
     var confirmDelete by remember { mutableStateOf(false) }
+    // Kurz ČNB k DUZP u cizí měny: načte se při změně měny nebo DUZP (uložený kurz se při otevření nepřepisuje)
+    var rateInput by remember { mutableStateOf(inv.exchangeRate?.let { InvoiceFx.rateText(it, dc) }.orEmpty()) }
+    var rateInfo by remember { mutableStateOf("") }
+    var rateKey by remember { mutableStateOf(if (inv.exchangeRate != null) inv.currency to inv.taxDate else null) }
+    var rateReload by remember { mutableStateOf(0) }
+    LaunchedEffect(inv.currency, inv.taxDate, rateReload) {
+        val key = inv.currency to inv.taxDate
+        if (inv.currency == "CZK" || (key == rateKey && rateReload == 0)) return@LaunchedEffect
+        rateKey = key
+        rateInfo = "Načítám kurz ČNB…"
+        val t = container.rates.ratesOn(java.time.LocalDate.ofEpochDay(inv.taxDate))
+        val r = t?.czkPerUnit(inv.currency)?.toDouble()
+        if (r != null) {
+            inv = inv.copy(exchangeRate = r); rateInput = InvoiceFx.rateText(r, dc)
+            rateInfo = "Kurz ČNB platný ${fmtDay(t.date.toEpochDay())}"
+        } else rateInfo = "Kurz ČNB se nepodařilo načíst – zadej ho ručně."
+        rateReload = 0
+    }
 
     val client = inv.clientId?.let { d.clientById[it] }
     val seriesForKind = d.series.filter { it.supplierId == supplier.id && it.kind == inv.kind }
@@ -377,6 +398,17 @@ private fun InvoiceEditor(nav: NavController, d: InvoiceData, existing: Invoice?
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Dropdown("Měna", INVOICE_CURRENCY_LIST, inv.currency, { it }, { inv = inv.copy(currency = it) }, Modifier.weight(1f))
                 Dropdown("Úhrada", PaymentMethod.entries, inv.paymentMethod, { it.label }, { inv = inv.copy(paymentMethod = it) }, Modifier.weight(1f))
+            }
+            if (inv.currency != "CZK") {
+                OutlinedTextField(rateInput, { v ->
+                    rateInput = v
+                    inv = inv.copy(exchangeRate = v.replace(',', '.').replace(" ", "").toDoubleOrNull()?.takeIf { it > 0 })
+                    rateInfo = ""
+                }, label = { Text("Kurz ČNB k DUZP (Kč za 1 ${inv.currency})") }, singleLine = true,
+                    supportingText = { Text(rateInfo.ifBlank { "Na faktuře se podle něj vypíše přepočet a DPH v Kč." }) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    trailingIcon = { IconButton(onClick = { rateReload++ }) { Icon(Icons.Default.Refresh, "Načíst kurz ČNB") } },
+                    modifier = Modifier.fillMaxWidth())
             }
             if (inv.paymentMethod == PaymentMethod.TRANSFER) {
                 val none = Account(id = -1, alias = "", name = "Žádný účet", typeId = 0, currency = "", color = 0)

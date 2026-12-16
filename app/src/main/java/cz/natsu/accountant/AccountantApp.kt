@@ -45,7 +45,7 @@ class AppContainer(private val context: Context) {
     val invoicePublisher = cz.natsu.accountant.ui.screens.InvoicePublisher(context, db, syncAccount, sync) { settings.settings.value.decimalComma }
 
     /** Opakované faktury: se synchronizací až po ní, jinak při startu (a denně z ReminderWorker). */
-    val invoiceRepeater = cz.natsu.accountant.data.InvoiceRepeater(db) { finance.state.value }
+    val invoiceRepeater = cz.natsu.accountant.data.InvoiceRepeater(db, { finance.state.value }) { cur, day -> rates.ratesOn(java.time.LocalDate.ofEpochDay(day))?.czkPerUnit(cur)?.toDouble() }
 
     init {
         scope.launch {

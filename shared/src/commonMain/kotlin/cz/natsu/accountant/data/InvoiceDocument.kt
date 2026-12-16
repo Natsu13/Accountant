@@ -1,5 +1,7 @@
 package cz.natsu.accountant.data
 
+import cz.natsu.accountant.num.*
+
 import cz.natsu.accountant.money.Money
 import cz.natsu.accountant.time.dateOfEpochDay
 import cz.natsu.accountant.time.dayOfMonth
@@ -97,6 +99,14 @@ object InvoiceDocument {
             "cancelled" to (state == InvoiceState.CANCELLED),
             "overdue" to (state == InvoiceState.OVERDUE),
             "nonPayerNote" to if (vatPayer) "" else "Nejsem plátce DPH.",
+            "exchange" to if (InvoiceFx.applies(inv)) {
+                fun k(v: Long) = Money.format(InvoiceFx.czk(v, inv), "CZK", i.decimalComma)
+                mapOf(
+                    "rate" to InvoiceFx.rateText(inv.exchangeRate!!, i.decimalComma), "date" to day(inv.taxDate), "currency" to cur,
+                    "total" to k(t.total), "vat" to if (showVat) k(t.vat) else "",
+                    "vatRows" to if (showVat) t.vatRows.map { r -> mapOf("rate" to "${r.rate} %", "base" to k(r.base), "vat" to k(r.vat)) } else emptyList(),
+                )
+            } else null,
         )
     }
 
@@ -127,6 +137,7 @@ object InvoiceTemplates {
   items: name, quantity, unit, unitPrice, vatRate, base, vat, total
   vatPayer, showVat, pricesWithVat, vatRows: rate, base, vat, total
   base, vat, total (součty)
+  exchange (jen cizí měna s kurzem): rate, date, currency, total, vat, vatRows: rate, base, vat (vše v Kč)
 -->
 """
 
@@ -235,6 +246,8 @@ table { width: 100%; border-collapse: collapse; }
     <table><tr><td>Celkem bez DPH</td><td class="r">{{base}}</td></tr><tr><td>DPH</td><td class="r">{{vat}}</td></tr></table>{{/showVat}}
     <div class="total"><span>Celkem k úhradě</span><span>{{total}}</span></div>
     {{#nonPayerNote}}<div class="small" style="text-align:right;margin-top:4px">{{nonPayerNote}}</div>{{/nonPayerNote}}
+    {{#exchange}}<div class="small" style="text-align:right;margin-top:4px">Kurz ČNB k {{date}}: 1 {{currency}} = {{rate}} CZK · celkem {{total}}
+      {{#vat}}<br>{{#vatRows}}Základ {{rate}}: {{base}}, DPH {{vat}} · {{/vatRows}}DPH celkem {{vat}}{{/vat}}</div>{{/exchange}}
   </div>
 </div>
 
@@ -330,6 +343,8 @@ table { width: 100%; border-collapse: collapse; }
       </table>{{/showVat}}
       <div class="big"><span>K úhradě</span><span>{{total}}</span></div>
       {{#nonPayerNote}}<div class="muted" style="text-align:right">{{nonPayerNote}}</div>{{/nonPayerNote}}
+      {{#exchange}}<div class="muted" style="text-align:right">Kurz ČNB k {{date}}: 1 {{currency}} = {{rate}} CZK · celkem {{total}}
+        {{#vat}}<br>{{#vatRows}}Základ {{rate}}: {{base}}, DPH {{vat}} · {{/vatRows}}DPH celkem {{vat}}{{/vat}}</div>{{/exchange}}
     </div>
   </div>
 
@@ -352,4 +367,18 @@ table { width: 100%; border-collapse: collapse; }
 
     /** Text ke stažení: šablona s nápovědou k proměnným na začátku. */
     fun download(html: String): String = if (html.contains("Šablona faktury pro Accountant")) html else HELP + html
+}
+
+/** Faktura v cizí měně přepočtená na Kč kurzem ČNB uloženým ve faktuře (k DUZP). */
+object InvoiceFx {
+    fun applies(inv: Invoice) = inv.currency != "CZK" && (inv.exchangeRate ?: 0.0) > 0.0
+
+    fun czk(minor: Long, inv: Invoice): Long =
+        Money.toMinor(Money.fromMinor(minor, inv.currency).dTimes64(decimalOf64(inv.exchangeRate!!)), "CZK")
+
+    /** 25.125 → „25,125“, 0.06512 → „0,06512“ (aspoň 2 desetinná místa). */
+    fun rateText(rate: Double, decimalComma: Boolean): String {
+        val d = decimalOf64(rate).dRoundSig(6).dStripZeros().let { if (it.dScale() < 2) it.dSetScale(2, Rounding.HALF_UP) else it }
+        return d.dPlain().let { if (decimalComma) it.replace('.', ',') else it }
+    }
 }

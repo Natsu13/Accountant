@@ -6,7 +6,8 @@ import cz.natsu.accountant.time.*
 
 /**
  * Export faktury do ISDOC 6.0.2 (český standard pro elektronické faktury, umí ho načíst většina účetních programů).
- * Pořadí prvků odpovídá schématu (xs:sequence). Měna faktury jde do LocalCurrencyCode s kurzem 1.
+ * Pořadí prvků odpovídá schématu (xs:sequence). Faktura v Kč (nebo cizí měna bez kurzu) má jen LocalCurrencyCode s kurzem 1;
+ * cizí měna s kurzem ČNB má LocalCurrencyCode CZK + ForeignCurrencyCode, částky v Kč a k nim prvky …Curr v cizí měně.
  */
 object Isdoc {
     const val NS = "http://isdoc.cz/namespace/2013"
@@ -44,8 +45,10 @@ object Isdoc {
 
     fun xml(input: InvoiceDocument.Input, original: Invoice? = null): String {
         val inv = input.invoice
-        val cur = inv.currency
-        fun amt(minor: Long) = Money.fromMinor(minor, cur).dPlain()
+        val fx = InvoiceFx.applies(inv)
+        val cur = if (fx) "CZK" else inv.currency
+        fun amt(minor: Long) = if (fx) Money.fromMinor(InvoiceFx.czk(minor, inv), "CZK").dPlain() else Money.fromMinor(minor, cur).dPlain()
+        fun famt(minor: Long) = Money.fromMinor(minor, inv.currency).dPlain()
         val totals = InvoiceMath.totals(input.items, inv.vatMode)
         val vatPayer = inv.vatMode != VatMode.NONE
         val sb = StringBuilder()
@@ -54,6 +57,12 @@ object Isdoc {
         fun el(name: String, value: String, attrs: String = "") = line("<$name$attrs>${esc(value)}</$name>")
         fun open(name: String, attrs: String = "") { line("<$name$attrs>"); depth++ }
         fun close(name: String) { depth--; line("</$name>") }
+        /** Prvek v Kč, u cizí měny před ním (nebo za ním) i …Curr. */
+        fun pair(name: String, minor: Long, currAfter: Boolean = false) {
+            if (fx && !currAfter) el(name + "Curr", famt(minor))
+            el(name, amt(minor))
+            if (fx && currAfter) el(name + "Curr", famt(minor))
+        }
 
         fun party(tag: String, p: InvoiceParty?) {
             open(tag); open("Party")
@@ -83,7 +92,8 @@ object Isdoc {
         el("ElectronicPossibilityAgreementReference", "")
         listOf(inv.introText, inv.note).filter(String::isNotBlank).joinToString("\n").takeIf(String::isNotBlank)?.let { el("Note", it) }
         el("LocalCurrencyCode", cur)
-        el("CurrRate", "1")
+        if (fx) el("ForeignCurrencyCode", inv.currency)
+        el("CurrRate", if (fx) decimalOf64(inv.exchangeRate!!).dStripZeros().dPlain() else "1")
         el("RefCurrRate", "1")
         party("AccountingSupplierParty", input.supplier)
         party("AccountingCustomerParty", input.client)
@@ -106,11 +116,11 @@ object Isdoc {
             open("InvoiceLine")
             el("ID", (i + 1).toString())
             el("InvoicedQuantity", InvoiceDocument.quantity(it.quantity, false), if (it.unit.isNotBlank()) " unitCode=\"${esc(it.unit)}\"" else "")
-            el("LineExtensionAmount", amt(base))
-            el("LineExtensionAmountTaxInclusive", amt(total))
+            pair("LineExtensionAmount", base)
+            pair("LineExtensionAmountTaxInclusive", total)
             el("LineExtensionTaxAmount", amt(vat))
-            el("UnitPrice", Money.fromMinor(base, cur).dDiv64(decimalOf64(q)).dPlain4())
-            el("UnitPriceTaxInclusive", Money.fromMinor(total, cur).dDiv64(decimalOf64(q)).dPlain4())
+            el("UnitPrice", Money.fromMinor(if (fx) InvoiceFx.czk(base, inv) else base, cur).dDiv64(decimalOf64(q)).dPlain4())
+            el("UnitPriceTaxInclusive", Money.fromMinor(if (fx) InvoiceFx.czk(total, inv) else total, cur).dDiv64(decimalOf64(q)).dPlain4())
             open("ClassifiedTaxCategory")
             el("Percent", if (vatPayer) it.vatRate.toString() else "0")
             el("VATCalculationMethod", if (inv.vatMode == VatMode.WITH_VAT) "1" else "0")
@@ -124,21 +134,21 @@ object Isdoc {
         val rows = if (vatPayer) totals.vatRows else listOf(InvoiceMath.VatRow(0, totals.total, 0, totals.total))
         for (r in rows) {
             open("TaxSubTotal")
-            el("TaxableAmount", amt(r.base)); el("TaxAmount", amt(r.vat)); el("TaxInclusiveAmount", amt(r.total))
-            el("AlreadyClaimedTaxableAmount", "0"); el("AlreadyClaimedTaxAmount", "0"); el("AlreadyClaimedTaxInclusiveAmount", "0")
-            el("DifferenceTaxableAmount", amt(r.base)); el("DifferenceTaxAmount", amt(r.vat)); el("DifferenceTaxInclusiveAmount", amt(r.total))
+            pair("TaxableAmount", r.base); pair("TaxAmount", r.vat); pair("TaxInclusiveAmount", r.total)
+            pair("AlreadyClaimedTaxableAmount", 0); pair("AlreadyClaimedTaxAmount", 0); pair("AlreadyClaimedTaxInclusiveAmount", 0)
+            pair("DifferenceTaxableAmount", r.base); pair("DifferenceTaxAmount", r.vat); pair("DifferenceTaxInclusiveAmount", r.total)
             open("TaxCategory"); el("Percent", r.rate.toString()); if (!vatPayer) el("VATApplicable", "false"); close("TaxCategory")
             close("TaxSubTotal")
         }
-        el("TaxAmount", amt(totals.vat))
+        pair("TaxAmount", totals.vat)
         close("TaxTotal")
         open("LegalMonetaryTotal")
-        el("TaxExclusiveAmount", amt(totals.base)); el("TaxInclusiveAmount", amt(totals.total))
-        el("AlreadyClaimedTaxExclusiveAmount", "0"); el("AlreadyClaimedTaxInclusiveAmount", "0")
-        el("DifferenceTaxExclusiveAmount", amt(totals.base)); el("DifferenceTaxInclusiveAmount", amt(totals.total))
-        el("PayableRoundingAmount", "0")
-        el("PaidDepositsAmount", "0")
-        el("PayableAmount", amt(totals.total))
+        pair("TaxExclusiveAmount", totals.base, true); pair("TaxInclusiveAmount", totals.total, true)
+        pair("AlreadyClaimedTaxExclusiveAmount", 0, true); pair("AlreadyClaimedTaxInclusiveAmount", 0, true)
+        pair("DifferenceTaxExclusiveAmount", totals.base, true); pair("DifferenceTaxInclusiveAmount", totals.total, true)
+        pair("PayableRoundingAmount", 0, true)
+        pair("PaidDepositsAmount", 0, true)
+        pair("PayableAmount", totals.total, true)
         close("LegalMonetaryTotal")
         open("PaymentMeans"); open("Payment")
         el("PaidAmount", amt(totals.total))

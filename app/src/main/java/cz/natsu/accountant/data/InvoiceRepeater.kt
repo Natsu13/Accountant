@@ -11,7 +11,12 @@ import kotlinx.coroutines.sync.withLock
  * (ať dvě zařízení nevystaví totéž), bez ní při startu aplikace a jednou denně z [cz.natsu.accountant.notify.ReminderWorker].
  * [autoPay] hlídá úhrady faktur z plánů podle potvrzených výskytů.
  */
-class InvoiceRepeater(private val db: AppDatabase, private val finance: () -> FinanceState) {
+class InvoiceRepeater(
+    private val db: AppDatabase,
+    private val finance: () -> FinanceState,
+    /** Kurz ČNB (Kč za 1 jednotku) k danému dni; null = není k dispozici. */
+    private val rate: suspend (currency: String, day: Long) -> Double? = { _, _ -> null },
+) {
     private val lock = Mutex()
 
     /** Vrací nově vytvořené faktury (koncepty nebo rovnou vystavené). */
@@ -61,8 +66,14 @@ class InvoiceRepeater(private val db: AppDatabase, private val finance: () -> Fi
             }
             created
         }
+        // Kurz ČNB k DUZP u cizí měny (mimo transakci, může se stahovat)
+        val result = created.map { inv ->
+            if (inv.currency == "CZK" || inv.exchangeRate != null) inv
+            else runCatching { rate(inv.currency, inv.taxDate) }.getOrNull()
+                ?.let { r -> inv.copy(exchangeRate = r).also { db.invoices().updateInvoice(it) } } ?: inv
+        }
         autoPayLocked(fin)
-        created
+        result
     }
 
     /** Faktury z plánů: uhradit / zrušit úhradu podle potvrzených výskytů. */

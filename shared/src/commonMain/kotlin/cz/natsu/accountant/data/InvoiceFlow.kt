@@ -87,6 +87,7 @@ object InvoiceFlow {
             paidDate = null, supplierSnapshot = "", clientSnapshot = "", createdAt = nowMillis(),
             publicId = "", publicKey = "", publicExpires = null, paymentTxId = null, reminderDate = null,
             repeatMonths = 0, repeatNext = null, repeatUntil = null, repeatIssue = false, repeatPlannedId = null, plannedId = null, occurrenceDate = null,
+            exchangeRate = null,
         ) to items.map { it.copy(id = 0, invoiceId = 0) }
 }
 
