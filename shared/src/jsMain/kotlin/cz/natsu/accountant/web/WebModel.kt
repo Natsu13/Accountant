@@ -97,6 +97,66 @@ class WebModel(recordsJson: String) {
 
     fun formatMinor(minor: Double, currency: String, decimalComma: Boolean) = Money.format(minor.toLong(), currency, decimalComma)
 
+    // ---------- faktury ----------
+
+    private val inv by lazy {
+        val items = m.all<InvoiceItem>("invoice_items").groupBy { it.invoiceId }
+        object {
+            val suppliers = m.all<InvoiceSupplier>("invoice_suppliers").sortedWith(compareBy({ !it.isDefault }, { it.sortOrder }, { it.id }))
+            val clients = m.all<InvoiceClient>("invoice_clients").associateBy { it.id }
+            val invoices = m.all<Invoice>("invoices").sortedWith(compareByDescending<Invoice> { it.issueDate }.thenByDescending { it.createdAt })
+            fun items(id: Long) = items[id].orEmpty()
+            fun supplier(i: Invoice) = suppliers.firstOrNull { it.id == i.supplierId } ?: suppliers.firstOrNull()
+            fun total(i: Invoice) = InvoiceMath.totals(items(i.id), i.vatMode).total
+            fun client(i: Invoice) = InvoiceFlow.party(i.clientSnapshot) ?: i.clientId?.let { clients[it] }?.let(InvoiceParty::of)
+        }
+    }
+
+    private fun invoiceJson(i: Invoice, today: Long, dc: Boolean) = buildJsonObject {
+        val st = InvoiceFlow.state(i, today)
+        val total = inv.total(i)
+        put("uid", uid(i.id)); put("kind", i.kind.name); put("kindLabel", i.kind.label); put("status", i.status.name)
+        put("state", st.name); put("stateLabel", st.label); put("number", i.number)
+        put("title", if (i.status == InvoiceStatus.DRAFT) "Koncept – ${i.kind.label.lowercase()}" else "${i.kind.label} ${i.number}")
+        put("client", inv.client(i)?.name ?: "Bez odběratele"); put("clientUid", uid(i.clientId))
+        put("total", total.toDouble()); put("totalText", Money.format(total, i.currency, dc)); put("currency", i.currency)
+        put("issueDate", i.issueDate.toInt()); put("taxDate", i.taxDate.toInt()); put("dueDate", i.dueDate.toInt())
+        put("paidDate", i.paidDate?.toInt()); put("reminderDate", i.reminderDate?.toInt())
+        put("label", i.label); put("locked", i.locked)
+    }
+
+    /** Faktury (nejnovější první) jako JSON pole pro seznam. */
+    fun invoiceList(today: Int, decimalComma: Boolean): String =
+        kotlinx.serialization.json.JsonArray(inv.invoices.map { invoiceJson(it, today.toLong(), decimalComma) }).toString()
+
+    /** Detail faktury: pole seznamu + text QR platby, údaje stran a HTML dokumentu ([qrImage] = text QR → data URI obrázku). */
+    fun invoiceDetail(uid: String, today: Int, decimalComma: Boolean, qrImage: (String) -> String): String? {
+        val i = m.row("invoices", uid) as? Invoice ?: return null
+        val t = today.toLong()
+        val live = inv.supplier(i)
+        val supplier = InvoiceFlow.party(i.supplierSnapshot) ?: live?.let(InvoiceParty::of)
+        val client = inv.client(i)
+        val items = inv.items(i.id)
+        val pay = i.bankAccountId?.let { fin.accountById[it] }?.let { a -> PaymentAccounts.of(a, fin.types.firstOrNull { it.id == a.typeId }) }
+        val qr = InvoiceFlow.qrText(i, inv.total(i), pay, supplier?.name.orEmpty(), InvoiceFlow.state(i, t))
+        val qrUri = qr?.let(qrImage).orEmpty()
+        val input = InvoiceDocument.Input(i, items, supplier, client, pay, qrImage = qrUri,
+            accentColor = live?.accentColor ?: InvoiceTemplates.DEFAULT_COLOR, logo = live?.logo.orEmpty(),
+            footer = live?.footer.orEmpty(), decimalComma = decimalComma, today = t)
+        return buildJsonObject {
+            invoiceJson(i, t, decimalComma).forEach { (k, v) -> put(k, v) }
+            put("docTitle", InvoiceDocument.title(i, supplier?.vatPayer == true))
+            put("supplier", supplier?.name.orEmpty()); put("vatPayer", supplier?.vatPayer == true)
+            put("clientEmail", client?.email.orEmpty())
+            put("qrText", qr); put("qrImage", qrUri)
+            put("paymentMethod", i.paymentMethod.label)
+            put("account", pay?.let { listOf(it.accountNumber, it.iban.chunked(4).joinToString(" ")).filter(String::isNotBlank).joinToString(" · ") })
+            put("variableSymbol", i.variableSymbol.ifBlank { i.number }); put("orderNumber", i.orderNumber)
+            put("relatedUid", uid(i.relatedInvoiceId)); put("publicId", i.publicId)
+            put("html", InvoiceDocument.html(InvoiceTemplates.forSupplier(live), input))
+        }.toString()
+    }
+
     // ---------- plány ----------
 
     /** Výskyty plánů ve dnech [fromDay, toDay] (epoch day); [planUid] = jen jeden plán. */

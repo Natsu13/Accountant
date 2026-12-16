@@ -23,6 +23,7 @@
   import Rates from './screens/Rates.svelte'
   import ReceiptSearch from './screens/ReceiptSearch.svelte'
   import Admin from './screens/Admin.svelte'
+  import Invoices from './screens/Invoices.svelte'
   import { ageShort, formatDateTime } from './lib/dates'
   import { applyTheme } from './lib/theme'
 
@@ -38,6 +39,7 @@
     { path: '/ucty', label: 'Účty', icon: 'M21 7H3V5h18zm0 2H3v10h18zM5 13h6v2H5z' },
     { path: '/kalendar', label: 'Kalendář', icon: 'M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2m0 16H5V9h14zM7 11h5v5H7z' },
     { path: '/plany', label: 'Plány', icon: 'M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2m0 16H5V10h14zm-9-8H7v3h3z' },
+    { path: '/faktury', label: 'Faktury', icon: 'M19.5 3.5 18 2l-1.5 1.5L15 2l-1.5 1.5L12 2l-1.5 1.5L9 2 7.5 3.5 6 2 4.5 3.5 3 2v20l1.5-1.5L6 22l1.5-1.5L9 22l1.5-1.5L12 22l1.5-1.5L15 22l1.5-1.5L18 22l1.5-1.5L21 22V2zM19 19.09H5V4.91h14zM6 15h12v2H6zm0-4h12v2H6zm0-4h12v2H6z' },
     { path: '/rozpocty', label: 'Rozpočty', icon: 'M11 2v20a10 10 0 0 1 0-20m2 0v9h9a10 10 0 0 0-9-9m0 11v9a10 10 0 0 0 9-9z' },
     { path: '/cile', label: 'Cíle', icon: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20m0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16m0-14a6 6 0 1 0 0 12 6 6 0 0 0 0-12m0 10a4 4 0 1 1 0-8 4 4 0 0 1 0 8m0-6a2 2 0 1 0 0 4 2 2 0 0 0 0-4' },
     { path: '/statistiky', label: 'Statistiky', icon: 'M3 13h4v8H3zm7-6h4v14h-4zm7 3h4v11h-4zM3 3h18v2H3z' },
@@ -119,6 +121,8 @@
           <People />
         {:else if page === 'plany'}
           <Plans />
+        {:else if page === 'faktury'}
+          <Invoices />
         {:else if page === 'rozpocty'}
           <Budgets />
         {:else if page === 'cile'}

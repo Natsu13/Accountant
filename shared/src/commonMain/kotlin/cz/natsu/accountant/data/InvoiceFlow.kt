@@ -73,6 +73,14 @@ object InvoiceFlow {
         return InvoiceNumbering.next(series.format, existingNumbers, d.year, d.monthValue)
     }
 
+    /** Text QR platby (SPAYD), nebo null: jen u převodu, kladné částky a neuhrazené vystavené faktury s IBAN. */
+    fun qrText(inv: Invoice, total: Long, pay: PaymentAccounts.Info?, supplierName: String, state: InvoiceState): String? =
+        if (inv.paymentMethod == PaymentMethod.TRANSFER && pay != null && pay.iban.isNotBlank() && total > 0 &&
+            state != InvoiceState.PAID && state != InvoiceState.CANCELLED && inv.status != InvoiceStatus.DRAFT)
+            Spayd.build(pay.iban, pay.swift, total, inv.currency, inv.variableSymbol.ifBlank { inv.number }, inv.dueDate,
+                "Faktura ${inv.number}".trim(), supplierName)
+        else null
+
     /** Zmrazené údaje strany z vystavené faktury; u konceptu null. */
     fun party(snapshot: String): InvoiceParty? =
         snapshot.takeIf { it.isNotBlank() }?.let { runCatching { JSON.decodeFromString(InvoiceParty.serializer(), it) }.getOrNull() }
