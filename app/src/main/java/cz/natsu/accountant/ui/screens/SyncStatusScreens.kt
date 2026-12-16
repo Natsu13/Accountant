@@ -1,5 +1,17 @@
+@file:OptIn(ExperimentalLayoutApi::class)
+
 package cz.natsu.accountant.ui.screens
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.Surface
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -85,6 +97,167 @@ private fun InfoRow(label: String, value: String) {
 
 // ---------- stav synchronizace ----------
 
+/** Ikona skupiny dat v historii synchronizace (podle názvu skupiny ze [syncGroupLabel]). */
+private fun syncGroupIcon(group: String): ImageVector = when (group) {
+    "transakce" -> Icons.Default.SwapHoriz
+    "faktury" -> Icons.Default.Description
+    "odběratelé" -> Icons.Default.Business
+    "dodavatelé a řady" -> Icons.Default.Storefront
+    "plánované platby" -> Icons.Default.Event
+    "dluhy" -> Icons.Default.Handshake
+    "osoby" -> Icons.Default.Person
+    "účty" -> Icons.Default.AccountBalance
+    "kategorie" -> Icons.Default.Category
+    "cíle" -> Icons.Default.Savings
+    "poznámky" -> Icons.Default.StickyNote2
+    "přehled" -> Icons.Default.Dashboard
+    "soubory" -> Icons.Default.AttachFile
+    "nastavení" -> Icons.Default.Settings
+    else -> Icons.Default.MoreHoriz
+}
+
+/** „dnes 18:34“, „včera 9:05“, jinak datum a čas. */
+private fun relativeTime(ms: Long): String {
+    val z = java.time.ZoneId.systemDefault()
+    val t = java.time.Instant.ofEpochMilli(ms).atZone(z)
+    val days = java.time.temporal.ChronoUnit.DAYS.between(t.toLocalDate(), java.time.LocalDate.now(z))
+    val hm = t.toLocalTime().toString().take(5)
+    return when (days) { 0L -> "Dnes $hm"; 1L -> "Včera $hm"; else -> dateTime(ms) }
+}
+
+private const val GROUP_PREVIEW = 8
+
+private class RunGroup(val label: String, val rows: List<SyncEngine.Described>, val deleted: Int, val missing: Int)
+
+/** Malý štítek s ikonou a číslem. */
+@Composable
+private fun CountPill(icon: ImageVector, text: String, container: Color, content: Color, small: Boolean = false) {
+    Surface(color = container, contentColor = content, shape = RoundedCornerShape(50)) {
+        Row(Modifier.padding(horizontal = if (small) 8.dp else 10.dp, vertical = if (small) 3.dp else 4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, Modifier.size(if (small) 14.dp else 16.dp))
+            Text(" $text", style = if (small) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+/** Jeden běh v historii jako karta; klepnutím se rozbalí stažené záznamy po skupinách s názvy podle dat v telefonu. */
+@Composable
+private fun SyncRunItem(run: cz.natsu.accountant.sync.SyncRun, engine: SyncEngine) {
+    val r = run.report
+    val items = r.pulledItems
+    val cs = MaterialTheme.colorScheme
+    var open by remember(run.ts) { mutableStateOf(false) }
+    var groups by remember(run.ts) { mutableStateOf<List<RunGroup>?>(null) }
+    var showAll by remember(run.ts) { mutableStateOf(setOf<String>()) }
+    LaunchedEffect(open) {
+        if (open && groups == null) groups = withContext(Dispatchers.IO) {
+            val order = r.pulledBy.entries.groupBy({ cz.natsu.accountant.ui.syncGroupLabel(it.key) }, { it.value })
+                .mapValues { it.value.sum() }
+            items.groupBy { cz.natsu.accountant.ui.syncGroupLabel(it.collection) }
+                .entries.sortedByDescending { order[it.key] ?: it.value.size }
+                .map { (group, list) ->
+                    val (deleted, live) = list.partition { it.deleted }
+                    val rows = live.mapNotNull { runCatching { engine.describe(it) }.getOrNull() }
+                    val files = live.count { it.collection == cz.natsu.accountant.sync.FileSync.COLLECTION }
+                    RunGroup(group, rows + List(files) { SyncEngine.Described("Soubor (účtenka nebo příloha)") },
+                        deleted.size, live.size - rows.size - files)
+                }
+        }
+    }
+    val failed = run.error != null
+    val nothing = r.pulled + r.pushed + r.filesUp + r.filesDown == 0
+    val (statusIcon, statusColor) = when {
+        failed -> Icons.Default.ErrorOutline to cs.error
+        nothing -> Icons.Default.CloudDone to cs.outline
+        else -> Icons.Default.CloudSync to cs.primary
+    }
+    OutlinedCard(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+            .then(if (items.isEmpty()) Modifier else Modifier.clickable { open = !open }),
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(color = if (failed) cs.errorContainer else if (nothing) cs.surfaceVariant else cs.primaryContainer, contentColor = statusColor, shape = CircleShape) {
+                    Icon(statusIcon, null, Modifier.padding(8.dp).size(22.dp))
+                }
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text(relativeTime(run.ts), style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        when { failed -> "Nedokončeno"; nothing -> "Vše bylo aktuální"; else -> "Hotovo" } +
+                            " · " + cz.natsu.accountant.ui.syncDuration(run.durationMs),
+                        style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
+                    )
+                }
+                if (items.isNotEmpty()) Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = cs.primary)
+            }
+            if (!nothing) FlowRow(
+                Modifier.padding(top = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                CountPill(Icons.Default.CloudDownload, "${r.pulled} staženo", cs.primaryContainer, cs.onPrimaryContainer)
+                if (r.pushed > 0) CountPill(Icons.Default.CloudUpload, "${r.pushed} odesláno", cs.secondaryContainer, cs.onSecondaryContainer)
+                if (r.filesDown > 0) CountPill(Icons.Default.AttachFile, "↓ ${r.filesDown}", cs.tertiaryContainer, cs.onTertiaryContainer)
+                if (r.filesUp > 0) CountPill(Icons.Default.AttachFile, "↑ ${r.filesUp}", cs.tertiaryContainer, cs.onTertiaryContainer)
+                if (r.conflicts > 0) CountPill(Icons.Default.Warning, "${r.conflicts} konfliktů", cs.errorContainer, cs.onErrorContainer)
+                if (r.errors > 0) CountPill(Icons.Default.ErrorOutline, "${r.errors} chyb", cs.errorContainer, cs.onErrorContainer)
+            }
+            // co se stáhlo: skupiny s ikonou a počtem
+            val byGroup = r.pulledBy.entries.groupBy({ cz.natsu.accountant.ui.syncGroupLabel(it.key) }, { it.value })
+                .mapValues { it.value.sum() }.entries.sortedByDescending { it.value }
+            if (byGroup.isNotEmpty()) FlowRow(
+                Modifier.padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                for ((g, n) in byGroup) CountPill(syncGroupIcon(g), "$g $n", cs.surfaceVariant, cs.onSurfaceVariant, small = true)
+            }
+            run.error?.let {
+                Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Warning, null, Modifier.size(16.dp), tint = cs.error)
+                    Text(" $it", color = cs.error, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            if (open) {
+                HorizontalDivider(Modifier.padding(vertical = 10.dp))
+                val gs = groups
+                if (gs == null) Text("Načítám…", style = MaterialTheme.typography.bodySmall)
+                else for (g in gs) {
+                    Row(Modifier.padding(top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Surface(color = cs.primaryContainer, contentColor = cs.onPrimaryContainer, shape = CircleShape) {
+                            Icon(syncGroupIcon(g.label), null, Modifier.padding(6.dp).size(18.dp))
+                        }
+                        Text(g.label.replaceFirstChar { it.uppercase() }, Modifier.weight(1f).padding(start = 10.dp),
+                            style = MaterialTheme.typography.titleSmall)
+                        Text("${g.rows.size + g.deleted + g.missing}", style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
+                    }
+                    val all = g.label in showAll
+                    for (d in if (all) g.rows else g.rows.take(GROUP_PREVIEW)) Row(Modifier.fillMaxWidth().padding(start = 40.dp, top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(d.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        d.amountMinor?.let { a ->
+                            val color = when (d.kind) { "INCOME" -> Color(0xFF2E7D32); "EXPENSE" -> cs.error; else -> cs.onSurface }
+                            val sign = when (d.kind) { "INCOME" -> "+"; "EXPENSE" -> "−"; else -> "" }
+                            Text(sign + "%,.2f".format(java.util.Locale("cs"), a / 100.0), color = color,
+                                style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 8.dp))
+                        }
+                    }
+                    if (!all && g.rows.size > GROUP_PREVIEW) TextButton(
+                        onClick = { showAll = showAll + g.label }, modifier = Modifier.padding(start = 28.dp),
+                    ) { Text("Zobrazit všech ${g.rows.size}") }
+                    if (g.deleted > 0) Row(Modifier.padding(start = 40.dp, top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.DeleteOutline, null, Modifier.size(16.dp), tint = cs.onSurfaceVariant)
+                        Text(" smazáno ${g.deleted}", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                    }
+                    if (g.missing > 0) Text("${g.missing} už v telefonu není", Modifier.padding(start = 40.dp, top = 3.dp),
+                        style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                }
+                if (r.pulled > items.size) Text("Zobrazeno posledních ${items.size} z ${r.pulled}.",
+                    Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            }
+        }
+    }
+}
+
 @Composable
 fun SyncStatusScreen(nav: NavController) {
     val c = LocalContainer.current
@@ -128,6 +301,12 @@ fun SyncStatusScreen(nav: NavController) {
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
             if (running) Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Text("  Synchronizuji…")
+            }
+
+            val history = remember(version, running) { c.syncAccount.history() }
+            if (history.isNotEmpty()) {
+                SectionTitle("Historie synchronizace", Modifier.padding(top = 8.dp))
+                for (run in history) SyncRunItem(run, c.sync)
             }
 
             SectionTitle("Server", Modifier.padding(top = 8.dp))

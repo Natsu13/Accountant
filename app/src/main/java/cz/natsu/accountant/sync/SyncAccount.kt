@@ -73,6 +73,11 @@ class SyncAccount(context: Context, prefsName: String = PREFS) {
         }.apply()
     }
 
+    /** Posledních [SyncHistory.KEEP] běhů synchronizace, nejnovější první. */
+    fun history(): List<SyncRun> = SyncHistory.decode(prefs.getString("history", null))
+
+    fun addHistory(run: SyncRun) = prefs.edit().putString("history", SyncHistory.add(prefs.getString("history", null), run)).apply()
+
     /** Odhlášení: smaže klíče a tokeny, server a e-mail zůstanou pro příští přihlášení. */
     fun clear() {
         val server = lastServer; val email = lastEmail; val synced = syncedVault

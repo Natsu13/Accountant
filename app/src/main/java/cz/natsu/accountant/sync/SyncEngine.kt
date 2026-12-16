@@ -41,6 +41,42 @@ class SyncEngine(
     fun pendingCount(): Int = sql.query("SELECT COUNT(*) FROM sync_meta WHERE dirty = 1").use { it.moveToFirst(); it.getInt(0) } +
         (shared?.let { s -> SharedSync.UIDS.count { s.isDirty(it) } } ?: 0) + files.pendingCount()
 
+    /** Popis záznamu pro historii: název, částka v haléřích (nebo null) a druh (INCOME/EXPENSE/TRANSFER u pohybů). */
+    data class Described(val title: String, val amountMinor: Long? = null, val kind: String? = null)
+
+    /**
+     * Čitelný popis staženého záznamu podle toho, jak teď vypadá v telefonu (název, titulek, číslo, částka).
+     * null, když už v telefonu není (mezitím smazaný).
+     */
+    fun describe(item: SyncItem): Described? {
+        if (item.collection == SharedSync.COLLECTION) return Described("Nastavení aplikace")
+        if (item.collection == FileSync.COLLECTION) return null
+        if (item.collection !in SyncSchema.TABLES) return null
+        val id = codec.localIdOf(item.collection, item.uid) ?: return null
+        val cols = sql.query("SELECT name FROM pragma_table_info('${item.collection}')").use { c ->
+            buildSet { while (c.moveToNext()) add(c.getString(0)) }
+        }
+        val label = listOf("title", "name", "number", "itemTitle", "fileName", "type", "occurrenceDate", "effectiveFrom")
+            .firstOrNull { it in cols }
+        val amount = listOf("amount", "newAmount", "unitPrice", "target").firstOrNull { it in cols }
+        val kind = "kind".takeIf { it in cols }
+        val select = listOfNotNull(label, amount, kind).ifEmpty { return Described("#$id") }.joinToString(",")
+        return sql.query("SELECT $select FROM ${item.collection} WHERE id = ?", arrayOf<Any>(id)).use { c ->
+            if (!c.moveToFirst()) return@use null
+            fun col(n: String?) = n?.let { c.getColumnIndex(it) }?.takeIf { it >= 0 && !c.isNull(it) }
+            val text = col(label)?.let { i ->
+                when (label) {
+                    "occurrenceDate", "effectiveFrom" -> dateText(c.getLong(i))
+                    "type" -> c.getString(i).let { t -> runCatching { cz.natsu.accountant.data.WidgetType.valueOf(t).label }.getOrDefault(t) }
+                    else -> c.getString(i)
+                }
+            }?.takeIf { it.isNotBlank() }
+            Described(text ?: if (item.collection == "invoices") "Koncept faktury" else "Bez názvu", col(amount)?.let { c.getLong(it) }, col(kind)?.let { c.getString(it) })
+        }
+    }
+
+    private fun dateText(ms: Long) = java.text.SimpleDateFormat("d. M. yyyy", java.util.Locale("cs")).format(java.util.Date(ms))
+
     class Conflict(val ts: Long, val table: String, val uid: String, val fields: String, val kept: String, val lost: String)
 
     fun conflicts(limit: Int = 100): List<Conflict> =
@@ -53,12 +89,20 @@ class SyncEngine(
     data class Report(
         val pulled: Int = 0, val pushed: Int = 0, val conflicts: Int = 0, val errors: Int = 0,
         val filesUp: Int = 0, val filesDown: Int = 0,
+        /** stažené změny podle kolekce (tabulka, „files“, „shared“) */
+        val pulledBy: Map<String, Int> = emptyMap(),
+        /** stažené záznamy (nejvýš [MAX_ITEMS]) pro rozpis v historii */
+        val pulledItems: List<SyncItem> = emptyList(),
     )
+
+    /** Stažený záznam: kolekce, uid a jestli šlo o smazání. */
+    data class SyncItem(val collection: String, val uid: String, val deleted: Boolean)
 
     companion object {
         private val lock = Mutex()
         private const val PAGE = 500
         private const val PUSH_BATCH = 200
+        const val MAX_ITEMS = 200
     }
 
     private val sql: SupportSQLiteDatabase get() = db.openHelper.writableDatabase
@@ -119,6 +163,7 @@ class SyncEngine(
         withContext(Dispatchers.IO) {
             val st = prepare()
             report = Report()
+            val started = System.currentTimeMillis()
             val switching = account.syncedVault != vault
             // čerstvá instalace (jen výchozí data) se připojuje k existujícímu účtu: výchozí data už jsou na serveru
             val seedOnly = switching && onlySeedData()
@@ -138,8 +183,12 @@ class SyncEngine(
                 authed { pushFiles() }
                 if (mediaAllowed()) authed { downloadFiles() }
                 account.markSynced(null)
+                account.addHistory(SyncRun(started, System.currentTimeMillis() - started, null, report))
             } catch (e: Exception) {
-                account.markSynced(e.message ?: e.javaClass.simpleName)
+                val msg = e.message ?: e.javaClass.simpleName
+                account.markSynced(msg)
+                if (e !is kotlinx.coroutines.CancellationException)
+                    account.addHistory(SyncRun(started, System.currentTimeMillis() - started, msg, report))
                 throw e
             }
             report
@@ -265,7 +314,10 @@ class SyncEngine(
                 continue
             }
             if (page.records.isNotEmpty()) apply(page.records, seen.takeIf { fullResync })
-            report = report.copy(pulled = report.pulled + page.records.size)
+            val by = report.pulledBy.toMutableMap()
+            for (r in page.records) by.merge(r.collection, 1, Int::plus)
+            val items = (report.pulledItems + page.records.map { SyncItem(it.collection, it.uid, it.deleted) }).takeLast(MAX_ITEMS)
+            report = report.copy(pulled = report.pulled + page.records.size, pulledBy = by, pulledItems = items)
             since = if (page.hasMore) page.records.last().seq else maxOf(page.seq, page.records.lastOrNull()?.seq ?: 0)
             account.setCursor(since)
             if (!page.hasMore) break
