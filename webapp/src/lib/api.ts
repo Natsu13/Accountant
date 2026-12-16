@@ -94,5 +94,10 @@ export class Api {
   async getText(path: string) { return (await this.raw('GET', path)).text() }
 
   async putBlob(vault: string, id: string, data: Uint8Array) { await this.raw('PUT', `/v1/vaults/${vault}/blobs/${id}`, data as unknown as BodyInit) }
+  /** Veřejný dokument (odkaz na fakturu); [expires] = unix sekundy, kdy přestane platit. */
+  async putPublic(vault: string, id: string, data: Uint8Array, expires: number | null) {
+    await this.raw('PUT', `/v1/vaults/${vault}/public/${id}` + (expires != null ? `?expires=${expires}` : ''), data as unknown as BodyInit)
+  }
+  async deletePublic(vault: string, id: string) { await this.raw('DELETE', `/v1/vaults/${vault}/public/${id}`) }
   async getBlob(vault: string, id: string) { return new Uint8Array(await (await this.raw('GET', `/v1/vaults/${vault}/blobs/${id}`)).arrayBuffer()) }
 }

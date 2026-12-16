@@ -2,8 +2,9 @@
   // Faktury (InvoicesScreen, InvoiceDetailScreen): seznam se součty a filtry, detail s dokumentem a QR platbou.
   import Icon from '../components/Icon.svelte'
   import { app, go } from '../lib/state.svelte'
-  import { invoiceDetail, invoiceList, STATE_LABEL, STATE_ORDER, todayEpoch, type InvoiceRow, type InvoiceState } from '../lib/invoices'
+  import { invoiceDetail, invoiceList, qrDataUri, STATE_LABEL, STATE_ORDER, todayEpoch, type InvoiceRow, type InvoiceState } from '../lib/invoices'
   import Pick from '../components/Pick.svelte'
+  import { createPublic, publicLink, revokePublic, setPublicExpiry, uploadPublic } from '../lib/invoicePublic'
   import { formatMoney } from '../lib/money'
   import { formatDay, fromEpochDay, isoDay, toEpochDay } from '../lib/dates'
   import { matchesQuery } from '../lib/ui'
@@ -149,6 +150,23 @@
       repeatNext: f.repeatPlannedId === plan && f.repeatNext != null ? f.repeatNext : todayEpoch(), repeatUntil: end, repeatIssue: issueRep ? 1 : 0 })
     else setFields({ repeatMonths: months, repeatNext: ep(next), repeatPlannedId: null, repeatUntil: end, repeatIssue: issueRep ? 1 : 0 })
   }
+  // ---------- odkaz na web ----------
+  let link = $derived(d && d.status !== 'DRAFT' ? publicLink(f) : null)
+  let linkBusy = $state(false), linkMsg = $state<string | null>(null), linkQr = $state(false), confirmRevoke = $state(false)
+  $effect(() => { sel; linkMsg = null; linkQr = false; confirmRevoke = false })
+  async function linkRun(job: () => Promise<unknown>, done: string) {
+    linkBusy = true; linkMsg = null
+    try { await job(); linkMsg = done } catch (e) { linkMsg = 'Nepodařilo se: ' + (e instanceof Error ? e.message : String(e)) } finally { linkBusy = false }
+  }
+  async function copyLink() { await navigator.clipboard.writeText(link!); linkMsg = 'Odkaz zkopírován.' }
+  // změněná faktura (úhrada, storno, úprava) se na webu aktualizuje sama, jako po synchronizaci v aplikaci
+  $effect(() => {
+    if (!d || !link || linkBusy) return
+    const uid = d.uid
+    const t = setTimeout(() => uploadPublic(fin, uid, comma, false).catch(() => {}), 800)
+    return () => clearTimeout(t)
+  })
+
   const repeatOff = () => setFields({ repeatMonths: 0, repeatNext: null, repeatUntil: null, repeatIssue: 0, repeatPlannedId: null })
 </script>
 
@@ -325,6 +343,41 @@
               <button class="btn text" onclick={openRepeat}><Icon name="edit" />{rep.on ? 'Upravit' : 'Nastavit'}</button></div>
           {/if}
         {/if}
+        {#if d.status !== 'DRAFT'}
+          <div class="col pub">
+            <b class="small sect">Odkaz na web</b>
+            {#if !link}
+              <span class="small muted">Odběratel uvidí fakturu v prohlížeči i s aktuálním stavem (uhrazeno, stornováno). Faktura je zašifrovaná klíčem,
+                který je jen v odkazu, server ji přečíst neumí.</span>
+              <div class="row"><button class="btn" disabled={linkBusy} onclick={() => linkRun(() => createPublic(fin, sel!, comma), 'Odkaz vytvořen.')}><Icon name="open" />Vytvořit odkaz</button></div>
+            {:else}
+              <a class="small link" href={link} target="_blank" rel="noopener">{link}</a>
+              <div class="row wrap">
+                <button class="btn" onclick={copyLink}><Icon name="copy" />Kopírovat</button>
+                <button class="btn" onclick={() => (linkQr = !linkQr)}><Icon name="payments" />{linkQr ? 'Skrýt QR' : 'QR kód'}</button>
+                <button class="btn" disabled={linkBusy} onclick={() => linkRun(() => uploadPublic(fin, sel!, comma, true), 'Na webu je aktuální verze.')}><Icon name="sync" />Aktualizovat</button>
+                <button class="btn text danger-t" disabled={linkBusy} onclick={() => (confirmRevoke = true)}><Icon name="close" />Zrušit odkaz</button>
+              </div>
+              {#if linkQr}<div class="qr"><img src={qrDataUri(link)} alt="QR kód odkazu" width="200" height="200" /><span class="small muted">Odkaz na fakturu</span></div>{/if}
+              <div class="row">
+                {#if f.publicExpires == null}
+                  <span class="grow small">Platí bez omezení</span>
+                  <button class="btn text" disabled={linkBusy} onclick={() => linkRun(() => setPublicExpiry(fin, sel!, todayEpoch() + 30, comma), 'Platnost nastavena.')}><Icon name="event" />Omezit platnost</button>
+                {:else}
+                  <label class="field grow"><span>Platí do</span><input class="input" type="date" value={iso(Number(f.publicExpires))} disabled={linkBusy}
+                    onchange={(e) => e.currentTarget.value && linkRun(() => setPublicExpiry(fin, sel!, ep(e.currentTarget.value), comma), 'Platnost nastavena.')} /></label>
+                  <button class="btn text" disabled={linkBusy} onclick={() => linkRun(() => setPublicExpiry(fin, sel!, null, comma), 'Platnost bez omezení.')}>Bez omezení</button>
+                {/if}
+              </div>
+              {#if confirmRevoke}
+                <div class="banner err col"><span>Faktura z webu zmizí a starý odkaz přestane fungovat. Nový odkaz bude mít jinou adresu.</span>
+                  <div class="row"><button class="btn danger" onclick={() => { confirmRevoke = false; linkRun(() => revokePublic(sel!), 'Odkaz zrušen.') }}><Icon name="close" />Zrušit odkaz</button>
+                    <button class="btn" onclick={() => (confirmRevoke = false)}>Zpět</button></div></div>
+              {/if}
+            {/if}
+            {#if linkMsg}<span class="small okc">{linkMsg}</span>{/if}
+          </div>
+        {/if}
         {#if d.label}<span class="lbl"><Icon name="flag" size={12} />{d.label}</span>{/if}
         {#if showQr && d.qrImage}
           <div class="qr"><img src={d.qrImage} alt="QR platba" width="200" height="200" /><span class="small muted">Naskenuj v bankovní aplikaci</span></div>
@@ -367,4 +420,7 @@
   .danger-t { color: var(--error); }
   .okc { color: var(--primary); }
   .rep { gap: 8px; color: var(--muted); }
+  .pub { gap: 6px; }
+  .sect { color: var(--primary); }
+  .link { word-break: break-all; }
 </style>

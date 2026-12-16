@@ -154,3 +154,16 @@ describe('úhrada, upomínka, dobropis, kopie, ISDOC, opakování', () => {
     expect(m.addMonths(20800, 1)).toBe(20831)
   })
 })
+
+describe('veřejný odkaz', () => {
+  it('obsah dokumentu jako v aplikaci', async () => {
+    const { WebModel } = await import('../src/lib/shared')
+    const m = new WebModel(JSON.stringify(records))
+    // po splatnosti se posílá UNPAID (web si OVERDUE dopočítá sám)
+    const p = JSON.parse(m.invoicePublicPayload('I1', 20900, true, () => 'data:qr')!)
+    expect(p).toMatchObject({ v: 1, title: 'Faktura 20260001', number: '20260001', supplier: 'Jan Test', client: 'Alza.cz a.s.', state: 'UNPAID', dueDate: 20814, paidDate: null })
+    expect(p.total.replace(/\s/g, ' ')).toBe('8 500,00 Kč')
+    expect(p.html).toContain('20260001')
+    expect(m.invoicePublicPayload('I2', 20900, true, () => '')).toBeNull()
+  })
+})

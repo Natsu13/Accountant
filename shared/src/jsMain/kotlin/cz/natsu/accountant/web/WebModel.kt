@@ -247,6 +247,25 @@ class WebModel(recordsJson: String) {
         return buildJsonObject { put("name", Isdoc.fileName(i)); put("xml", Isdoc.xml(input, orig)) }.toString()
     }
 
+    /**
+     * Obsah veřejného odkazu (jako InvoicePublisher.Payload v aplikaci, bez „updated“); null = koncept.
+     * Čte ho webapp/src/screens/PublicInvoice.svelte.
+     */
+    fun invoicePublicPayload(uid: String, today: Int, decimalComma: Boolean, qrImage: (String) -> String): String? {
+        val i = m.row("invoices", uid) as? Invoice ?: return null
+        if (i.status == InvoiceStatus.DRAFT) return null
+        val t = today.toLong()
+        val (input, _) = docInput(i, t, decimalComma, qrImage)
+        val state = InvoiceFlow.state(i, t).let { if (it == InvoiceState.OVERDUE) InvoiceState.UNPAID else it }
+        return buildJsonObject {
+            put("v", 1); put("title", InvoiceDocument.title(i, input.supplier?.vatPayer == true) + " " + i.number); put("number", i.number)
+            put("supplier", input.supplier?.name.orEmpty()); put("client", input.client?.name.orEmpty()); put("state", state.name)
+            put("total", Money.format(InvoiceMath.totals(input.items, i.vatMode).total, i.currency, decimalComma))
+            put("dueDate", i.dueDate); put("paidDate", i.paidDate)
+            put("html", InvoiceDocument.html(InvoiceTemplates.forSupplier(inv.supplier(i)), input))
+        }.toString()
+    }
+
     /** Opakování: popis nastavení, intervaly a plánované příjmy k výběru. */
     fun invoiceRepeatInfo(uid: String): String? {
         val i = m.row("invoices", uid) as? Invoice ?: return null
