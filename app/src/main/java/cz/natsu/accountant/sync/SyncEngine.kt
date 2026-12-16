@@ -127,7 +127,11 @@ class SyncEngine(
             shared?.idOf = { codec.localIdOf("accounts", it) }
             try {
                 ensureToken(st.server)
-                authed { pull(account.state()!!.cursor) }
+                // nové tabulky (nebo první synchronizace této verze): stáhnout vše znovu, ať nechybí, co starší verze přeskočila
+                val tables = SyncSchema.TABLES.joinToString(",")
+                val from = if (account.syncedTables != tables) 0L else account.state()!!.cursor
+                authed { pull(from) }
+                account.syncedTables = tables
                 if (seedOnly) dropDuplicateSeeds()
                 if (!account.seedDuplicatesCleaned) { removeExactSeedCopies(); account.seedDuplicatesCleaned = true }
                 authed { push() }

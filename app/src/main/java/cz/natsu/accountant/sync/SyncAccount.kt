@@ -84,6 +84,14 @@ class SyncAccount(context: Context, prefsName: String = PREFS) {
         get() = prefs.getString("syncedVault", null)
         set(v) { prefs.edit().putString("syncedVault", v).apply() }
 
+    /**
+     * Synchronizované tabulky, se kterými se naposledy stahovalo. Starší verze aplikace záznamy neznámých tabulek
+     * přeskočí, ale kurzor posune dál; když nová verze tabulky přidá, musí si je jednou stáhnout od začátku.
+     */
+    var syncedTables: String?
+        get() = prefs.getString("syncedTables", null)
+        set(v) { prefs.edit().putString("syncedTables", v).apply() }
+
     /** Jednorázový úklid zdvojených výchozích dat (chyba při připojení čisté instalace) už proběhl. */
     var seedDuplicatesCleaned: Boolean
         get() = prefs.getBoolean("seedDuplicatesCleaned", false)
