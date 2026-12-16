@@ -1,5 +1,14 @@
 package cz.natsu.accountant.ui.screens
 
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.layout.Box
@@ -380,17 +389,47 @@ internal val DUE_PRESETS = listOf(1, 2, 7, 14)
 
 internal fun dueLabel(days: Int) = when (days) { 1 -> "1 den"; in 2..4 -> "$days dny"; else -> "$days dní" }
 
-/** Splatnost na faktuře: 1 / 2 / 7 / 14 dní (+ aktuální počet dní, když je jiný) nebo vlastní datum. */
+/**
+ * Splatnost na faktuře v jednom poli: vždy ukazuje datum, v popisku počet dní. Nabídka: 1 / 2 / 7 / 14 dní
+ * (každá s datem), aktuální jiný počet dní a „Vlastní datum…“ (kalendář).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DueDatePicker(issueDate: Long, dueDate: Long, onChange: (Long) -> Unit, modifier: Modifier = Modifier) {
     val days = (dueDate - issueDate).toInt()
-    var custom by remember { mutableStateOf(false) }
-    val options = (DUE_PRESETS + days.takeIf { it >= 0 && !custom }.let(::listOfNotNull)).distinct().sorted() + (-1)
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Dropdown("Splatnost", options, if (custom) -1 else days, { if (it < 0) "Vlastní datum" else dueLabel(it) }, { o ->
-            if (o < 0) custom = true else { custom = false; onChange(issueDate + o) }
-        }, Modifier.fillMaxWidth())
-        if (custom) DateField(dayToMillis(dueDate), { onChange(millisToDay(it)) }, Modifier.fillMaxWidth(), label = "Datum splatnosti")
+    var menu by remember { mutableStateOf(false) }
+    var picker by remember { mutableStateOf(false) }
+    Box(modifier) {
+        OutlinedTextField(fmtDay(dueDate), {}, readOnly = true, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            label = { Text(if (days >= 0) "Splatnost · ${dueLabel(days)}" else "Splatnost") })
+        Box(Modifier.matchParentSize().clickable { menu = true })
+        DropdownMenu(menu, { menu = false }) {
+            (DUE_PRESETS + listOfNotNull(days.takeIf { it >= 0 })).distinct().sorted().forEach { d ->
+                DropdownMenuItem(
+                    text = {
+                        Row(Modifier.width(200.dp)) {
+                            Text(dueLabel(d), Modifier.weight(1f), fontWeight = if (d == days) FontWeight.SemiBold else null)
+                            Text(fmtDay(issueDate + d), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    },
+                    leadingIcon = { Icon(if (d == days) Icons.Default.CheckCircle else Icons.Default.Schedule, null) },
+                    onClick = { onChange(issueDate + d); menu = false },
+                )
+            }
+            HorizontalDivider()
+            DropdownMenuItem(text = { Text("Vlastní datum…") }, leadingIcon = { Icon(Icons.Default.CalendarMonth, null) },
+                onClick = { menu = false; picker = true })
+        }
+    }
+    if (picker) {
+        val state = rememberDatePickerState(initialSelectedDateMillis = dueDate * 86_400_000L)
+        DatePickerDialog(
+            onDismissRequest = { picker = false },
+            confirmButton = {
+                TextButton(onClick = { state.selectedDateMillis?.let { onChange(it / 86_400_000L) }; picker = false }) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { picker = false }) { Text("Zrušit") } },
+        ) { DatePicker(state) }
     }
 }
 

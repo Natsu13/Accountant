@@ -2,6 +2,29 @@
 
 package cz.natsu.accountant.ui.screens
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.runtime.key
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material.icons.filled.Business
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Tag
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import kotlinx.coroutines.NonCancellable
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.foundation.clickable
@@ -10,6 +33,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -61,6 +85,15 @@ import java.time.LocalDate
 private val INVOICE_CURRENCIES = listOf("CZK", "EUR", "USD", "GBP", "PLN", "CHF")
 
 /** Nastavení fakturace: dodavatel, účty pro platbu, číselné řady. */
+private enum class SettingsTab(val label: String, val icon: ImageVector) {
+    SUPPLIER("Dodavatel", Icons.Default.Business),
+    DOCS("Doklady", Icons.Default.Description),
+    LOOK("Vzhled", Icons.Default.Palette),
+    PAYMENT("Platby", Icons.Default.AccountBalance),
+    REMINDER("Upomínky", Icons.Default.NotificationsActive),
+}
+
+/** Nastavení fakturace rozdělené do záložek; přepíná je plovoucí lišta dole. */
 @Composable
 fun InvoiceSettingsScreen(nav: NavController) {
     val dao = LocalContainer.current.db.invoices()
@@ -73,62 +106,103 @@ fun InvoiceSettingsScreen(nav: NavController) {
     AppScaffold(title = "Fakturace – nastavení", onBack = { nav.popBackStack() }) { padding ->
         if (suppliers == null) { Loading(); return@AppScaffold }
         val sup = suppliers.firstOrNull()
+        var tab by rememberSaveable { mutableStateOf(SettingsTab.SUPPLIER) }
         var editSeries by remember { mutableStateOf<InvoiceSeries?>(null) }
         var fieldsDialog by remember { mutableStateOf(false) }
-        Column(Modifier.padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-            SectionTitle("Dodavatel")
-            SupplierForm(sup) { s ->
-                // vzhled se ukládá zvlášť (hned), formulář ho nepřepíše
-                scope.launch {
-                    if (s.id == 0L) dao.createSupplier(s.copy(isDefault = true))
-                    else dao.updateSupplier(s.copy(template = sup!!.template, accentColor = sup.accentColor,
-                        customTemplate = sup.customTemplate, logo = sup.logo))
+        // Rozepsané údaje dodavatele sdílí záložky Dodavatel, Doklady a Upomínky; ukládá je jedno tlačítko.
+        // Vzhled se ukládá hned a zvlášť, proto se při porovnání i ukládání bere z uloženého dodavatele.
+        var f by remember(sup?.id) { mutableStateOf(sup ?: InvoiceSupplier(name = "")) }
+        var dueDays by remember(sup?.id) { mutableStateOf((sup?.dueDays ?: 14).toString()) }
+        var error by remember { mutableStateOf<String?>(null) }
+        fun withLook(x: InvoiceSupplier) = if (sup == null) x else x.copy(template = sup.template, accentColor = sup.accentColor,
+            customTemplate = sup.customTemplate, logo = sup.logo)
+        val dirty = sup == null || withLook(f) != sup || dueDays != sup.dueDays.toString()
+        fun save() {
+            error = when {
+                f.name.isBlank() -> "Vyplň jméno nebo název firmy"
+                f.ico.isNotEmpty() && !Ico.isValid(f.ico) -> "IČ nemá platný kontrolní součet"
+                f.vatPayer && f.dic.isBlank() -> "Plátce DPH musí mít DIČ"
+                dueDays.toIntOrNull() == null -> "Zadej výchozí splatnost ve dnech"
+                else -> null
+            }
+            error?.let { e -> tab = if (e.contains("splatnost")) SettingsTab.DOCS else SettingsTab.SUPPLIER; return }
+            val out = withLook(f.copy(name = f.name.trim(), ico = f.ico.padStart(if (f.ico.isEmpty()) 0 else 8, '0'), dueDays = dueDays.toInt()))
+            scope.launch(NonCancellable) { if (out.id == 0L) dao.createSupplier(out.copy(isDefault = true)) else dao.updateSupplier(out) }
+        }
+        val shown = if (sup == null) SettingsTab.SUPPLIER else tab
+        val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+
+        Box(Modifier.padding(padding).fillMaxSize()) {
+            key(shown) {
+                Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 160.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp)) }
+                    when (shown) {
+                        SettingsTab.SUPPLIER -> {
+                            if (sup == null) Text("Než vystavíš první fakturu, vyplň svoje údaje. Další nastavení se objeví po uložení.",
+                                Modifier.padding(horizontal = 16.dp))
+                            SupplierIdentity(f) { f = it }
+                        }
+                        SettingsTab.DOCS -> {
+                            SectionTitle("Výchozí hodnoty")
+                            SupplierDefaults(f, dueDays, { f = it }, { dueDays = it })
+                            SectionTitle("Číselné řady")
+                            val today = LocalDate.now()
+                            series.filter { it.supplierId == f.id }.forEach { sr ->
+                                val numbers = invoices.filter { it.seriesId == sr.id }.map { it.number }
+                                ListItem(
+                                    modifier = Modifier.clickable { editSeries = sr },
+                                    leadingContent = { Icon(Icons.Default.Tag, null) },
+                                    headlineContent = { Text(sr.name + if (sr.isDefault) " · výchozí" else "") },
+                                    supportingContent = {
+                                        Text("${sr.kind.label} · ${sr.format} · další ${InvoiceNumbering.next(sr.format, numbers, today.year, today.monthValue)}")
+                                    },
+                                    trailingContent = { Icon(Icons.Default.Edit, "Upravit řadu") },
+                                )
+                            }
+                            TextButton(onClick = { editSeries = InvoiceSeries(supplierId = f.id, name = "") }, Modifier.padding(horizontal = 8.dp)) {
+                                BtnIcon(Icons.Default.Add); Text("Přidat řadu")
+                            }
+                        }
+                        SettingsTab.LOOK -> InvoiceAppearance(sup!!, nav)
+                        SettingsTab.PAYMENT -> {
+                            val payable = remember(fin.accounts, fin.types) { PaymentAccounts.list(fin.accounts, fin.types) }
+                            val defaultId = sup!!.defaultAccountId?.takeIf { id -> payable.any { it.first.id == id } } ?: payable.firstOrNull()?.first?.id
+                            SectionTitle("Účet na fakturách")
+                            payable.forEach { (a, info) ->
+                                ListItem(
+                                    modifier = Modifier.clickable { scope.launch { dao.setDefaultAccount(sup.id, a.id) } },
+                                    leadingContent = { RadioButton(selected = a.id == defaultId, onClick = null) },
+                                    headlineContent = { Text(a.name) },
+                                    supportingContent = {
+                                        Text(listOf(info.accountNumber, info.iban.chunked(4).joinToString(" "), info.swift).filter { it.isNotBlank() }.joinToString(" · "))
+                                    },
+                                    trailingContent = {
+                                        IconButton(onClick = { nav.navigate(Routes.accountEdit(a.id)) }) { Icon(Icons.Default.Edit, "Upravit účet") }
+                                    },
+                                )
+                            }
+                            Text(
+                                (if (payable.isEmpty()) "Zatím žádný účet nejde použít. " else "Klepnutím vybereš výchozí účet. ") +
+                                    "Na fakturu jde účet, jehož typ má pole druhu „Číslo účtu / IBAN“ a to je vyplněné (např. typ Bankovní účet). " +
+                                    "IBAN se dopočítá z čísla účtu. SWIFT se vezme z pole, které se jmenuje „SWIFT“ nebo „BIC“.",
+                                Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            TextButton(onClick = { fieldsDialog = true }, Modifier.padding(horizontal = 8.dp)) {
+                                BtnIcon(Icons.AutoMirrored.Filled.PlaylistAdd); Text("Doplnit pole typům účtů…")
+                            }
+                        }
+                        SettingsTab.REMINDER -> SupplierReminder(f) { f = it }
+                    }
                 }
             }
-            if (sup == null) return@Column
-
-            SectionTitle("Vzhled faktury")
-            InvoiceAppearance(sup, nav)
-
-            SectionTitle("Účty pro platbu")
-            val payable = remember(fin.accounts, fin.types) { PaymentAccounts.list(fin.accounts, fin.types) }
-            val defaultId = sup.defaultAccountId?.takeIf { id -> payable.any { it.first.id == id } } ?: payable.firstOrNull()?.first?.id
-            payable.forEach { (a, info) ->
-                ListItem(
-                    modifier = Modifier.clickable { scope.launch { dao.setDefaultAccount(sup.id, a.id) } },
-                    leadingContent = { RadioButton(selected = a.id == defaultId, onClick = null) },
-                    headlineContent = { Text(a.name) },
-                    supportingContent = {
-                        Text(listOf(info.accountNumber, info.iban.chunked(4).joinToString(" "), info.swift).filter { it.isNotBlank() }.joinToString(" · "))
-                    },
-                    trailingContent = {
-                        IconButton(onClick = { nav.navigate(Routes.accountEdit(a.id)) }) { Icon(Icons.Default.Edit, "Upravit účet") }
-                    },
-                )
-            }
-            Text(
-                (if (payable.isEmpty()) "Zatím žádný účet nejde použít. " else "Klepnutím vybereš výchozí účet. ") +
-                    "Na fakturu jde účet, jehož typ má pole druhu „Číslo účtu / IBAN“ a to je vyplněné (např. typ Bankovní účet). " +
-                    "IBAN se dopočítá z čísla účtu. SWIFT se vezme z pole, které se jmenuje „SWIFT“ nebo „BIC“.",
-                Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            TextButton(onClick = { fieldsDialog = true }, Modifier.padding(horizontal = 8.dp)) { Text("Doplnit pole typům účtů…") }
-
-            SectionTitle("Číselné řady")
-            val today = LocalDate.now()
-            series.filter { it.supplierId == sup.id }.forEach { sr ->
-                val numbers = invoices.filter { it.seriesId == sr.id }.map { it.number }
-                ListItem(
-                    modifier = Modifier.clickable { editSeries = sr },
-                    headlineContent = { Text(sr.name + if (sr.isDefault) " · výchozí" else "") },
-                    supportingContent = {
-                        Text("${sr.kind.label} · ${sr.format} · další ${InvoiceNumbering.next(sr.format, numbers, today.year, today.monthValue)}")
-                    },
-                )
-            }
-            TextButton(onClick = { editSeries = InvoiceSeries(supplierId = sup.id, name = "") }, Modifier.padding(horizontal = 8.dp)) {
-                Text("+ Přidat řadu")
+            Column(Modifier.align(Alignment.BottomCenter).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (dirty && shown in listOf(SettingsTab.SUPPLIER, SettingsTab.DOCS, SettingsTab.REMINDER))
+                    ExtendedFloatingActionButton(onClick = { save() }, icon = { Icon(Icons.Default.Save, null) },
+                        text = { Text(if (sup == null) "Uložit dodavatele" else "Uložit změny") })
+                if (sup != null && !imeOpen) FloatingTabBar(shown) { tab = it }
             }
         }
         editSeries?.let { s -> SeriesDialog(s, series) { editSeries = null } }
@@ -136,30 +210,46 @@ fun InvoiceSettingsScreen(nav: NavController) {
     }
 }
 
+/** Plovoucí lišta záložek (zaoblená, se stínem) nad obsahem. */
 @Composable
-private fun SupplierForm(existing: InvoiceSupplier?, onSave: (InvoiceSupplier) -> Unit) {
-    // klíč je id: změna vzhledu (uloží se hned) nesmaže rozepsané údaje ve formuláři
-    var f by remember(existing?.id) { mutableStateOf(existing ?: InvoiceSupplier(name = "")) }
-    var dueDays by remember(existing?.id) { mutableStateOf((existing?.dueDays ?: 14).toString()) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var saved by remember { mutableStateOf(false) }
-    val dirty = existing == null || f != existing || dueDays != existing.dueDays.toString()
-    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        @Composable
-        fun field(label: String, value: String, keyboard: KeyboardType = KeyboardType.Text, singleLine: Boolean = true,
-                  modifier: Modifier = Modifier.fillMaxWidth(), onChange: (String) -> Unit) =
-            OutlinedTextField(value, onChange, label = { Text(label) }, singleLine = singleLine, modifier = modifier,
-                keyboardOptions = KeyboardOptions(keyboardType = keyboard))
-
-        field("Jméno / název firmy", f.name) { f = f.copy(name = it) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            field("IČ", f.ico, KeyboardType.Number, modifier = Modifier.weight(1f)) { f = f.copy(ico = it.filter(Char::isDigit).take(8)) }
-            field("DIČ", f.dic, modifier = Modifier.weight(1f)) { f = f.copy(dic = it.uppercase().replace(" ", "")) }
+private fun FloatingTabBar(selected: SettingsTab, onSelect: (SettingsTab) -> Unit) {
+    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 8.dp, tonalElevation = 3.dp) {
+        Row(Modifier.padding(6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            SettingsTab.entries.forEach { t ->
+                val on = t == selected
+                val fg = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                Column(
+                    Modifier.clip(RoundedCornerShape(22.dp))
+                        .background(if (on) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                        .clickable { onSelect(t) }.padding(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(t.icon, null, Modifier.size(22.dp), tint = fg)
+                    Text(t.label, style = MaterialTheme.typography.labelSmall, color = fg, maxLines = 1)
+                }
+            }
         }
-        field("Ulice a číslo", f.street) { f = f.copy(street = it) }
+    }
+}
+
+@Composable
+private fun SField(label: String, value: String, keyboard: KeyboardType = KeyboardType.Text, singleLine: Boolean = true,
+                   modifier: Modifier = Modifier.fillMaxWidth(), onChange: (String) -> Unit) =
+    OutlinedTextField(value, onChange, label = { Text(label) }, singleLine = singleLine, modifier = modifier,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboard))
+
+@Composable
+private fun SupplierIdentity(f: InvoiceSupplier, set: (InvoiceSupplier) -> Unit) {
+    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SField("Jméno / název firmy", f.name) { set(f.copy(name = it)) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            field("PSČ", f.zip, KeyboardType.Number, modifier = Modifier.weight(1f)) { f = f.copy(zip = it) }
-            field("Město", f.city, modifier = Modifier.weight(2f)) { f = f.copy(city = it) }
+            SField("IČ", f.ico, KeyboardType.Number, modifier = Modifier.weight(1f)) { set(f.copy(ico = it.filter(Char::isDigit).take(8))) }
+            SField("DIČ", f.dic, modifier = Modifier.weight(1f)) { set(f.copy(dic = it.uppercase().replace(" ", ""))) }
+        }
+        SField("Ulice a číslo", f.street) { set(f.copy(street = it)) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SField("PSČ", f.zip, KeyboardType.Number, modifier = Modifier.weight(1f)) { set(f.copy(zip = it)) }
+            SField("Město", f.city, modifier = Modifier.weight(2f)) { set(f.copy(city = it)) }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -167,48 +257,48 @@ private fun SupplierForm(existing: InvoiceSupplier?, onSave: (InvoiceSupplier) -
                 Text(if (f.vatPayer) "Faktury s DPH a rekapitulací" else "Na faktuře bude „Nejsem plátce DPH“",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Switch(f.vatPayer, { f = f.copy(vatPayer = it) })
+            Switch(f.vatPayer, { set(f.copy(vatPayer = it)) })
         }
-        field("Zápis v rejstříku", f.registryNote, singleLine = false) { f = f.copy(registryNote = it) }
+        SField("Zápis v rejstříku", f.registryNote, singleLine = false) { set(f.copy(registryNote = it)) }
         Text("Např. „Fyzická osoba zapsaná v živnostenském rejstříku.“", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        field("E-mail", f.email, KeyboardType.Email) { f = f.copy(email = it.trim()) }
+        SField("E-mail", f.email, KeyboardType.Email) { set(f.copy(email = it.trim())) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            field("Telefon", f.phone, KeyboardType.Phone, modifier = Modifier.weight(1f)) { f = f.copy(phone = it) }
-            field("Web", f.web, KeyboardType.Uri, modifier = Modifier.weight(1f)) { f = f.copy(web = it.trim()) }
+            SField("Telefon", f.phone, KeyboardType.Phone, modifier = Modifier.weight(1f)) { set(f.copy(phone = it)) }
+            SField("Web", f.web, KeyboardType.Uri, modifier = Modifier.weight(1f)) { set(f.copy(web = it.trim())) }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            DueDaysSetting(dueDays, { dueDays = it }, Modifier.weight(1f))
-            Dropdown("Měna", INVOICE_CURRENCIES, f.currency, { it }, { f = f.copy(currency = it) }, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun SupplierDefaults(f: InvoiceSupplier, dueDays: String, set: (InvoiceSupplier) -> Unit, setDue: (String) -> Unit) {
+    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DueDaysSetting(dueDays, setDue, Modifier.weight(1f))
+            Dropdown("Měna", INVOICE_CURRENCIES, f.currency, { it }, { set(f.copy(currency = it)) }, Modifier.weight(1f))
         }
-        field("Text v patičce faktury", f.footer, singleLine = false) { f = f.copy(footer = it) }
-        // šablona upomínky: prázdné pole = výchozí text (ukazuje se předvyplněný, uloží se jen změna)
-        Text("Upomínka", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
-        field("Předmět upomínky", f.reminderSubject.ifBlank { cz.natsu.accountant.data.InvoiceReminder.DEFAULT_SUBJECT }) {
-            f = f.copy(reminderSubject = if (it == cz.natsu.accountant.data.InvoiceReminder.DEFAULT_SUBJECT) "" else it)
+        SField("Text v patičce faktury", f.footer, singleLine = false) { set(f.copy(footer = it)) }
+    }
+}
+
+@Composable
+private fun SupplierReminder(f: InvoiceSupplier, set: (InvoiceSupplier) -> Unit) {
+    val R = cz.natsu.accountant.data.InvoiceReminder
+    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // prázdné pole = výchozí text (ukazuje se předvyplněný, uloží se jen změna)
+        Text("Text, který se předvyplní při odeslání upomínky. Před odesláním ho jde ještě upravit.",
+            style = MaterialTheme.typography.bodyMedium)
+        SField("Předmět upomínky", f.reminderSubject.ifBlank { R.DEFAULT_SUBJECT }) {
+            set(f.copy(reminderSubject = if (it == R.DEFAULT_SUBJECT) "" else it))
         }
-        field("Text upomínky", f.reminderText.ifBlank { cz.natsu.accountant.data.InvoiceReminder.DEFAULT_TEXT }, singleLine = false) {
-            f = f.copy(reminderText = if (it.trim() == cz.natsu.accountant.data.InvoiceReminder.DEFAULT_TEXT) "" else it)
+        SField("Text upomínky", f.reminderText.ifBlank { R.DEFAULT_TEXT }, singleLine = false) {
+            set(f.copy(reminderText = if (it.trim() == R.DEFAULT_TEXT) "" else it))
         }
-        Text("Proměnné: " + cz.natsu.accountant.data.InvoiceReminder.VARIABLES.joinToString(" · ") { (k, v) -> "{$k} $v" } +
+        Text("Proměnné: " + R.VARIABLES.joinToString(" · ") { (k, v) -> "{$k} $v" } +
             ". Řádek, kde je jen prázdná proměnná (např. bez odkazu na web), se vynechá.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (f.reminderSubject.isNotBlank() || f.reminderText.isNotBlank())
-            TextButton(onClick = { f = f.copy(reminderSubject = "", reminderText = "") }) { BtnIcon(Icons.Default.RestartAlt); Text("Obnovit výchozí text upomínky") }
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        if (saved && !dirty) Text("Uloženo", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
-        Button(enabled = dirty, modifier = Modifier.fillMaxWidth(), onClick = {
-            error = when {
-                f.name.isBlank() -> "Vyplň jméno nebo název firmy"
-                f.ico.isNotEmpty() && !Ico.isValid(f.ico) -> "IČ nemá platný kontrolní součet"
-                f.vatPayer && f.dic.isBlank() -> "Plátce DPH musí mít DIČ"
-                dueDays.toIntOrNull() == null -> "Zadej splatnost ve dnech"
-                else -> null
-            }
-            if (error != null) return@Button
-            saved = true
-            onSave(f.copy(name = f.name.trim(), ico = f.ico.padStart(if (f.ico.isEmpty()) 0 else 8, '0'), dueDays = dueDays.toInt()))
-        }) { BtnIcon(Icons.Default.Save); Text(if (existing == null) "Uložit dodavatele" else "Uložit změny") }
+            TextButton(onClick = { set(f.copy(reminderSubject = "", reminderText = "")) }) { BtnIcon(Icons.Default.RestartAlt); Text("Obnovit výchozí text") }
     }
 }
 
