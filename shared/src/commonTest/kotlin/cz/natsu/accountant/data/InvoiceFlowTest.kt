@@ -31,6 +31,20 @@ class InvoiceFlowTest {
         assertEquals("777", InvoiceFlow.issue(d.copy(variableSymbol = "777"), sup, client, series, emptyList()).variableSymbol)
     }
 
+    @Test fun customNumber() {
+        val d = InvoiceFlow.draft(sup, client, series, day)
+        val existing = listOf("20260004")
+        assertEquals("20260005", InvoiceFlow.nextNumber(d, series, existing))
+        val items = listOf(InvoiceItem(invoiceId = 0, name = "x", quantity = 1.0, unitPrice = 100))
+        val custom = d.copy(number = " FV-77 ")
+        assertEquals("FV-77", InvoiceFlow.issue(custom, sup, client, series, existing).number)
+        assertEquals("77", InvoiceFlow.issue(custom, sup, client, series, existing).variableSymbol)
+        assertTrue(InvoiceFlow.problems(d.copy(number = "20260004"), items, client, series, existing).any { "už v řadě" in it })
+        assertTrue(InvoiceFlow.problems(custom, items, client, series, existing).isEmpty())
+        assertEquals("", InvoiceFlow.duplicate(custom.copy(label = "web"), items, day).first.number)
+        assertEquals("web", InvoiceFlow.duplicate(custom.copy(label = "web"), items, day).first.label)
+    }
+
     @Test fun states() {
         val i = InvoiceFlow.issue(InvoiceFlow.draft(sup, client, series, day), sup, client, series, emptyList())
         assertEquals(InvoiceState.UNPAID, InvoiceFlow.state(i, day + 30))

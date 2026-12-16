@@ -163,6 +163,8 @@ data class Invoice(
     /** Faktura vytvořená k výskytu plánované platby (plán a původní den výskytu); potvrzením platby se uhradí. */
     val plannedId: Long? = null,
     val occurrenceDate: Long? = null,
+    /** Interní štítek jen pro mě (netiskne se na fakturu). */
+    @androidx.room.ColumnInfo(defaultValue = "") val label: String = "",
 )
 
 @Serializable

@@ -40,7 +40,11 @@ object InvoiceFlow {
         all.filter { it.supplierId == supplierId && it.kind == kind }.let { l -> l.firstOrNull { it.isDefault } ?: l.firstOrNull() }
 
     /** Co brání vystavení (prázdné = jde vystavit). */
-    fun problems(inv: Invoice, items: List<InvoiceItem>, client: InvoiceClient?, series: InvoiceSeries?): List<String> = buildList {
+    fun problems(
+        inv: Invoice, items: List<InvoiceItem>, client: InvoiceClient?, series: InvoiceSeries?,
+        existingNumbers: Collection<String> = emptyList(),
+    ): List<String> = buildList {
+        if (inv.number.isNotBlank() && inv.number.trim() in existingNumbers) add("Číslo ${inv.number.trim()} už v řadě existuje")
         if (client == null) add("Vyber odběratele")
         if (series == null) add("Vyber číselnou řadu")
         if (items.isEmpty()) add("Přidej aspoň jednu položku")
@@ -54,14 +58,19 @@ object InvoiceFlow {
      * a zmrazí údaje dodavatele a odběratele.
      */
     fun issue(inv: Invoice, supplier: InvoiceSupplier, client: InvoiceClient, series: InvoiceSeries, existingNumbers: Collection<String>): Invoice {
-        val d = dateOfEpochDay(inv.issueDate)
-        val number = InvoiceNumbering.next(series.format, existingNumbers, d.year, d.monthValue)
+        val number = inv.number.trim().ifBlank { nextNumber(inv, series, existingNumbers) }
         return inv.copy(
             status = InvoiceStatus.ISSUED, number = number, seriesId = series.id, kind = series.kind,
             variableSymbol = inv.variableSymbol.ifBlank { InvoiceNumbering.variableSymbol(number) },
             supplierSnapshot = JSON.encodeToString(InvoiceParty.serializer(), InvoiceParty.of(supplier)),
             clientSnapshot = JSON.encodeToString(InvoiceParty.serializer(), InvoiceParty.of(client)),
         )
+    }
+
+    /** Číslo, které faktura dostane z řady při vystavení (podle data vystavení). */
+    fun nextNumber(inv: Invoice, series: InvoiceSeries, existingNumbers: Collection<String>): String {
+        val d = dateOfEpochDay(inv.issueDate)
+        return InvoiceNumbering.next(series.format, existingNumbers, d.year, d.monthValue)
     }
 
     /** Zmrazené údaje strany z vystavené faktury; u konceptu null. */

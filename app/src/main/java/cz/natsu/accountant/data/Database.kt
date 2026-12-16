@@ -112,7 +112,7 @@ interface CategoryDao {
         PlannedPayment::class, PlannedSubItem::class, PlannedException::class, PlannedPriceChange::class, cz.natsu.accountant.rates.RatePoint::class, Note::class, DashboardWidget::class, Goal::class,
         InvoiceSupplier::class, InvoiceSeries::class, InvoiceClient::class, Invoice::class, InvoiceItem::class,
     ],
-    version = 26,
+    version = 27,
     autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5),
         AutoMigration(from = 5, to = 6),
@@ -135,6 +135,7 @@ interface CategoryDao {
         AutoMigration(from = 23, to = 24), // veřejné odkazy na faktury
         AutoMigration(from = 24, to = 25), // úhrada fakturou → pohyb, upomínky, opakované faktury
         AutoMigration(from = 25, to = 26), // šablona upomínky, faktury z plánovaných příjmů
+        AutoMigration(from = 26, to = 27), // interní štítek faktury
     ],
 )
 @TypeConverters(Converters::class)

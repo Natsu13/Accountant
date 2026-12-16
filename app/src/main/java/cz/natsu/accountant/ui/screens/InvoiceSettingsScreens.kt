@@ -178,7 +178,7 @@ private fun SupplierForm(existing: InvoiceSupplier?, onSave: (InvoiceSupplier) -
             field("Web", f.web, KeyboardType.Uri, modifier = Modifier.weight(1f)) { f = f.copy(web = it.trim()) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            field("Splatnost (dny)", dueDays, KeyboardType.Number, modifier = Modifier.weight(1f)) { dueDays = it.filter(Char::isDigit).take(3) }
+            DueDaysSetting(dueDays, { dueDays = it }, Modifier.weight(1f))
             Dropdown("Měna", INVOICE_CURRENCIES, f.currency, { it }, { f = f.copy(currency = it) }, Modifier.weight(1f))
         }
         field("Text v patičce faktury", f.footer, singleLine = false) { f = f.copy(footer = it) }

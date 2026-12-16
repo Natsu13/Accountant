@@ -1,5 +1,21 @@
 package cz.natsu.accountant.ui.screens
 
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.Surface
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Business
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.automirrored.filled.Label
+import androidx.compose.foundation.clickable
+import cz.natsu.accountant.data.InvoiceClient
 import androidx.compose.material.icons.filled.DoneAll
 import android.content.Context
 import android.content.Intent
@@ -356,4 +372,94 @@ internal fun RepeatBlock(inv: Invoice, fin: FinanceState) {
             }
         },
     )
+}
+
+// ---------- splatnost, odběratel, štítek ----------
+
+internal val DUE_PRESETS = listOf(1, 2, 7, 14)
+
+internal fun dueLabel(days: Int) = when (days) { 1 -> "1 den"; in 2..4 -> "$days dny"; else -> "$days dní" }
+
+/** Splatnost na faktuře: 1 / 2 / 7 / 14 dní (+ aktuální počet dní, když je jiný) nebo vlastní datum. */
+@Composable
+internal fun DueDatePicker(issueDate: Long, dueDate: Long, onChange: (Long) -> Unit, modifier: Modifier = Modifier) {
+    val days = (dueDate - issueDate).toInt()
+    var custom by remember { mutableStateOf(false) }
+    val options = (DUE_PRESETS + days.takeIf { it >= 0 && !custom }.let(::listOfNotNull)).distinct().sorted() + (-1)
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Dropdown("Splatnost", options, if (custom) -1 else days, { if (it < 0) "Vlastní datum" else dueLabel(it) }, { o ->
+            if (o < 0) custom = true else { custom = false; onChange(issueDate + o) }
+        }, Modifier.fillMaxWidth())
+        if (custom) DateField(dayToMillis(dueDate), { onChange(millisToDay(it)) }, Modifier.fillMaxWidth(), label = "Datum splatnosti")
+    }
+}
+
+/** Výchozí splatnost (dny) v nastavení: předvolby nebo vlastní počet dní. */
+@Composable
+internal fun DueDaysSetting(value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
+    val n = value.toIntOrNull()
+    var custom by remember { mutableStateOf(n != null && n !in DUE_PRESETS) }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Dropdown("Výchozí splatnost", DUE_PRESETS + (-1), if (custom || n == null) -1 else n,
+            { if (it < 0) "Vlastní" else dueLabel(it) }, { o -> if (o < 0) custom = true else { custom = false; onChange(o.toString()) } },
+            Modifier.fillMaxWidth())
+        if (custom) OutlinedTextField(value, { onChange(it.filter(Char::isDigit).take(3)) }, label = { Text("Počet dní") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+    }
+}
+
+/** Pole odběratele; klepnutí otevře okno s vyhledáváním (název, IČ, město, e-mail). */
+@Composable
+internal fun ClientPicker(clients: List<InvoiceClient>, selected: InvoiceClient?, onSelect: (InvoiceClient) -> Unit, onNew: () -> Unit,
+                          modifier: Modifier = Modifier) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        OutlinedTextField(selected?.name.orEmpty(), {}, readOnly = true, label = { Text("Odběratel") },
+            supportingText = selected?.let { c -> listOf(c.ico.ifBlank { null }?.let { "IČ $it" }, c.city.ifBlank { null }).filterNotNull().joinToString(" · ").ifBlank { null }?.let { { Text(it) } } },
+            trailingIcon = { Icon(Icons.Default.Search, null) }, modifier = Modifier.fillMaxWidth())
+        Box(Modifier.matchParentSize().clickable { open = true })
+    }
+    if (open) {
+        var q by remember { mutableStateOf("") }
+        val found = remember(q, clients) {
+            val t = q.trim().lowercase()
+            clients.filter { c -> t.isEmpty() || listOf(c.name, c.ico, c.dic, c.city, c.email).any { t in it.lowercase() } }.sortedBy { it.name.lowercase() }
+        }
+        AlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text("Odběratel") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(q, { q = it }, placeholder = { Text("Hledat název, IČ, město…") }, singleLine = true,
+                        leadingIcon = { Icon(Icons.Default.Search, null) }, modifier = Modifier.fillMaxWidth())
+                    LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                        items(found, key = { it.id }) { c ->
+                            ListItem(
+                                headlineContent = { Text(c.name) },
+                                supportingContent = listOf(c.ico.ifBlank { null }?.let { "IČ $it" }, c.city.ifBlank { null }).filterNotNull()
+                                    .joinToString(" · ").ifBlank { null }?.let { { Text(it) } },
+                                leadingContent = { Icon(if (c.id == selected?.id) Icons.Default.CheckCircle else Icons.Default.Business, null) },
+                                modifier = Modifier.clickable { onSelect(c); open = false },
+                            )
+                        }
+                        if (found.isEmpty()) item { Text("Nic nenalezeno.", Modifier.padding(8.dp)) }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { open = false; onNew() }) { BtnIcon(Icons.Default.PersonAdd); Text("Nový odběratel") } },
+            dismissButton = { TextButton(onClick = { open = false }) { Text("Zavřít") } },
+        )
+    }
+}
+
+/** Interní štítek faktury (netiskne se). */
+@Composable
+internal fun InvoiceLabelChip(label: String) {
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.small) {
+        Row(Modifier.padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.AutoMirrored.Filled.Label, null, Modifier.size(14.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(label, style = MaterialTheme.typography.labelMedium)
+        }
+    }
 }
