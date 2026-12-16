@@ -143,7 +143,7 @@
   }
 </script>
 
-<div class="wrap col">
+<div class="settings col">
   <div class="row"><button class="icon-btn" aria-label="Zpět na faktury" title="Faktury" onclick={() => go('/faktury')}><Icon name="back" /></button>
     <h1 class="grow">Nastavení fakturace</h1></div>
   {#if saved}
@@ -178,24 +178,28 @@
       <div class="chips">{#each [1, 2, 7, 14] as p}<button class="chip" class:on={dueDays === String(p)} onclick={() => (dueDays = String(p))}>{dueLabel(p)}</button>{/each}</div>
       <label class="field"><span>Text v patičce faktury</span><textarea class="input" rows="2" value={s(f.footer)} oninput={field('footer')}></textarea></label>
       <h3>Číselné řady</h3>
+      {#snippet seriesForm()}{#if sEdit}
+      <div class="card col sedit">
+        <div class="row"><b class="grow">{sEdit.uid ? 'Upravit řadu' : 'Nová řada'}</b><button class="icon-btn" aria-label="Zavřít" onclick={() => (sEdit = null)}><Icon name="close" /></button></div>
+        <label class="field"><span>Název</span><input class="input" bind:value={sEdit.name} /></label>
+        <Pick label="Druh dokladu" options={KINDS.map(([v, l]) => ({ value: v as string, label: l }))} value={sEdit.kind} onchange={(v) => (sEdit = { ...sEdit!, kind: v })} />
+        <label class="field"><span>Formát čísla</span><input class="input" bind:value={sEdit.format} />
+          <span class="hint">Např. {sExample} · {'{RRRR}'} rok, {'{RR}'} rok dvojmístně, {'{MM}'} měsíc, {'{NNNN}'} pořadí</span></label>
+        <label class="switch"><input type="checkbox" bind:checked={sEdit.isDefault} /> Výchozí pro tento druh dokladu</label>
+        {#if sError}<p class="small err">{sError}</p>{/if}
+        <div class="row"><button class="btn primary" onclick={saveSeries}><Icon name="save" />Uložit</button>
+          {#if sEdit.uid && !sUsed}<button class="btn danger" onclick={() => { del('invoice_series', sEdit!.uid!); sEdit = null }}><Icon name="delete" />Smazat</button>{/if}</div>
+      </div>
+      {/if}{/snippet}
       {#each series as sr (sr.uid)}
-        <button class="list-row" onclick={() => { sError = null; sEdit = { uid: sr.uid, name: sr.name, kind: sr.kind, format: sr.format, isDefault: sr.isDefault } }}>
-          <span class="hash">#</span><span class="grow col0"><span>{sr.name}{sr.isDefault ? ' · výchozí' : ''}</span>
-            <span class="small muted">{sr.kindLabel} · {sr.format} · další {sr.next}</span></span><Icon name="edit" /></button>
+        {#if sEdit?.uid === sr.uid}{@render seriesForm()}{:else}
+          <button class="list-row" onclick={() => { sError = null; sEdit = { uid: sr.uid, name: sr.name, kind: sr.kind, format: sr.format, isDefault: sr.isDefault } }}>
+            <span class="hash">#</span><span class="grow col0"><span>{sr.name}{sr.isDefault ? ' · výchozí' : ''}</span>
+              <span class="small muted">{sr.kindLabel} · {sr.format} · další {sr.next}</span></span><Icon name="edit" /></button>
+        {/if}
       {/each}
-      <button class="btn text" onclick={() => { sError = null; sEdit = { uid: null, name: '', kind: 'INVOICE', format: '{RRRR}{NNNN}', isDefault: false } }}><Icon name="add" />Přidat řadu</button>
-      {#if sEdit}
-        <div class="card col sedit">
-          <div class="row"><b class="grow">{sEdit.uid ? 'Upravit řadu' : 'Nová řada'}</b><button class="icon-btn" aria-label="Zavřít" onclick={() => (sEdit = null)}><Icon name="close" /></button></div>
-          <label class="field"><span>Název</span><input class="input" bind:value={sEdit.name} /></label>
-          <Pick label="Druh dokladu" options={KINDS.map(([v, l]) => ({ value: v as string, label: l }))} value={sEdit.kind} onchange={(v) => (sEdit = { ...sEdit!, kind: v })} />
-          <label class="field"><span>Formát čísla</span><input class="input" bind:value={sEdit.format} />
-            <span class="hint">Např. {sExample} · {'{RRRR}'} rok, {'{RR}'} rok dvojmístně, {'{MM}'} měsíc, {'{NNNN}'} pořadí</span></label>
-          <label class="switch"><input type="checkbox" bind:checked={sEdit.isDefault} /> Výchozí pro tento druh dokladu</label>
-          {#if sError}<p class="small err">{sError}</p>{/if}
-          <div class="row"><button class="btn primary" onclick={saveSeries}><Icon name="save" />Uložit</button>
-            {#if sEdit.uid && !sUsed}<button class="btn danger" onclick={() => { del('invoice_series', sEdit!.uid!); sEdit = null }}><Icon name="delete" />Smazat</button>{/if}</div>
-        </div>
+      {#if sEdit && !sEdit.uid}{@render seriesForm()}{:else}
+        <button class="btn text" onclick={() => { sError = null; sEdit = { uid: null, name: '', kind: 'INVOICE', format: '{RRRR}{NNNN}', isDefault: false } }}><Icon name="add" />Přidat řadu</button>
       {/if}
     {:else if tab === 'LOOK'}
       <Pick label="Šablona" options={tplOpts} value={s(f.template)} onchange={(v) => (f = { ...f, template: v })} />
@@ -251,7 +255,7 @@
 </div>
 
 <style>
-  .wrap { max-width: 860px; gap: 12px; padding-bottom: 72px; }
+  .settings { max-width: 860px; gap: 12px; padding-bottom: 72px; }
   .tabs { display: flex; gap: 4px; flex-wrap: wrap; padding: 4px; border-radius: 24px; background: var(--surface-2); align-self: flex-start; }
   .tabs button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--muted); padding: 8px 14px; border-radius: 20px; cursor: pointer; font: inherit; }
   .tabs button.on { background: var(--primary-c); color: var(--on-primary-c); font-weight: 600; }
