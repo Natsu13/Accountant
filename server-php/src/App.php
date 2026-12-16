@@ -12,7 +12,7 @@ use PDO;
  */
 final class App
 {
-    public const VERSION = '0.1.0';
+    public const VERSION = '0.2.0';
     public const API_VERSION = 1;
     private const UUID_RE = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/';
     private const FILE_ID_RE = '/^[0-9a-f]{64}$/';
