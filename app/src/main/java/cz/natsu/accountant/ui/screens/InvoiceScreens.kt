@@ -38,6 +38,8 @@ import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.MoreVert
@@ -177,7 +179,7 @@ private fun stateColor(s: InvoiceState): Color = when (s) {
 }
 
 @Composable
-private fun StateBadge(s: InvoiceState) {
+internal fun StateBadge(s: InvoiceState) {
     val c = stateColor(s)
     Text(s.label, color = c, style = MaterialTheme.typography.labelMedium,
         modifier = Modifier.background(c.copy(alpha = 0.12f), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 2.dp))
@@ -292,23 +294,24 @@ private fun qtyText(q: Double): String =
     if (q == Math.floor(q)) q.toLong().toString() else q.toString().replace('.', ',')
 
 @Composable
-fun InvoiceEditScreen(nav: NavController, id: Long) {
+fun InvoiceEditScreen(nav: NavController, id: Long, clientId: Long = 0) {
     val d = rememberInvoiceData()
     if (d == null) { AppScaffold(title = "Faktura", onBack = { nav.popBackStack() }) { Loading() }; return }
     val existing = d.invoices.firstOrNull { it.id == id }
     val supplier0 = existing?.let(d::supplier) ?: d.suppliers.firstOrNull()
     if ((id > 0 && existing == null) || supplier0 == null) { AppScaffold(title = "Faktura", onBack = { nav.popBackStack() }) { Loading() }; return }
-    if (existing != null && existing.status != InvoiceStatus.DRAFT) {
+    if (existing != null && (existing.status == InvoiceStatus.CANCELLED || existing.locked)) {
         AppScaffold(title = "Faktura", onBack = { nav.popBackStack() }) { p ->
-            Text("Vystavená faktura se nedá upravit. Oprav ji dobropisem.", Modifier.padding(p).padding(16.dp))
+            Text(if (existing.locked) "Faktura je zamčená. Odemkni ji v detailu (menu ⋮), pokud ji opravdu potřebuješ upravit."
+                else "Stornovaná faktura se nedá upravit.", Modifier.padding(p).padding(16.dp))
         }
         return
     }
-    InvoiceEditor(nav, d, existing, supplier0)
+    InvoiceEditor(nav, d, existing, supplier0, d.clientById[clientId])
 }
 
 @Composable
-private fun InvoiceEditor(nav: NavController, d: InvoiceData, existing: Invoice?, supplier: InvoiceSupplier) {
+private fun InvoiceEditor(nav: NavController, d: InvoiceData, existing: Invoice?, supplier: InvoiceSupplier, preClient: InvoiceClient? = null) {
     val container = LocalContainer.current
     val dao = container.db.invoices()
     val fin = rememberFinance()
@@ -318,7 +321,7 @@ private fun InvoiceEditor(nav: NavController, d: InvoiceData, existing: Invoice?
     val dc = st.decimalComma
 
     var inv by remember {
-        mutableStateOf(existing ?: InvoiceFlow.draft(supplier, null, InvoiceFlow.defaultSeries(d.series, supplier.id, InvoiceKind.INVOICE), todayDay()))
+        mutableStateOf(existing ?: InvoiceFlow.draft(supplier, preClient, InvoiceFlow.defaultSeries(d.series, supplier.id, InvoiceKind.INVOICE), todayDay()))
     }
     val rows = remember {
         mutableStateListOf<ItemRow>().apply {
@@ -327,6 +330,8 @@ private fun InvoiceEditor(nav: NavController, d: InvoiceData, existing: Invoice?
             else addAll(src.map { ItemRow(it.name, qtyText(it.quantity), it.unit, Money.toInput(it.unitPrice, inv.currency, dc), it.vatRate) })
         }
     }
+    // vystavená (nezamčená) faktura: úprava zachová číslo a obnoví údaje stran
+    val issued = existing?.status == InvoiceStatus.ISSUED
     var errors by remember { mutableStateOf<List<String>>(emptyList()) }
     var confirmDelete by remember { mutableStateOf(false) }
     // Kurz ČNB k DUZP u cizí měny: načte se při změně měny nebo DUZP (uložený kurz se při otevření nepřepisuje)
@@ -364,7 +369,7 @@ private fun InvoiceEditor(nav: NavController, d: InvoiceData, existing: Invoice?
 
     fun save(issue: Boolean) {
         // číslo shodné s tím z řady = bez vlastního čísla (přidělí se až při vystavení)
-        series?.let { se -> if (inv.number.isNotBlank() && inv.number.trim() == InvoiceFlow.nextNumber(inv, se, d.numbers(se.id, inv.id))) inv = inv.copy(number = "") }
+        if (!issued) series?.let { se -> if (inv.number.isNotBlank() && inv.number.trim() == InvoiceFlow.nextNumber(inv, se, d.numbers(se.id, inv.id))) inv = inv.copy(number = "") }
         val p = parsed()
         val bad = p.withIndex().filter { it.value == null }.map { "Položka ${it.index + 1}: chybí nebo neplatná cena či množství" }
         val items = p.filterNotNull()
@@ -374,14 +379,14 @@ private fun InvoiceEditor(nav: NavController, d: InvoiceData, existing: Invoice?
         val toSave = if (issue) InvoiceFlow.issue(inv, supplier, client!!, series!!, d.numbers(series.id, inv.id)) else inv
         scope.launch {
             val newId = dao.saveInvoice(toSave, items)
-            if (issue) nav.navigate(Routes.invoice(newId)) { popUpTo(Routes.INVOICES) }
+            if (issue && !issued) nav.navigate(Routes.invoice(newId)) { popUpTo(Routes.INVOICES) }
             else nav.popBackStack()
         }
     }
 
     AppScaffold(
-        title = if (existing == null) "Nová faktura" else "Upravit koncept", onBack = { nav.popBackStack() },
-        actions = { if (existing != null) DeleteAction { confirmDelete = true } },
+        title = if (existing == null) "Nová faktura" else if (issued) "Upravit ${existing.number}" else "Upravit koncept", onBack = { nav.popBackStack() },
+        actions = { if (existing != null && !issued) DeleteAction { confirmDelete = true } },
     ) { padding ->
         Column(Modifier.padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -502,12 +507,19 @@ private fun InvoiceEditor(nav: NavController, d: InvoiceData, existing: Invoice?
                 known.forEach { l -> AssistChip({ inv = inv.copy(label = l) }, { Text(l) }) }
             }
             errors.forEach { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { save(issue = false) }, Modifier.weight(1f)) { BtnIcon(Icons.Default.Save); Text("Uložit koncept") }
-                Button(onClick = { save(issue = true) }, Modifier.weight(1f)) { BtnIcon(Icons.Default.Send); Text("Vystavit") }
+            if (issued) {
+                Button(onClick = { save(issue = true) }, Modifier.fillMaxWidth()) { BtnIcon(Icons.Default.Save); Text("Uložit změny") }
+                Text("Faktura zůstane vystavená se stejným číslem; údaje dodavatele a odběratele se obnoví podle aktuálních. " +
+                    "Hotovou fakturu zamkni v detailu, ať ji omylem nezměníš.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { save(issue = false) }, Modifier.weight(1f)) { BtnIcon(Icons.Default.Save); Text("Uložit koncept") }
+                    Button(onClick = { save(issue = true) }, Modifier.weight(1f)) { BtnIcon(Icons.Default.Send); Text("Vystavit") }
+                }
+                Text("Vystavením se faktuře přidělí číslo a zmrazí se údaje dodavatele i odběratele. Upravit ji jde, dokud ji nezamkneš.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text("Vystavením se faktuře přidělí číslo a zmrazí se údaje dodavatele i odběratele. Pak už ji nepůjde upravit.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     if (confirmDelete && existing != null) ConfirmDialog("Smazat koncept?", "Koncept faktury se smaže i s položkami.", "Smazat",
@@ -582,6 +594,11 @@ fun InvoiceDetailScreen(nav: NavController, id: Long) {
                     leadingIcon = { Icon(icon, null, tint = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) },
                     onClick = { menu = false; onClick() },
                 )
+            if (inv.status == InvoiceStatus.ISSUED) {
+                if (!inv.locked) item("Upravit", Icons.Default.Edit) { nav.navigate(Routes.invoiceEdit(inv.id)) }
+                if (inv.locked) item("Odemknout", Icons.Default.LockOpen) { confirm = "unlock" }
+                else item("Zamknout", Icons.Default.Lock) { scope.launch { dao.updateInvoice(inv.copy(locked = true)) } }
+            }
             if (inv.status != InvoiceStatus.DRAFT) {
                 item("Kopie jako nový koncept", Icons.Default.ContentCopy) { openDraft(InvoiceFlow.duplicate(inv, items, todayDay())) }
                 item("Export ISDOC", Icons.Default.Code) { exportIsdoc() }
@@ -589,7 +606,7 @@ fun InvoiceDetailScreen(nav: NavController, id: Long) {
             if (inv.status == InvoiceStatus.ISSUED && inv.kind != InvoiceKind.CREDIT_NOTE) item("Dobropis", Icons.Default.Replay) {
                 openDraft(InvoiceFlow.creditNote(inv, items, InvoiceFlow.defaultSeries(d.series, inv.supplierId, InvoiceKind.CREDIT_NOTE), todayDay()))
             }
-            if (inv.status == InvoiceStatus.ISSUED && inv.paidDate == null) item("Stornovat", Icons.Default.Block, danger = true) { confirm = "cancel" }
+            if (inv.status == InvoiceStatus.ISSUED && inv.paidDate == null && !inv.locked) item("Stornovat", Icons.Default.Block, danger = true) { confirm = "cancel" }
             if (inv.status == InvoiceStatus.DRAFT) item("Smazat koncept", Icons.Default.Delete, danger = true) { confirm = "delete" }
         }
     }) { padding ->
@@ -598,6 +615,7 @@ fun InvoiceDetailScreen(nav: NavController, id: Long) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(clientParty?.name ?: "Bez odběratele", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        if (inv.locked) Icon(Icons.Default.Lock, "Zamčeno", Modifier.padding(end = 6.dp).size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         StateBadge(state)
                     }
                     Text(Money.format(totals.total, inv.currency, dc), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
@@ -679,6 +697,9 @@ fun InvoiceDetailScreen(nav: NavController, id: Long) {
         supplierParty?.name.orEmpty(), clientParty?.name.orEmpty(), payInfo, container.invoicePublisher.link(inv), todayDay()),
         clientParty?.email.orEmpty()) { reminding = false }
     when (confirm) {
+        "unlock" -> ConfirmDialog("Odemknout fakturu?",
+            "Faktura ${inv.number} půjde znovu upravit. Pokud už ji odběratel má, změny mu pošli novým PDF nebo ji oprav dobropisem.", "Odemknout",
+            { scope.launch { dao.updateInvoice(inv.copy(locked = false)) }; confirm = null }, { confirm = null })
         "delete" -> ConfirmDialog("Smazat koncept?", "Koncept faktury se smaže i s položkami.", "Smazat",
             { scope.launch { dao.deleteInvoice(inv); nav.popBackStack() } }, { confirm = null })
         "cancel" -> ConfirmDialog("Stornovat fakturu?",

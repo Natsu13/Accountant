@@ -165,6 +165,8 @@ data class Invoice(
     val occurrenceDate: Long? = null,
     /** Interní štítek jen pro mě (netiskne se na fakturu). */
     @androidx.room.ColumnInfo(defaultValue = "") val label: String = "",
+    /** Zamčená vystavená faktura: nejde upravit ani stornovat, dokud ji uživatel neodemkne. */
+    @androidx.room.ColumnInfo(defaultValue = "0") val locked: Boolean = false,
 )
 
 @Serializable

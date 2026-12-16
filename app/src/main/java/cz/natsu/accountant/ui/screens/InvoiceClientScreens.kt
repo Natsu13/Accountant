@@ -3,6 +3,29 @@
 package cz.natsu.accountant.ui.screens
 
 import androidx.compose.material.icons.filled.Save
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.automirrored.filled.Notes
+import androidx.compose.material.icons.filled.Business
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material3.Card
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import cz.natsu.accountant.data.Invoice
+import cz.natsu.accountant.data.InvoiceFlow
+import cz.natsu.accountant.data.InvoiceKind
+import cz.natsu.accountant.data.InvoiceState
+import cz.natsu.accountant.data.InvoiceStatus
+import cz.natsu.accountant.money.Money
+import cz.natsu.accountant.ui.rememberSettings
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.foundation.clickable
@@ -92,11 +115,101 @@ fun InvoiceClientsScreen(nav: NavController) {
             }
             items(shown, key = { it.id }) { c ->
                 ListItem(
-                    modifier = Modifier.clickable { nav.navigate(Routes.clientEdit(c.id)) },
+                    modifier = Modifier.clickable { nav.navigate(Routes.client(c.id)) },
                     headlineContent = { Text(c.name) },
                     supportingContent = {
                         Text(listOfNotNull(c.ico.takeIf { it.isNotBlank() }?.let { "IČ $it" }, c.city.takeIf { it.isNotBlank() },
                             if (c.archived) "archivováno" else null).joinToString(" · "))
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** Přehled odběratele: kontakty, souhrn faktur a jejich seznam; úprava tlačítkem. */
+@Composable
+fun InvoiceClientDetailScreen(nav: NavController, id: Long) {
+    val d = rememberInvoiceData()
+    val dc = rememberSettings().decimalComma
+    val context = LocalContext.current
+    val c = d?.clientById?.get(id)
+    // smazaný (např. z úpravy) → zpět na seznam
+    if (d != null && c == null) LaunchedEffect(Unit) { nav.popBackStack() }
+    if (d == null || c == null) { AppScaffold(title = "Odběratel", onBack = { nav.popBackStack() }) { Loading() }; return }
+    val t = todayDay()
+    val rows = d.invoices.filter { it.clientId == id }.map { it to InvoiceFlow.state(it, t) }
+    AppScaffold(
+        title = c.name, onBack = { nav.popBackStack() },
+        actions = { IconButton(onClick = { nav.navigate(Routes.clientEdit(id)) }) { Icon(Icons.Default.Edit, "Upravit") } },
+    ) { padding ->
+        LazyColumn(Modifier.padding(padding), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item {
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (c.archived) Text("Archivováno – nenabízí se na nových fakturách", style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.outline)
+                        @Composable fun line(icon: ImageVector, text: String) {
+                            if (text.isBlank()) return
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(icon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Spacer(Modifier.width(10.dp)); Text(text)
+                            }
+                        }
+                        line(Icons.Default.Business, listOfNotNull(c.ico.ifBlank { null }?.let { "IČ $it" }, c.dic.ifBlank { null }?.let { "DIČ $it" }).joinToString(" · "))
+                        line(Icons.Default.Place, listOf(c.street, listOf(c.zip, c.city).filter(String::isNotBlank).joinToString(" "),
+                            c.country.takeIf { it != "CZ" }.orEmpty()).filter(String::isNotBlank).joinToString(", "))
+                        line(Icons.Default.Email, c.email)
+                        line(Icons.Default.Phone, c.phone)
+                        line(Icons.Default.Schedule, c.dueDays?.let { "Splatnost ${dueLabel(it)}" }.orEmpty())
+                        line(Icons.AutoMirrored.Filled.Notes, c.note)
+                    }
+                }
+            }
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!c.archived && d.suppliers.isNotEmpty())
+                        ActionButton(Icons.Default.Add, "Faktura", Modifier.weight(1f)) { nav.navigate(Routes.invoiceEdit(clientId = id)) }
+                    ActionButton(Icons.Default.Edit, "Upravit", Modifier.weight(1f), primary = false) { nav.navigate(Routes.clientEdit(id)) }
+                    if (c.email.isNotBlank()) ActionButton(Icons.Default.Email, "E-mail", Modifier.weight(1f), primary = false) {
+                        runCatching { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:" + Uri.encode(c.email)))) }
+                    }
+                    if (c.phone.isNotBlank()) ActionButton(Icons.Default.Phone, "Volat", Modifier.weight(1f), primary = false) {
+                        runCatching { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + c.phone.filter { it.isDigit() || it == '+' }))) }
+                    }
+                }
+            }
+            val issued = rows.filter { it.first.status == InvoiceStatus.ISSUED }
+            if (issued.isNotEmpty()) item {
+                fun sums(l: List<Pair<Invoice, InvoiceState>>) = l.groupBy { it.first.currency }
+                    .map { (cur, list) -> Money.format(list.sumOf { d.total(it.first) }, cur, dc) }.joinToString(" + ")
+                val open = issued.filter { (it.second == InvoiceState.UNPAID || it.second == InvoiceState.OVERDUE) && it.first.kind != InvoiceKind.CREDIT_NOTE }
+                val overdue = open.filter { it.second == InvoiceState.OVERDUE }
+                val paid = issued.mapNotNull { (i, _) -> i.paidDate?.let { it - i.issueDate } }
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Fakturováno: ${sums(issued)} (${issued.size})", fontWeight = FontWeight.SemiBold)
+                        if (open.isNotEmpty()) Text("Neuhrazeno: ${sums(open)} (${open.size})")
+                        if (overdue.isNotEmpty()) Text("Po splatnosti: ${sums(overdue)} (${overdue.size})", color = MaterialTheme.colorScheme.error)
+                        if (paid.isNotEmpty()) Text("Platí v průměru za ${dueLabel(Math.round(paid.average()).toInt())} od vystavení",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            item { Text(if (rows.isEmpty()) "Zatím žádná faktura." else "Faktury", style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold) }
+            items(rows, key = { it.first.id }) { (inv, st) ->
+                ListItem(
+                    modifier = Modifier.clickable { nav.navigate(Routes.invoice(inv.id)) },
+                    headlineContent = { Text(if (inv.status == InvoiceStatus.DRAFT) "Koncept" else inv.number) },
+                    supportingContent = {
+                        Text(if (st == InvoiceState.PAID) "uhrazeno ${fmtDay(inv.paidDate!!)}" else "splatnost ${fmtDay(inv.dueDate)}")
+                    },
+                    trailingContent = {
+                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(Money.format(d.total(inv), inv.currency, dc), fontWeight = FontWeight.SemiBold)
+                            StateBadge(st)
+                        }
                     },
                 )
             }

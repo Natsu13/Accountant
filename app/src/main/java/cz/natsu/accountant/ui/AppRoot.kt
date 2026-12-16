@@ -73,12 +73,13 @@ object Routes {
     const val GOALS = "goals"
     const val INVOICES = "invoices"
     fun invoice(id: Long) = "invoice/$id"
-    fun invoiceEdit(id: Long = 0) = "invoice/edit/$id"
+    fun invoiceEdit(id: Long = 0, clientId: Long = 0) = "invoice/edit/$id?client=$clientId"
     fun invoicePreview(id: Long) = "invoice/preview/$id"
     const val INVOICE_SETTINGS = "invoices/settings"
     const val INVOICE_TEMPLATE_PREVIEW = "invoices/settings/preview"
     const val INVOICE_CLIENTS = "invoices/clients"
     fun clientEdit(id: Long = 0) = "invoices/client/edit/$id"
+    fun client(id: Long) = "invoices/client/$id"
     const val RECURRING = "recurring"
     const val REPORT = "report"
     const val FLOW = "flow"
@@ -231,8 +232,9 @@ fun AppRoot() {
             composable("invoice/{id}", listOf(navArgument("id") { type = NavType.LongType })) {
                 cz.natsu.accountant.ui.screens.InvoiceDetailScreen(nav, it.arguments!!.getLong("id"))
             }
-            composable("invoice/edit/{id}", listOf(navArgument("id") { type = NavType.LongType })) {
-                cz.natsu.accountant.ui.screens.InvoiceEditScreen(nav, it.arguments!!.getLong("id"))
+            composable("invoice/edit/{id}?client={client}", listOf(navArgument("id") { type = NavType.LongType },
+                navArgument("client") { type = NavType.LongType; defaultValue = 0L })) {
+                cz.natsu.accountant.ui.screens.InvoiceEditScreen(nav, it.arguments!!.getLong("id"), it.arguments!!.getLong("client"))
             }
             composable("invoice/preview/{id}", listOf(navArgument("id") { type = NavType.LongType })) {
                 cz.natsu.accountant.ui.screens.InvoicePreviewScreen(nav, it.arguments!!.getLong("id"))
@@ -240,6 +242,9 @@ fun AppRoot() {
             composable(Routes.INVOICE_TEMPLATE_PREVIEW) { cz.natsu.accountant.ui.screens.InvoiceTemplatePreviewScreen(nav) }
             composable(Routes.INVOICE_SETTINGS) { cz.natsu.accountant.ui.screens.InvoiceSettingsScreen(nav) }
             composable(Routes.INVOICE_CLIENTS) { cz.natsu.accountant.ui.screens.InvoiceClientsScreen(nav) }
+            composable("invoices/client/{id}", listOf(navArgument("id") { type = NavType.LongType })) {
+                cz.natsu.accountant.ui.screens.InvoiceClientDetailScreen(nav, it.arguments!!.getLong("id"))
+            }
             composable("invoices/client/edit/{id}", listOf(navArgument("id") { type = NavType.LongType })) {
                 cz.natsu.accountant.ui.screens.InvoiceClientEditScreen(nav, it.arguments!!.getLong("id"))
             }
