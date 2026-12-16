@@ -26,6 +26,14 @@ import cz.natsu.accountant.data.InvoiceState
 import cz.natsu.accountant.data.InvoiceStatus
 import cz.natsu.accountant.money.Money
 import cz.natsu.accountant.ui.rememberSettings
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.graphics.toArgb
+import cz.natsu.accountant.data.InvoiceFx
+import cz.natsu.accountant.ui.BarGroup
+import cz.natsu.accountant.ui.BarSeries
+import cz.natsu.accountant.ui.ColumnChart
+import java.time.LocalDate
+import java.time.YearMonth
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.foundation.clickable
@@ -196,6 +204,7 @@ fun InvoiceClientDetailScreen(nav: NavController, id: Long) {
                     }
                 }
             }
+            if (issued.isNotEmpty()) item { ClientYearChart(issued.map { it.first }, d, dc) }
             item { Text(if (rows.isEmpty()) "Zatím žádná faktura." else "Faktury", style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold) }
             items(rows, key = { it.first.id }) { (inv, st) ->
@@ -213,6 +222,35 @@ fun InvoiceClientDetailScreen(nav: NavController, id: Long) {
                     },
                 )
             }
+        }
+    }
+}
+
+/** Malý sloupcový graf za posledních 12 měsíců: vystaveno (podle data vystavení) × uhrazeno (podle data úhrady), v Kč. */
+@Composable
+private fun ClientYearChart(issued: List<Invoice>, d: InvoiceData, dc: Boolean) {
+    val now = YearMonth.now()
+    val months = (11 downTo 0).map { now.minusMonths(it.toLong()) }
+    fun czk(inv: Invoice): Long? = when {
+        inv.currency == "CZK" -> d.total(inv)
+        InvoiceFx.applies(inv) -> InvoiceFx.czk(d.total(inv), inv)
+        else -> null // cizí měna bez kurzu se nedá sečíst
+    }
+    val billed = HashMap<YearMonth, Long>(); val paid = HashMap<YearMonth, Long>()
+    issued.forEach { inv ->
+        val v = czk(inv) ?: return@forEach
+        billed.merge(YearMonth.from(LocalDate.ofEpochDay(inv.issueDate)), v, Long::plus)
+        if (inv.kind != InvoiceKind.CREDIT_NOTE) inv.paidDate?.let { paid.merge(YearMonth.from(LocalDate.ofEpochDay(it)), v, Long::plus) }
+    }
+    val groups = months.map { ym ->
+        BarGroup("${ym.monthValue}", listOf((billed[ym] ?: 0L).coerceAtLeast(0).toDouble(), (paid[ym] ?: 0L).toDouble()))
+    }
+    if (groups.all { g -> g.values.all { it == 0.0 } }) return
+    val series = listOf(BarSeries("Vystaveno", MaterialTheme.colorScheme.primary.toArgb()), BarSeries("Uhrazeno", 0xFF43A047.toInt()))
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp, 12.dp)) {
+            Text("Vývoj za rok", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            ColumnChart(groups, series, { Money.format(it.toLong(), "CZK", dc) }, Modifier.fillMaxWidth().height(120.dp).padding(top = 4.dp))
         }
     }
 }
