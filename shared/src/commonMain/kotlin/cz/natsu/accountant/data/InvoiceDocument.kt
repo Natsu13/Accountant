@@ -366,6 +366,26 @@ table { width: 100%; border-collapse: collapse; }
     }
 
     /** Text ke stažení: šablona s nápovědou k proměnným na začátku. */
+    /** Ukázková faktura pro náhled šablony ([qrImage] = text QR → data URI obrázku). */
+    fun sampleInput(sup: InvoiceSupplier, decimalComma: Boolean, today: Long, qrImage: (String) -> String): InvoiceDocument.Input {
+        val vat = if (sup.vatPayer) VatMode.WITHOUT_VAT else VatMode.NONE
+        val inv = Invoice(id = -1, kind = InvoiceKind.INVOICE, status = InvoiceStatus.ISSUED, supplierId = sup.id, number = "20260001",
+            issueDate = today, taxDate = today, dueDate = today + sup.dueDays, currency = sup.currency, vatMode = vat,
+            variableSymbol = "20260001", orderNumber = "OBJ-42", introText = "Fakturujeme vám za vývoj a provoz webu.")
+        val items = listOf(
+            InvoiceItem(invoiceId = -1, name = "Vývoj webové aplikace", quantity = 12.0, unit = "h", unitPrice = 1200_00, vatRate = 21),
+            InvoiceItem(invoiceId = -1, name = "Hosting na rok", quantity = 1.0, unit = "ks", unitPrice = 2400_00, vatRate = 21, sortOrder = 1),
+        )
+        val iban = CzechIban.fromAccount("19-2000145399/0800").orEmpty()
+        val pay = PaymentAccounts.Info("19-2000145399/0800", iban, "")
+        val total = InvoiceMath.totals(items, vat).total
+        val qr = Spayd.build(iban, "", total, sup.currency, "20260001", inv.dueDate, "Faktura 20260001", sup.name)
+        val supplier = InvoiceParty.of(sup).let { if (it.name.isBlank()) it.copy(name = "Tvoje jméno") else it }
+        val client = InvoiceParty("Ukázkový odběratel s.r.o.", ico = "27082440", dic = "CZ27082440", street = "Jankovcova 1522/53",
+            city = "Praha 7", zip = "170 00")
+        return InvoiceDocument.Input(inv, items, supplier, client, pay, qrImage(qr), sup.accentColor, sup.logo, sup.footer, decimalComma, today)
+    }
+
     fun download(html: String): String = if (html.contains("Šablona faktury pro Accountant")) html else HELP + html
 }
 

@@ -15,6 +15,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
@@ -238,6 +239,62 @@ class WebModel(recordsJson: String) {
         val nums = numbers(se.id, uid)
         if (InvoiceFlow.problems(i, items, client, se, nums).isNotEmpty()) return null
         return m.encode("invoices", InvoiceFlow.issue(i, sup, client, se, nums)).toString()
+    }
+
+    // ---------- odběratelé a nastavení ----------
+
+    /** Souhrn faktur odběratele a graf za 12 měsíců (vystaveno × uhrazeno, v Kč přes kurz na faktuře). */
+    fun clientOverview(clientUid: String, today: Int, decimalComma: Boolean): String {
+        val cid = id("invoice_clients", clientUid)
+        val t = today.toLong()
+        val rows = inv.invoices.filter { cid != null && it.clientId == cid }
+        val issued = rows.filter { it.status == InvoiceStatus.ISSUED }
+        fun sums(l: List<Invoice>) = l.groupBy { it.currency }.map { (c, x) -> Money.format(x.sumOf { inv.total(it) }, c, decimalComma) }.joinToString(" + ")
+        val open = issued.filter { InvoiceFlow.state(it, t).let { s -> s == InvoiceState.UNPAID || s == InvoiceState.OVERDUE } && it.kind != InvoiceKind.CREDIT_NOTE }
+        val overdue = open.filter { InvoiceFlow.state(it, t) == InvoiceState.OVERDUE }
+        val paidDays = issued.mapNotNull { i -> i.paidDate?.let { it - i.issueDate } }
+        fun czk(i: Invoice): Long? = when {
+            i.currency == "CZK" -> inv.total(i)
+            InvoiceFx.applies(i) -> InvoiceFx.czk(inv.total(i), i)
+            else -> null
+        }
+        val now = dateOfEpochDay(t)
+        val months = (11 downTo 0).map { yearMonth(now.year, now.monthValue).minusMonths(it.toLong()) }
+        val billed = HashMap<Pair<Int, Int>, Long>(); val paid = HashMap<Pair<Int, Int>, Long>()
+        fun key(d: Long) = dateOfEpochDay(d).let { it.year to it.monthValue }
+        issued.forEach { i ->
+            val v = czk(i) ?: return@forEach
+            billed[key(i.issueDate)] = (billed[key(i.issueDate)] ?: 0L) + v
+            if (i.kind != InvoiceKind.CREDIT_NOTE) i.paidDate?.let { paid[key(it)] = (paid[key(it)] ?: 0L) + v }
+        }
+        return buildJsonObject {
+            put("count", issued.size); put("billed", sums(issued))
+            put("openCount", open.size); put("open", sums(open)); put("overdueCount", overdue.size); put("overdue", sums(overdue))
+            put("avgPayDays", if (paidDays.isEmpty()) null else kotlin.math.round(paidDays.average()).toInt())
+            put("months", JsonArray(months.map { ym ->
+                val k = ym.year to ym.monthValue
+                buildJsonObject { put("label", ym.monthValue.toString()); put("billed", (billed[k] ?: 0L).coerceAtLeast(0).toDouble()); put("paid", (paid[k] ?: 0L).toDouble()) }
+            }))
+        }.toString()
+    }
+
+    /** Číselné řady s příkladem dalšího čísla: [{uid, supplierUid, name, kind, kindLabel, format, isDefault, next}]. */
+    fun invoiceSeriesInfo(today: Int): String {
+        val d = dateOfEpochDay(today.toLong())
+        return JsonArray(series.map { sr ->
+            val nums = inv.invoices.filter { it.seriesId == sr.id && it.status != InvoiceStatus.DRAFT }.map { it.number }
+            buildJsonObject {
+                put("uid", uid(sr.id)); put("supplierUid", uid(sr.supplierId)); put("name", sr.name); put("kind", sr.kind.name); put("kindLabel", sr.kind.label)
+                put("format", sr.format); put("isDefault", sr.isDefault); put("next", InvoiceNumbering.next(sr.format, nums, d.year, d.monthValue))
+            }
+        }).toString()
+    }
+
+    /** HTML ukázkové faktury pro náhled šablony ([supplierJson] = pole záznamu dodavatele, i rozepsaná). */
+    fun invoiceSample(supplierJson: String, today: Int, decimalComma: Boolean, qrImage: (String) -> String): String {
+        val sup = m.decode("invoice_suppliers", "web-sample", Json.parseToJsonElement(supplierJson).jsonObject) as? InvoiceSupplier
+            ?: InvoiceSupplier(name = "")
+        return InvoiceDocument.html(InvoiceTemplates.forSupplier(sup), InvoiceTemplates.sampleInput(sup, decimalComma, today.toLong(), qrImage))
     }
 
     // ---------- plány ----------

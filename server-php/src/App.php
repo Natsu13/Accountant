@@ -257,6 +257,7 @@ final class App
             ['GET', '#^/v1/health$#', 'health'],
             ['GET', '#^/v1/rates/cnb$#', 'ratesDaily'],
             ['GET', '#^/v1/rates/cnb/(-?\d+)$#', 'ratesYear'],
+            ['GET', '#^/v1/vies/([^/]+)/([^/]+)$#', 'vies'],
             ['POST', '#^/v1/auth/prelogin$#', 'prelogin'],
             ['POST', '#^/v1/auth/register$#', 'register'],
             ['POST', '#^/v1/auth/login$#', 'login'],
@@ -449,6 +450,20 @@ final class App
         $now = (int)date('Y');
         if ($y < 1991 || $y > $now) throw new ApiError(400, 'bad_request', 'neplatný rok');
         $this->cnb(self::CNB_YEAR_URL . $y, "cnb-$y.txt", $y === $now ? 6 * 3600 : 0, fn ($b) => str_starts_with($b, 'Datum|'));
+    }
+
+    /** Ověření DIČ ve VIES pro web (služba EU nepovoluje CORS); odpověď VIES beze změny. */
+    private function vies(string $cc, string $number): never
+    {
+        $this->auth();
+        if (!preg_match('/^[A-Z]{2}$/', $cc) || !preg_match('/^[0-9A-Z+*]{2,14}$/', $number)) throw new ApiError(400, 'bad_request', 'neplatné DIČ');
+        $url = "https://ec.europa.eu/taxation_customs/vies/rest-api/ms/$cc/vat/" . rawurlencode($number);
+        $ctx = stream_context_create(['http' => ['timeout' => 15, 'header' => "Accept: application/json\r\n"]]);
+        $body = @file_get_contents($url, false, $ctx);
+        if (!is_string($body) || $body === '') throw new ApiError(502, 'vies_unavailable', 'VIES není dostupný');
+        header('Content-Type: application/json');
+        echo $body;
+        exit;
     }
 
     // ---------- účet ----------

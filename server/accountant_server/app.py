@@ -315,6 +315,22 @@ def create_app(cfg: Config) -> FastAPI:
                         raise ApiError(502, "rates_unavailable", "ČNB není dostupná")
             return Response(body, media_type="text/plain; charset=utf-8")
 
+    # Ověření DIČ ve VIES pro web (služba EU nepovoluje CORS). Jen přihlášení, odpověď VIES beze změny.
+    @app.get("/v1/vies/{cc}/{number}")
+    def vies(cc: str, number: str, user=Depends(auth)):
+        import re
+        import urllib.error
+        import urllib.request
+        if not re.fullmatch(r"[A-Z]{2}", cc) or not re.fullmatch(r"[0-9A-Z+*]{2,14}", number):
+            raise ApiError(400, "bad_request", "neplatné DIČ")
+        url = f"https://ec.europa.eu/taxation_customs/vies/rest-api/ms/{cc}/vat/{number}"
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"Accept": "application/json"}), timeout=15) as r:
+                body = r.read(100_000)
+        except Exception:
+            raise ApiError(502, "vies_unavailable", "VIES není dostupný")
+        return Response(body, media_type="application/json")
+
     @app.get("/v1/health")
     def health():
         con().execute("SELECT 1")

@@ -178,7 +178,8 @@
     <button class="btn text" onclick={() => { f = { ...f, number: ev.autoNumber ?? '' }; editNumber = true }}><Icon name="edit" />Změnit</button></div>
 {/if}
 
-<Pick label="Odběratel" options={clientOpts} value={(f.clientId as string | null) ?? null} onchange={pickClient} placeholder="Vyber odběratele" />
+<div class="row end"><div class="grow"><Pick label="Odběratel" options={clientOpts} value={(f.clientId as string | null) ?? null} onchange={pickClient} placeholder="Vyber odběratele" /></div>
+  <button class="btn" title="Nový odběratel" onclick={() => go('/odberatele/novy')}><Icon name="add" />Nový</button></div>
 
 <div class="grid2">
   <label class="field"><span>Vystaveno</span><input class="input" type="date" value={dateVal('issueDate')} onchange={(e) => setIssue(e.currentTarget.value)} /></label>
@@ -258,6 +259,7 @@
 {/if}
 
 <style>
+  .end { align-items: flex-end; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   @media (max-width: 480px) { .grid2 { grid-template-columns: 1fr; } }
   .col0 { display: flex; flex-direction: column; min-width: 0; }

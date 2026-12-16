@@ -3,6 +3,8 @@ import QRCode from 'qrcode'
 import jsQR from 'jsqr'
 import type { Finance } from './finance'
 import { toEpochDay, today } from './dates'
+import { IT } from './shared'
+import type { Api } from './api'
 
 export type InvoiceState = 'DRAFT' | 'UNPAID' | 'OVERDUE' | 'PAID' | 'CANCELLED'
 export const STATE_ORDER: InvoiceState[] = ['DRAFT', 'UNPAID', 'OVERDUE', 'PAID', 'CANCELLED']
@@ -64,3 +66,43 @@ export function qrDataUri(text: string): string {
     return ''
   }
 }
+
+// ---------- odběratelé: ARES (prohlížeč smí přímo) a VIES (přes server, EU nepovoluje CORS) ----------
+
+export interface Company { name: string; ico: string; dic: string; street: string; zip: string; city: string; country: string }
+
+/** Firma podle IČ; null = v registru není. Výjimka = síť nebo chyba ARES. */
+export async function aresByIco(ico: string): Promise<Company | null> {
+  const r = await fetch(IT.aresUrl(ico), { headers: { Accept: 'application/json' } })
+  if (r.status === 400 || r.status === 404) return null
+  if (!r.ok) throw new Error(`ARES vrátil chybu ${r.status}`)
+  const c = IT.aresParse(await r.text())
+  if (!c) throw new Error('ARES vrátil neznámou odpověď')
+  return JSON.parse(c) as Company
+}
+
+export async function aresSearch(name: string): Promise<Company[]> {
+  const r = await fetch(IT.aresSearchUrl(), { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: IT.aresSearchBody(name) })
+  if (r.status === 400 || r.status === 404) return []
+  if (!r.ok) throw new Error(`ARES vrátil chybu ${r.status}`)
+  return JSON.parse(IT.aresParseSearch(await r.text())) as Company[]
+}
+
+export interface ViesResult { valid: boolean; name: string; street: string; zip: string; city: string }
+
+/** Ověření DIČ ve VIES; null = DIČ bez kódu státu. */
+export async function vies(api: Api, dic: string): Promise<ViesResult | null> {
+  const p = IT.viesSplit(dic)
+  if (!p) return null
+  const r = IT.viesParse(await api.getText(`/v1/vies/${p[0]}/${encodeURIComponent(p[1])}`))
+  if (!r) throw new Error('Služba VIES teď neodpovídá, zkus to později')
+  return JSON.parse(r) as ViesResult
+}
+
+export interface ClientOverview {
+  count: number; billed: string; openCount: number; open: string; overdueCount: number; overdue: string; avgPayDays: number | null
+  months: { label: string; billed: number; paid: number }[]
+}
+export const clientOverview = (fin: Finance, uid: string, comma: boolean) => JSON.parse(fin.model.clientOverview(uid, todayEpoch(), comma)) as ClientOverview
+
+export const dueLabel = (n: number) => (n === 1 ? '1 den' : n >= 2 && n <= 4 ? `${n} dny` : `${n} dní`)

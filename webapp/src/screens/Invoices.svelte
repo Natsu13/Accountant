@@ -59,9 +59,12 @@
 <div class="split inv" class:editing={!!sel || creating}>
   <section class="list col">
     <div class="row wrap"><h1 class="grow">Faktury</h1>
+      <button class="icon-btn" title="Odběratelé" aria-label="Odběratelé" onclick={() => go('/odberatele')}><Icon name="people" /></button>
+      <button class="icon-btn" title="Nastavení fakturace" aria-label="Nastavení fakturace" onclick={() => go('/faktury-nastaveni')}><Icon name="settings" /></button>
       {#if hasSupplier}<button class="btn primary" onclick={() => go('/faktury/nova')}><Icon name="add" />Faktura</button>{/if}</div>
     {#if !hasSupplier}
-      <p class="muted">Faktury se zatím vystavují v aplikaci v telefonu (Více → Faktury). Tady se ukážou po synchronizaci.</p>
+      <p class="muted">Než vystavíš první fakturu, vyplň svoje údaje (dodavatele), účet pro platbu a číselnou řadu.</p>
+      <button class="btn primary" onclick={() => go('/faktury-nastaveni')}><Icon name="settings" />Nastavení fakturace</button>
     {/if}
     {#if open.length || refunds.length}
       <div class="card tot col">

@@ -82,3 +82,33 @@ describe('editor faktury ze sdíleného modelu', () => {
     expect(JSON.parse(m.invoiceAccounts())[0]).toMatchObject({ uid: 'A1', name: 'Fio' })
   })
 })
+
+describe('odběratelé a nastavení ze sdíleného modulu', () => {
+  it('přehled odběratele, řady, náhled šablony a pomocné funkce', async () => {
+    const { WebModel, IT } = await import('../src/lib/shared')
+    const m = new WebModel(JSON.stringify(records))
+    const ov = JSON.parse(m.clientOverview('C1', 20810, true))
+    expect(ov).toMatchObject({ count: 1, openCount: 1, overdueCount: 0, avgPayDays: null })
+    expect(ov.months).toHaveLength(12)
+    // 20800 = 13. 12. 2026 → poslední měsíc grafu
+    expect(ov.months[11]).toMatchObject({ label: '12', billed: 850000, paid: 0 })
+    const sr = JSON.parse(m.invoiceSeriesInfo(20810))
+    expect(sr[0]).toMatchObject({ uid: 'R1', supplierUid: 'S1', kindLabel: 'Faktura', next: '20260002', isDefault: true })
+    let qr = ''
+    const html = m.invoiceSample(JSON.stringify({ name: 'Jan Test', accentColor: '#B91C1C', template: 'modern', dueDays: 14, currency: 'CZK' }), 20810, true, (t: string) => { qr = t; return 'data:qr' })
+    expect(html).toContain('Ukázkový odběratel')
+    expect(html).toContain('#B91C1C')
+    expect(qr).toContain('SPD*1.0')
+
+    expect(IT.icoValid('27082440')).toBe(true)
+    expect(IT.icoValid('27082441')).toBe(false)
+    expect(IT.viesSplit('cz 27082440')).toEqual(['CZ', '27082440'])
+    expect(IT.viesSplit('27082440')).toBeNull()
+    expect(JSON.parse(IT.viesParse('{"isValid":true,"name":"ALZA.CZ A.S.","address":"Jankovcova 1522/53\n170 00  PRAHA 7"}')!)).toMatchObject({ valid: true, zip: '170 00', city: 'PRAHA 7' })
+    expect(IT.numberExample('FV{RR}-{NNN}', 2026, 12)).toBe('FV26-001')
+    expect(IT.templateError('{{#a}}x')).not.toBeNull()
+    expect(IT.templateError(IT.templateHtml('classic'))).toBeNull()
+    expect(JSON.parse(IT.templates()).map((t: { id: string }) => t.id)).toEqual(['classic', 'modern'])
+    expect(IT.reminderText()).toContain('{cislo}')
+  })
+})

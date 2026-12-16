@@ -24,6 +24,8 @@
   import ReceiptSearch from './screens/ReceiptSearch.svelte'
   import Admin from './screens/Admin.svelte'
   import Invoices from './screens/Invoices.svelte'
+  import Clients from './screens/Clients.svelte'
+  import InvoiceSettings from './screens/InvoiceSettings.svelte'
   import { ageShort, formatDateTime } from './lib/dates'
   import { applyTheme } from './lib/theme'
 
@@ -54,7 +56,7 @@
   // čas pro štítek stáří synchronizace (na mobilu místo textu)
   let now = $state(Date.now())
   $effect(() => { const t = setInterval(() => (now = Date.now()), 1000); return () => clearInterval(t) })
-  const isOn = (path: string) => ('/' + page) === path || (path === '/ucty' && (page === 'typy' || page === 'import-banky')) || (path === '/kalendar' && page === 'vyhled') || (path === '/pohyby' && page === 'uctenka') || (path === '/nastaveni' && (page === 'synchronizace' || page === 'kurzy' || page === 'sprava')) || (path === '/' && page === '')
+  const isOn = (path: string) => ('/' + page) === path || (path === '/ucty' && (page === 'typy' || page === 'import-banky')) || (path === '/kalendar' && page === 'vyhled') || (path === '/pohyby' && page === 'uctenka') || (path === '/faktury' && (page === 'odberatele' || page === 'faktury-nastaveni')) || (path === '/nastaveni' && (page === 'synchronizace' || page === 'kurzy' || page === 'sprava')) || (path === '/' && page === '')
   let v = $derived(app.vault)
   let syncTitle = $derived(v?.syncing ? 'Synchronizuji…' : v?.lastError ? `Chyba synchronizace: ${v.lastError}` : v?.lastSync ? `Synchronizováno ${formatDateTime(v.lastSync)} – synchronizovat` : 'Synchronizovat')
 </script>
@@ -123,6 +125,10 @@
           <Plans />
         {:else if page === 'faktury'}
           <Invoices />
+        {:else if page === 'odberatele'}
+          <Clients />
+        {:else if page === 'faktury-nastaveni'}
+          <InvoiceSettings />
         {:else if page === 'rozpocty'}
           <Budgets />
         {:else if page === 'cile'}

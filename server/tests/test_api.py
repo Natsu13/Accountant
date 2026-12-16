@@ -262,6 +262,14 @@ def test_rates_year_validation(tmp_path):
     assert c.get("/v1/rates/cnb/2999", headers=h(tok)).status_code == 400
 
 
+def test_vies_validation(tmp_path):
+    _, c = make(tmp_path)
+    assert c.get("/v1/vies/CZ/27082440").status_code == 401
+    tok = register(c, Acct("vies@test.cz"))["accessToken"]
+    assert c.get("/v1/vies/cz/27082440", headers=h(tok)).status_code == 400
+    assert c.get("/v1/vies/CZ/27-082", headers=h(tok)).status_code == 400
+
+
 def test_admin(tmp_path):
     cfg, c = make(tmp_path, mode="multi", registration="open", default_quota_mb=10)
     a, b = Acct("admin@example.cz"), Acct("user@example.cz")
