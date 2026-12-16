@@ -2,11 +2,12 @@
   // Faktury (InvoicesScreen, InvoiceDetailScreen): seznam se součty a filtry, detail s dokumentem a QR platbou.
   import Icon from '../components/Icon.svelte'
   import { app, go } from '../lib/state.svelte'
-  import { invoiceDetail, invoiceList, STATE_LABEL, STATE_ORDER, type InvoiceRow, type InvoiceState } from '../lib/invoices'
+  import { invoiceDetail, invoiceList, STATE_LABEL, STATE_ORDER, todayEpoch, type InvoiceRow, type InvoiceState } from '../lib/invoices'
+  import Pick from '../components/Pick.svelte'
   import { formatMoney } from '../lib/money'
-  import { formatDay, fromEpochDay } from '../lib/dates'
+  import { formatDay, fromEpochDay, isoDay, toEpochDay } from '../lib/dates'
   import { matchesQuery } from '../lib/ui'
-  import { fieldsOf, put } from '../lib/records'
+  import { del, fieldsOf, put, suggestAlias } from '../lib/records'
   import InvoiceEditor from './InvoiceEditor.svelte'
 
   let fin = $derived(app.fin!)
@@ -51,9 +52,104 @@
   function fit() { const doc = frame?.contentDocument; if (doc) docH = Math.max(600, doc.documentElement.scrollHeight) }
   const print = () => frame?.contentWindow?.print()
   let showQr = $state(false)
-  let confirm = $state<'cancel' | 'unlock' | null>(null)
+  let confirm = $state<'cancel' | 'unlock' | 'pay' | 'unpay' | 'remind' | 'repeat' | null>(null)
   $effect(() => { sel; confirm = null })
-  function setFields(extra: Record<string, unknown>) { put('invoices', sel!, { ...fieldsOf('invoices', sel), ...extra }); confirm = null }
+  function setFields(extra: Record<string, unknown>, uid = sel!) { put('invoices', uid, { ...fieldsOf('invoices', uid), ...extra }); confirm = null }
+  const iso = (e: number) => isoDay(fromEpochDay(e))
+  const ep = (v: string) => { const [y, m, dd] = v.split('-').map(Number); return toEpochDay({ y, m, d: dd }) }
+  let f = $derived(sel && fin ? fieldsOf('invoices', sel) : {})
+  let isCredit = $derived(d?.kind === 'CREDIT_NOTE')
+
+  // ---------- nalezené platby (seznam i detail) ----------
+  type Match = { invoiceUid: string; number: string; txUid: string; line: string; byVs: boolean; day: number }
+  let matches = $derived(JSON.parse(fin.model.invoiceMatches(comma)) as Match[])
+  let myMatches = $derived(matches.filter((m) => m.invoiceUid === sel))
+  const pair = (m: Match) => setFields({ paidDate: m.day, paymentTxId: m.txUid }, m.invoiceUid)
+
+  // ---------- úhrada ----------
+  type PayInfo = { totalText: string; currency: string; accounts: { uid: string; name: string }[]; account: string | null; txUid: string | null; txLine: string | null }
+  let pay = $derived(sel && d && d.status === 'ISSUED' ? JSON.parse(fin.model.invoicePayInfo(sel, comma) ?? 'null') as PayInfo | null : null)
+  let payDay = $state(''), payRecord = $state(true), payAccount = $state<string | null>(null), payCategory = $state<string | null>(null)
+  const categoryOpts = $derived([{ value: null as string | null, label: 'Bez kategorie', color: 0xff9e9e9e },
+    ...fin.categoryTree('INCOME').map((c) => ({ value: c.uid as string | null, label: c.name, color: c.color, indent: !!c.parentId }))])
+  function openPay() {
+    const last = localStorage.getItem('inv.payAccount')
+    payDay = iso(todayEpoch())
+    payAccount = pay!.account ?? pay!.accounts.find((a) => a.uid === last)?.uid ?? pay!.accounts[0]?.uid ?? null
+    const lc = localStorage.getItem('inv.payCategory')
+    payCategory = categoryOpts.some((o) => o.value === lc) ? lc : null
+    payRecord = localStorage.getItem('inv.payRecord') !== '0' && !!payAccount
+    confirm = 'pay'
+  }
+  function savePay() {
+    const day = ep(payDay)
+    let txId: string | null = null
+    if (payRecord && payAccount) {
+      const tx = fin.model.invoicePayTx(sel!, payAccount, payCategory, day, suggestAlias(`faktura_${d!.number}`), comma)
+      if (tx) txId = put('transactions', null, JSON.parse(tx))
+      localStorage.setItem('inv.payAccount', payAccount); localStorage.setItem('inv.payCategory', payCategory ?? '')
+    }
+    localStorage.setItem('inv.payRecord', payRecord ? '1' : '0')
+    setFields({ paidDate: day, paymentTxId: txId })
+  }
+  function unpay(deleteTx: boolean) {
+    if (deleteTx && pay?.txUid) del('transactions', pay.txUid)
+    setFields({ paidDate: null, paymentTxId: null })
+  }
+
+  // ---------- upomínka ----------
+  let rTo = $state(''), rSubject = $state(''), rBody = $state(''), rCopied = $state(false)
+  function openRemind() {
+    const link = f.publicId && f.publicKey && app.session ? `${app.session.server.replace(/\/$/, '')}/f/${f.publicId}#${f.publicKey}` : null
+    const r = JSON.parse(fin.model.invoiceReminder(sel!, todayEpoch(), comma, link)!) as { to: string; subject: string; body: string }
+    rTo = r.to; rSubject = r.subject; rBody = r.body; rCopied = false
+    confirm = 'remind'
+  }
+  function sendRemind() {
+    location.href = `mailto:${encodeURIComponent(rTo)}?subject=${encodeURIComponent(rSubject)}&body=${encodeURIComponent(rBody)}`
+    setFields({ reminderDate: todayEpoch() })
+  }
+  async function copyRemind() { await navigator.clipboard.writeText(rBody); rCopied = true }
+
+  // ---------- dobropis, kopie, ISDOC ----------
+  function newDraft(json: string | null | undefined) {
+    if (!json) return
+    const r = JSON.parse(json) as { invoice: Record<string, unknown>; items: Record<string, unknown>[] }
+    const id = put('invoices', null, { ...r.invoice, locked: 0 })
+    r.items.forEach((it) => put('invoice_items', null, { ...it, invoiceId: id }))
+    go(`/faktury/${id}/upravit`)
+  }
+  function isdoc() {
+    const r = fin.model.invoiceIsdoc(sel!, todayEpoch(), comma)
+    if (!r) return
+    const { name, xml } = JSON.parse(r) as { name: string; xml: string }
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob([xml], { type: 'application/xml' }))
+    a.download = name; a.click(); URL.revokeObjectURL(a.href)
+  }
+
+  // ---------- opakování ----------
+  type RepeatInfo = { on: boolean; text: string; intervals: { months: number; label: string }[]; plans: { uid: string; title: string }[]; nextDefault: number; untilDefault: number }
+  let rep = $derived(sel && d && d.status === 'ISSUED' && !isCredit ? JSON.parse(fin.model.invoiceRepeatInfo(sel) ?? 'null') as RepeatInfo | null : null)
+  let byPlan = $state(false), months = $state(1), next = $state(''), plan = $state<string | null>(null), daysBefore = $state('7')
+  let limited = $state(false), until = $state(''), issueRep = $state(false)
+  function openRepeat() {
+    byPlan = f.repeatPlannedId != null
+    months = Number(f.repeatMonths) > 0 ? Number(f.repeatMonths) : 1
+    next = iso(Number(f.repeatMonths) > 0 && f.repeatNext != null ? Number(f.repeatNext) : rep!.nextDefault)
+    plan = (f.repeatPlannedId as string | null) ?? rep!.plans[0]?.uid ?? null
+    daysBefore = String(f.repeatDaysBefore ?? 7)
+    limited = f.repeatUntil != null; until = iso(f.repeatUntil != null ? Number(f.repeatUntil) : rep!.untilDefault)
+    issueRep = !!Number(f.repeatIssue ?? 0)
+    confirm = 'repeat'
+  }
+  function saveRepeat() {
+    const end = limited ? ep(until) : null
+    if (byPlan) setFields({ repeatMonths: 0, repeatPlannedId: plan, repeatDaysBefore: Number(daysBefore) || 7,
+      repeatNext: f.repeatPlannedId === plan && f.repeatNext != null ? f.repeatNext : todayEpoch(), repeatUntil: end, repeatIssue: issueRep ? 1 : 0 })
+    else setFields({ repeatMonths: months, repeatNext: ep(next), repeatPlannedId: null, repeatUntil: end, repeatIssue: issueRep ? 1 : 0 })
+  }
+  const repeatOff = () => setFields({ repeatMonths: 0, repeatNext: null, repeatUntil: null, repeatIssue: 0, repeatPlannedId: null })
 </script>
 
 <div class="split inv" class:editing={!!sel || creating}>
@@ -71,6 +167,17 @@
         {#if open.length}<b>Neuhrazeno: {sums(open)} ({open.length})</b>{/if}
         {#if overdue.length}<span class="err">Po splatnosti: {sums(overdue)} ({overdue.length})</span>{/if}
         {#if refunds.length}<span>K vrácení z dobropisů: {sums(refunds)} ({refunds.length})</span>{/if}
+      </div>
+    {/if}
+    {#if matches.length}
+      <div class="card tot col">
+        <b>{matches.length === 1 ? 'Nalezená platba' : `Nalezené platby (${matches.length})`}</b>
+        {#each matches as m (m.invoiceUid)}
+          <div class="row"><span class="grow col0"><span>Faktura {m.number}</span><span class="small">{m.line}</span>
+            <span class="small" class:muted={!m.byVs} class:okc={m.byVs}>{m.byVs ? 'Sedí částka i variabilní symbol' : 'Sedí částka a jméno, VS v platbě není'}</span></span>
+            <button class="btn text" onclick={() => pair(m)}><Icon name="check" />Spárovat</button></div>
+        {/each}
+        {#if matches.length > 1 && matches.every((m) => m.byVs)}<button class="btn" onclick={() => matches.forEach(pair)}><Icon name="check" />Spárovat vše</button>{/if}
       </div>
     {/if}
     {#if rows.length}
@@ -119,7 +226,9 @@
         </div>
         <div class="row wrap">
           {#if d.status === 'DRAFT'}<button class="btn primary" onclick={() => go(`/faktury/${d!.uid}/upravit`)}><Icon name="edit" />Upravit a vystavit</button>{/if}
-          <button class="btn" class:primary={d.status !== 'DRAFT'} onclick={print}><Icon name="download" />PDF / tisk</button>
+          {#if d.status === 'ISSUED' && !isCredit && d.paidDate == null}<button class="btn primary" onclick={openPay}><Icon name="check" />Uhrazeno</button>{/if}
+          {#if d.state === 'OVERDUE'}<button class="btn" onclick={openRemind}><Icon name="alarm" />Upomínka</button>{/if}
+          <button class="btn" class:primary={d.status !== 'DRAFT' && (isCredit || d.paidDate != null)} onclick={print}><Icon name="download" />PDF / tisk</button>
           {#if d.qrImage}<button class="btn" onclick={() => (showQr = !showQr)}><Icon name="payments" />{showQr ? 'Skrýt QR' : 'QR platba'}</button>{/if}
         </div>
         <div class="actions">
@@ -129,6 +238,11 @@
             {:else}<button class="btn text" onclick={() => setFields({ locked: 1 })}><Icon name="lock" />Zamknout</button>{/if}
           {/if}
           {#if d.status === 'ISSUED' && d.paidDate == null && !d.locked}<button class="btn text danger-t" onclick={() => (confirm = 'cancel')}><Icon name="close" />Stornovat</button>{/if}
+          {#if d.paidDate != null && !isCredit}<button class="btn text" onclick={() => (confirm = 'unpay')}><Icon name="undo" />Zrušit úhradu</button>{/if}
+          {#if d.status === 'ISSUED' && d.state !== 'OVERDUE' && d.paidDate == null && !isCredit}<button class="btn text" onclick={openRemind}><Icon name="alarm" />Upomínka</button>{/if}
+          <button class="btn text" onclick={() => newDraft(fin.model.invoiceDuplicate(sel!, todayEpoch()))}><Icon name="copy" />Kopie</button>
+          {#if d.status === 'ISSUED' && !isCredit}<button class="btn text" onclick={() => newDraft(fin.model.invoiceCreditNote(sel!, todayEpoch()))}><Icon name="undo" />Dobropis</button>{/if}
+          {#if d.status === 'ISSUED'}<button class="btn text" onclick={isdoc}><Icon name="file" />ISDOC</button>{/if}
           {#if d.relatedUid}<button class="btn text" onclick={() => go('/faktury/' + d!.relatedUid)}><Icon name="open" />Původní faktura</button>{/if}
         </div>
         {#if confirm === 'unlock'}
@@ -139,6 +253,77 @@
           <div class="banner err col"><span>Faktura {d.number} zůstane v evidenci jako stornovaná (číslo se nepoužije znovu). Pokud už ji odběratel dostal a zaúčtoval, vystav raději dobropis.</span>
             <div class="row"><button class="btn danger" onclick={() => setFields({ status: 'CANCELLED' })}><Icon name="close" />Stornovat</button>
               <button class="btn" onclick={() => (confirm = null)}><Icon name="close" />Zrušit</button></div></div>
+        {/if}
+        {#if confirm === 'pay' && pay}
+          <div class="banner col">
+            <b>Faktura uhrazena</b>
+            <label class="field"><span>Datum úhrady</span><input class="input" type="date" bind:value={payDay} /></label>
+            {#if !pay.accounts.length}<span class="small">Příjem nejde zapsat: žádný účet v měně {pay.currency}.</span>
+            {:else}
+              <label class="switch"><input type="checkbox" bind:checked={payRecord} /> Zapsat příjem {pay.totalText}</label>
+              {#if payRecord}
+                <Pick label="Na účet" options={pay.accounts.map((a) => ({ value: a.uid, label: a.name }))} value={payAccount} onchange={(v) => (payAccount = v)} />
+                <Pick label="Kategorie" options={categoryOpts} value={payCategory} onchange={(v) => (payCategory = v)} />
+              {/if}
+            {/if}
+            <div class="row"><button class="btn primary" disabled={!payDay} onclick={savePay}><Icon name="save" />Uložit</button>
+              <button class="btn" onclick={() => (confirm = null)}><Icon name="close" />Zrušit</button></div>
+          </div>
+        {:else if confirm === 'unpay'}
+          <div class="banner col"><span>Faktura bude znovu čekat na úhradu.{pay?.txLine ? ' Navázaný příjem: ' + pay.txLine : ''}</span>
+            <div class="row wrap">{#if pay?.txUid}<button class="btn danger" onclick={() => unpay(true)}><Icon name="delete" />Zrušit a smazat příjem</button>{/if}
+              <button class="btn" onclick={() => unpay(false)}><Icon name="undo" />{pay?.txUid ? 'Zrušit, příjem nechat' : 'Zrušit úhradu'}</button>
+              <button class="btn" onclick={() => (confirm = null)}><Icon name="close" />Zpět</button></div></div>
+        {:else if confirm === 'remind'}
+          <div class="banner col">
+            <b>Upomínka</b>
+            <label class="field"><span>Komu</span><input class="input" type="email" bind:value={rTo} /></label>
+            <label class="field"><span>Předmět</span><input class="input" bind:value={rSubject} /></label>
+            <label class="field"><span>Text</span><textarea class="input" rows="10" bind:value={rBody}></textarea></label>
+            <span class="small muted">Výchozí text upravíš v Nastavení fakturace → Upomínky. Odesláním se otevře poštovní program a u faktury se poznamená datum upomínky.</span>
+            <div class="row wrap"><button class="btn primary" onclick={sendRemind}><Icon name="upload" />Otevřít v e-mailu</button>
+              <button class="btn" onclick={copyRemind}><Icon name="copy" />{rCopied ? 'Zkopírováno' : 'Kopírovat text'}</button>
+              <button class="btn" onclick={() => (confirm = null)}><Icon name="close" />Zrušit</button></div>
+          </div>
+        {/if}
+        {#if d.status === 'ISSUED' && d.paidDate == null}
+          {#each myMatches as m (m.txUid)}
+            <div class="banner col"><b>Nalezená platba</b><span class="small">{m.line}</span>
+              <span class="small" class:okc={m.byVs}>{m.byVs ? 'Sedí částka i variabilní symbol' : 'Sedí částka a jméno, VS v platbě není'}</span>
+              <div class="row"><button class="btn primary" onclick={() => pair(m)}><Icon name="check" />Spárovat</button></div></div>
+          {/each}
+        {/if}
+        {#if rep}
+          {#if confirm === 'repeat'}
+            <div class="banner col">
+              <b>Opakovaná faktura</b>
+              <span class="small">Další faktura vznikne jako kopie této (položky, odběratel, odstup splatnosti) s novým datem.</span>
+              <div class="chips"><button class="chip" class:on={!byPlan} onclick={() => (byPlan = false)}>Interval</button>
+                <button class="chip" class:on={byPlan} onclick={() => (byPlan = true)}>Plánovaný příjem</button></div>
+              {#if !byPlan}
+                <Pick label="Interval" options={rep.intervals.map((x) => ({ value: String(x.months), label: x.label }))} value={String(months)}
+                  onchange={(v) => { months = Number(v); next = iso(fin.model.addMonths(d!.issueDate, months)) }} />
+                <label class="field"><span>Další vystavení</span><input class="input" type="date" bind:value={next} /></label>
+              {:else if !rep.plans.length}
+                <span class="err small">Nemáš žádný plánovaný příjem. Založ ho v Plánech (třeba nájem nebo měsíční paušál).</span>
+              {:else}
+                <Pick label="Plánovaný příjem" options={rep.plans.map((p) => ({ value: p.uid, label: p.title }))} value={plan} onchange={(v) => (plan = v)} />
+                <label class="field"><span>Vystavit dní před platbou</span><input class="input" inputmode="numeric" value={daysBefore}
+                  oninput={(e) => (daysBefore = e.currentTarget.value.replace(/\D/g, '').slice(0, 3))} /></label>
+                <span class="small muted">Splatnost faktury = den plánované platby. Když platbu v plánu potvrdíš, faktura se označí jako uhrazená.</span>
+              {/if}
+              <label class="switch"><input type="checkbox" bind:checked={limited} /> Omezit do data</label>
+              {#if limited}<label class="field"><span>Naposledy</span><input class="input" type="date" bind:value={until} /></label>{/if}
+              <label class="switch"><input type="checkbox" bind:checked={issueRep} /> Rovnou vystavit ({issueRep ? 'dostane číslo z řady' : 'vznikne koncept ke kontrole'})</label>
+              <span class="small muted">Nové faktury vytváří aplikace v telefonu (po synchronizaci), aby je dvě zařízení nevystavila dvakrát.</span>
+              <div class="row wrap"><button class="btn primary" disabled={byPlan && !plan} onclick={saveRepeat}><Icon name="save" />Uložit</button>
+                {#if rep.on}<button class="btn" onclick={repeatOff}><Icon name="close" />Vypnout</button>{/if}
+                <button class="btn" onclick={() => (confirm = null)}><Icon name="close" />Zrušit</button></div>
+            </div>
+          {:else}
+            <div class="row rep"><Icon name="repeat" size={18} /><span class="grow small">{rep.text}</span>
+              <button class="btn text" onclick={openRepeat}><Icon name="edit" />{rep.on ? 'Upravit' : 'Nastavit'}</button></div>
+          {/if}
         {/if}
         {#if d.label}<span class="lbl"><Icon name="flag" size={12} />{d.label}</span>{/if}
         {#if showQr && d.qrImage}
@@ -180,4 +365,6 @@
   .detail { max-height: none; }
   .actions { display: flex; flex-wrap: wrap; gap: 2px; margin: -6px 0 0 -10px; }
   .danger-t { color: var(--error); }
+  .okc { color: var(--primary); }
+  .rep { gap: 8px; color: var(--muted); }
 </style>

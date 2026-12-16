@@ -112,3 +112,45 @@ describe('odběratelé a nastavení ze sdíleného modulu', () => {
     expect(IT.reminderText()).toContain('{cislo}')
   })
 })
+
+describe('úhrada, upomínka, dobropis, kopie, ISDOC, opakování', () => {
+  it('akce s vystavenou fakturou', async () => {
+    const { WebModel } = await import('../src/lib/shared')
+    // příjem se stejnou částkou a VS v poznámce → nalezená platba
+    const tx = { c: 'transactions', u: 'X1', f: { alias: 'p1', kind: 'INCOME', accountId: 'A1', amount: 850000, timestamp: Date.UTC(2026, 11, 20, 12),
+      title: 'Platba Alza', note: 'VS20260001', expression: '8500' } }
+    const m = new WebModel(JSON.stringify([...records, tx]))
+    const matches = JSON.parse(m.invoiceMatches(true))
+    expect(matches).toMatchObject([{ invoiceUid: 'I1', txUid: 'X1', byVs: true }])
+
+    const pay = JSON.parse(m.invoicePayInfo('I1', true)!)
+    expect(pay).toMatchObject({ currency: 'CZK', account: 'A1', accounts: [{ uid: 'A1', name: 'Fio' }], txUid: null })
+    const t = JSON.parse(m.invoicePayTx('I1', 'A1', null, 20820, 'faktura_20260001', true)!)
+    expect(t).toMatchObject({ kind: 'INCOME', accountId: 'A1', amount: 850000, alias: 'faktura_20260001', note: 'VS 20260001', categoryId: null })
+    expect(t.title).toBe('Faktura 20260001 – Alza.cz a.s.')
+    expect(t.id).toBeUndefined()
+
+    const r = JSON.parse(m.invoiceReminder('I1', 20820, true, 'https://x/f/1#k')!)
+    expect(r.subject).toBe('Upomínka: faktura 20260001 po splatnosti')
+    expect(r.body).toContain('(před 6 dny)')
+    expect(r.body).toContain('https://x/f/1#k')
+
+    const cn = JSON.parse(m.invoiceCreditNote('I1', 20820)!)
+    expect(cn.invoice).toMatchObject({ kind: 'CREDIT_NOTE', status: 'DRAFT', relatedInvoiceId: 'I1', number: '', clientId: 'C1' })
+    expect(cn.items[0]).toMatchObject({ name: 'Web', unitPrice: -425000 })
+    const dup = JSON.parse(m.invoiceDuplicate('I1', 20820)!)
+    expect(dup.invoice).toMatchObject({ kind: 'INVOICE', status: 'DRAFT', issueDate: 20820, dueDate: 20834, relatedInvoiceId: null })
+
+    const x = JSON.parse(m.invoiceIsdoc('I1', 20820, true)!)
+    expect(x.name).toMatch(/faktura-.*\.isdoc$/)
+    expect(x.xml).toContain('<ID>20260001</ID>')
+    expect(m.invoiceIsdoc('I2', 20820, true)).toBeNull()
+
+    const rep = JSON.parse(m.invoiceRepeatInfo('I1')!)
+    expect(rep).toMatchObject({ on: false, text: 'Neopakuje se' })
+    expect(rep.intervals[0]).toEqual({ months: 1, label: 'každý měsíc' })
+    const m2 = new WebModel(JSON.stringify(records.map((x) => x.u === 'I1' ? { ...x, f: { ...x.f, repeatMonths: 3, repeatNext: 20890, repeatIssue: 1 } } : x)))
+    expect(JSON.parse(m2.invoiceRepeatInfo('I1')!).text).toBe('Čtvrtletně, další 13. 3. 2027 · rovnou vystavit')
+    expect(m.addMonths(20800, 1)).toBe(20831)
+  })
+})

@@ -136,15 +136,8 @@ class WebModel(recordsJson: String) {
         val i = m.row("invoices", uid) as? Invoice ?: return null
         val t = today.toLong()
         val live = inv.supplier(i)
-        val supplier = InvoiceFlow.party(i.supplierSnapshot) ?: live?.let(InvoiceParty::of)
-        val client = inv.client(i)
-        val items = inv.items(i.id)
-        val pay = i.bankAccountId?.let { fin.accountById[it] }?.let { a -> PaymentAccounts.of(a, fin.types.firstOrNull { it.id == a.typeId }) }
-        val qr = InvoiceFlow.qrText(i, inv.total(i), pay, supplier?.name.orEmpty(), InvoiceFlow.state(i, t))
-        val qrUri = qr?.let(qrImage).orEmpty()
-        val input = InvoiceDocument.Input(i, items, supplier, client, pay, qrImage = qrUri,
-            accentColor = live?.accentColor ?: InvoiceTemplates.DEFAULT_COLOR, logo = live?.logo.orEmpty(),
-            footer = live?.footer.orEmpty(), decimalComma = decimalComma, today = t)
+        val (input, qr) = docInput(i, t, decimalComma, qrImage)
+        val supplier = input.supplier; val client = input.client; val pay = input.payment; val qrUri = input.qrImage
         return buildJsonObject {
             invoiceJson(i, t, decimalComma).forEach { (k, v) -> put(k, v) }
             put("docTitle", InvoiceDocument.title(i, supplier?.vatPayer == true))
@@ -158,6 +151,123 @@ class WebModel(recordsJson: String) {
             put("html", InvoiceDocument.html(InvoiceTemplates.forSupplier(live), input))
         }.toString()
     }
+
+    private fun pay(i: Invoice) = i.bankAccountId?.let { fin.accountById[it] }?.let { a -> PaymentAccounts.of(a, fin.types.firstOrNull { it.id == a.typeId }) }
+
+    /** Podklad dokumentu (stejný pro náhled, PDF i ISDOC) a text QR platby. */
+    private fun docInput(i: Invoice, t: Long, decimalComma: Boolean, qrImage: (String) -> String): Pair<InvoiceDocument.Input, String?> {
+        val live = inv.supplier(i)
+        val supplier = InvoiceFlow.party(i.supplierSnapshot) ?: live?.let(InvoiceParty::of)
+        val pay = pay(i)
+        val qr = InvoiceFlow.qrText(i, inv.total(i), pay, supplier?.name.orEmpty(), InvoiceFlow.state(i, t))
+        return InvoiceDocument.Input(i, inv.items(i.id), supplier, inv.client(i), pay, qrImage = qr?.let(qrImage).orEmpty(),
+            accentColor = live?.accentColor ?: InvoiceTemplates.DEFAULT_COLOR, logo = live?.logo.orEmpty(),
+            footer = live?.footer.orEmpty(), decimalComma = decimalComma, today = t) to qr
+    }
+
+    // ---------- akce s vystavenou fakturou ----------
+
+    private fun txLine(tx: Transaction, decimalComma: Boolean): String {
+        val a = fin.accountById[tx.accountId]
+        return "${InvoiceDocument.day(dateOfMillis(tx.timestamp).toEpochDay())} · ${Money.format(tx.amount, a?.currency ?: "CZK", decimalComma)} · ${tx.title} · ${a?.name.orEmpty()}"
+    }
+
+    /** Podklad dialogu úhrady: částka, účty v měně faktury (výchozí = účet na faktuře), navázaný příjem. */
+    fun invoicePayInfo(uid: String, decimalComma: Boolean): String? {
+        val i = m.row("invoices", uid) as? Invoice ?: return null
+        val accounts = fin.accounts.filter { !it.archived && it.currency == i.currency }
+        val tx = i.paymentTxId?.let { id -> fin.transactions.firstOrNull { it.id == id } }
+        return buildJsonObject {
+            put("totalText", Money.format(inv.total(i), i.currency, decimalComma)); put("currency", i.currency)
+            put("accounts", JsonArray(accounts.map { a -> buildJsonObject { put("uid", uid(a.id)); put("name", a.name) } }))
+            put("account", uid(accounts.firstOrNull { it.id == i.bankAccountId }?.id))
+            put("txUid", tx?.let { uid(it.id) }); put("txLine", tx?.let { txLine(it, decimalComma) })
+        }.toString()
+    }
+
+    /** Pole nového příjmu za uhrazenou fakturu (záznam „transactions“). */
+    fun invoicePayTx(uid: String, accountUid: String, categoryUid: String?, day: Int, alias: String, decimalComma: Boolean): String? {
+        val i = m.row("invoices", uid) as? Invoice ?: return null
+        val acc = id("accounts", accountUid) ?: return null
+        val tx = InvoicePayments.incomeTx(i, inv.total(i), acc, categoryUid?.let { id("categories", it) }, day.toLong(),
+            inv.client(i)?.name.orEmpty(), alias, decimalComma)
+        return m.encode("transactions", tx).toString()
+    }
+
+    /** Nalezené platby k neuhrazeným fakturám: [{invoiceUid, number, txUid, line, byVs, day}]. */
+    fun invoiceMatches(decimalComma: Boolean): String {
+        val linked = inv.invoices.mapNotNull { it.paymentTxId }.toSet()
+        val list = InvoicePayments.matches(inv.invoices, fin.transactions, inv::total, { fin.accountById[it]?.currency }, linked,
+            { inv.client(it)?.name })
+        return JsonArray(list.map { mt ->
+            buildJsonObject {
+                put("invoiceUid", uid(mt.invoice.id)); put("number", mt.invoice.number); put("txUid", uid(mt.tx.id))
+                put("line", txLine(mt.tx, decimalComma)); put("byVs", mt.byVs); put("day", dateOfMillis(mt.tx.timestamp).toEpochDay().toInt())
+            }
+        }).toString()
+    }
+
+    /** Upomínka: {to, subject, body}; [link] = veřejný odkaz na fakturu, nebo null. */
+    fun invoiceReminder(uid: String, today: Int, decimalComma: Boolean, link: String?): String? {
+        val i = m.row("invoices", uid) as? Invoice ?: return null
+        val live = inv.supplier(i)
+        val supplier = InvoiceFlow.party(i.supplierSnapshot) ?: live?.let(InvoiceParty::of)
+        val client = inv.client(i)
+        val vars = InvoiceReminder.vars(i, Money.format(inv.total(i), i.currency, decimalComma), supplier?.name.orEmpty(),
+            client?.name.orEmpty(), pay(i), link, today.toLong())
+        return buildJsonObject {
+            put("to", i.clientId?.let { inv.clients[it] }?.email?.ifBlank { null } ?: client?.email.orEmpty())
+            put("subject", InvoiceReminder.subject(i, live, vars)); put("body", InvoiceReminder.body(live, vars))
+        }.toString()
+    }
+
+    private fun draftJson(p: Pair<Invoice, List<InvoiceItem>>) = buildJsonObject {
+        put("invoice", m.encode("invoices", p.first))
+        put("items", JsonArray(p.second.map { m.encode("invoice_items", it) }))
+    }.toString()
+
+    /** Koncept dobropisu k faktuře: {invoice, items} (pole záznamů, položky bez invoiceId). */
+    fun invoiceCreditNote(uid: String, today: Int): String? {
+        val i = m.row("invoices", uid) as? Invoice ?: return null
+        return draftJson(InvoiceFlow.creditNote(i, inv.items(i.id), InvoiceFlow.defaultSeries(series, i.supplierId, InvoiceKind.CREDIT_NOTE), today.toLong()))
+    }
+
+    /** Kopie faktury jako nový koncept: {invoice, items}. */
+    fun invoiceDuplicate(uid: String, today: Int): String? {
+        val i = m.row("invoices", uid) as? Invoice ?: return null
+        return draftJson(InvoiceFlow.duplicate(i, inv.items(i.id), today.toLong()))
+    }
+
+    /** Export ISDOC: {name, xml}. */
+    fun invoiceIsdoc(uid: String, today: Int, decimalComma: Boolean): String? {
+        val i = m.row("invoices", uid) as? Invoice ?: return null
+        if (i.status != InvoiceStatus.ISSUED) return null
+        val (input, _) = docInput(i, today.toLong(), decimalComma) { "" }
+        val orig = i.relatedInvoiceId?.let { r -> inv.invoices.firstOrNull { it.id == r } }
+        return buildJsonObject { put("name", Isdoc.fileName(i)); put("xml", Isdoc.xml(input, orig)) }.toString()
+    }
+
+    /** Opakování: popis nastavení, intervaly a plánované příjmy k výběru. */
+    fun invoiceRepeatInfo(uid: String): String? {
+        val i = m.row("invoices", uid) as? Invoice ?: return null
+        val plan = i.repeatPlannedId?.let { id -> fin.planned.firstOrNull { it.id == id } }
+        val on = i.repeatPlannedId != null || i.repeatMonths > 0
+        val text = when {
+            i.repeatPlannedId != null -> "Podle plánu „${plan?.title ?: "smazaný plán"}“, ${i.repeatDaysBefore} dní před platbou"
+            i.repeatMonths > 0 -> "${InvoiceRepeat.label(i.repeatMonths).replaceFirstChar { it.uppercase() }}, další ${i.repeatNext?.let(InvoiceDocument::day) ?: "–"}"
+            else -> "Neopakuje se"
+        } + if (on) (i.repeatUntil?.let { " · do ${InvoiceDocument.day(it)}" } ?: "") + if (i.repeatIssue) " · rovnou vystavit" else " · jako koncept" else ""
+        return buildJsonObject {
+            put("on", on); put("text", text)
+            put("intervals", JsonArray(InvoiceRepeat.INTERVALS.map { (n, l) -> buildJsonObject { put("months", n); put("label", l) } }))
+            put("plans", JsonArray(fin.planned.filter { it.kind == TxKind.INCOME && !it.isTransfer }.map { p -> buildJsonObject { put("uid", uid(p.id)); put("title", p.title) } }))
+            put("nextDefault", InvoiceRepeat.next(i.issueDate, i.repeatMonths.takeIf { it > 0 } ?: 1).toInt())
+            put("untilDefault", InvoiceRepeat.next(i.issueDate, 12).toInt())
+        }.toString()
+    }
+
+    /** Den o [months] měsíců později (výchozí „další vystavení“ při změně intervalu). */
+    fun addMonths(day: Int, months: Int): Int = InvoiceRepeat.next(day.toLong(), months).toInt()
 
     // ---------- editor faktury (pole záznamů jako JSON, odkazy uid) ----------
 
