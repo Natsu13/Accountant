@@ -6,10 +6,16 @@
   import { formatMoney } from '../lib/money'
   import { formatDay, fromEpochDay } from '../lib/dates'
   import { matchesQuery } from '../lib/ui'
+  import { fieldsOf, put } from '../lib/records'
+  import InvoiceEditor from './InvoiceEditor.svelte'
 
   let fin = $derived(app.fin!)
   let comma = $derived(app.settings!.decimalComma)
-  let sel = $derived(app.route.split('/')[2] || null)
+  let parts = $derived(app.route.split('/'))
+  // /faktury/nova[/odběratel] · /faktury/<uid> · /faktury/<uid>/upravit
+  let creating = $derived(parts[2] === 'nova')
+  let sel = $derived(!creating && parts[2] ? parts[2] : null)
+  let editing = $derived(creating || (!!sel && parts[3] === 'upravit'))
   const day = (e: number) => formatDay(fromEpochDay(e))
 
   // ---------- seznam ----------
@@ -45,11 +51,15 @@
   function fit() { const doc = frame?.contentDocument; if (doc) docH = Math.max(600, doc.documentElement.scrollHeight) }
   const print = () => frame?.contentWindow?.print()
   let showQr = $state(false)
+  let confirm = $state<'cancel' | 'unlock' | null>(null)
+  $effect(() => { sel; confirm = null })
+  function setFields(extra: Record<string, unknown>) { put('invoices', sel!, { ...fieldsOf('invoices', sel), ...extra }); confirm = null }
 </script>
 
-<div class="split inv" class:editing={!!sel}>
+<div class="split inv" class:editing={!!sel || creating}>
   <section class="list col">
-    <div class="row wrap"><h1 class="grow">Faktury</h1></div>
+    <div class="row wrap"><h1 class="grow">Faktury</h1>
+      {#if hasSupplier}<button class="btn primary" onclick={() => go('/faktury/nova')}><Icon name="add" />Faktura</button>{/if}</div>
     {#if !hasSupplier}
       <p class="muted">Faktury se zatím vystavují v aplikaci v telefonu (Více → Faktury). Tady se ukážou po synchronizaci.</p>
     {/if}
@@ -76,7 +86,7 @@
       <button class="list-row" class:sel={sel === r.uid} onclick={() => go('/faktury/' + r.uid)}>
         <span class="grow col0">
           <span class="ell">{r.client}</span>
-          <span class="small muted ell">{r.status === 'DRAFT' ? 'Koncept' : r.number} · {r.state === 'PAID' && r.paidDate != null ? 'uhrazeno ' + day(r.paidDate) : 'splatnost ' + day(r.dueDate)}{#if r.locked} · 🔒{/if}</span>
+          <span class="small muted ell">{r.status === 'DRAFT' ? 'Koncept' : r.number} · {r.state === 'PAID' && r.paidDate != null ? 'uhrazeno ' + day(r.paidDate) : 'splatnost ' + day(r.dueDate)}{r.locked ? ' · 🔒' : ''}</span>
           {#if r.label}<span class="lbl"><Icon name="flag" size={12} />{r.label}</span>{/if}
         </span>
         <span class="col0 right-al">
@@ -87,7 +97,11 @@
     {/each}
   </section>
 
-  {#if sel}
+  {#if editing}
+    <section class="editor card col">
+      {#key app.route}<InvoiceEditor uid={sel} clientUid={creating ? parts[3] ?? null : null} />{/key}
+    </section>
+  {:else if sel}
     <section class="editor card col detail">
       {#if !d}
         <div class="row"><p class="muted grow">Faktura neexistuje.</p><button class="icon-btn" aria-label="Zavřít" onclick={() => go('/faktury')}><Icon name="close" /></button></div>
@@ -101,10 +115,28 @@
           {#if d.vatPayer}<div class="small muted">DUZP {day(d.taxDate)}</div>{/if}
         </div>
         <div class="row wrap">
-          <button class="btn primary" onclick={print}><Icon name="download" />PDF / tisk</button>
+          {#if d.status === 'DRAFT'}<button class="btn primary" onclick={() => go(`/faktury/${d!.uid}/upravit`)}><Icon name="edit" />Upravit a vystavit</button>{/if}
+          <button class="btn" class:primary={d.status !== 'DRAFT'} onclick={print}><Icon name="download" />PDF / tisk</button>
           {#if d.qrImage}<button class="btn" onclick={() => (showQr = !showQr)}><Icon name="payments" />{showQr ? 'Skrýt QR' : 'QR platba'}</button>{/if}
+        </div>
+        <div class="actions">
+          {#if d.status === 'ISSUED' && !d.locked}<button class="btn text" onclick={() => go(`/faktury/${d!.uid}/upravit`)}><Icon name="edit" />Upravit</button>{/if}
+          {#if d.status === 'ISSUED'}
+            {#if d.locked}<button class="btn text" onclick={() => (confirm = 'unlock')}><Icon name="lock" />Odemknout</button>
+            {:else}<button class="btn text" onclick={() => setFields({ locked: 1 })}><Icon name="lock" />Zamknout</button>{/if}
+          {/if}
+          {#if d.status === 'ISSUED' && d.paidDate == null && !d.locked}<button class="btn text danger-t" onclick={() => (confirm = 'cancel')}><Icon name="close" />Stornovat</button>{/if}
           {#if d.relatedUid}<button class="btn text" onclick={() => go('/faktury/' + d!.relatedUid)}><Icon name="open" />Původní faktura</button>{/if}
         </div>
+        {#if confirm === 'unlock'}
+          <div class="banner col"><span>Faktura {d.number} půjde znovu upravit. Pokud už ji odběratel má, změny mu pošli novým PDF nebo ji oprav dobropisem.</span>
+            <div class="row"><button class="btn primary" onclick={() => setFields({ locked: 0 })}><Icon name="lock" />Odemknout</button>
+              <button class="btn" onclick={() => (confirm = null)}><Icon name="close" />Zrušit</button></div></div>
+        {:else if confirm === 'cancel'}
+          <div class="banner err col"><span>Faktura {d.number} zůstane v evidenci jako stornovaná (číslo se nepoužije znovu). Pokud už ji odběratel dostal a zaúčtoval, vystav raději dobropis.</span>
+            <div class="row"><button class="btn danger" onclick={() => setFields({ status: 'CANCELLED' })}><Icon name="close" />Stornovat</button>
+              <button class="btn" onclick={() => (confirm = null)}><Icon name="close" />Zrušit</button></div></div>
+        {/if}
         {#if d.label}<span class="lbl"><Icon name="flag" size={12} />{d.label}</span>{/if}
         {#if showQr && d.qrImage}
           <div class="qr"><img src={d.qrImage} alt="QR platba" width="200" height="200" /><span class="small muted">Naskenuj v bankovní aplikaci</span></div>
@@ -143,4 +175,6 @@
   .page { overflow: hidden; border-radius: 8px; background: #e5e7eb; }
   .page iframe { border: 0; display: block; transform-origin: 0 0; }
   .detail { max-height: none; }
+  .actions { display: flex; flex-wrap: wrap; gap: 2px; margin: -6px 0 0 -10px; }
+  .danger-t { color: var(--error); }
 </style>

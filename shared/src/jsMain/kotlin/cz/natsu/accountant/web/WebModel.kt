@@ -15,6 +15,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -155,6 +156,88 @@ class WebModel(recordsJson: String) {
             put("relatedUid", uid(i.relatedInvoiceId)); put("publicId", i.publicId)
             put("html", InvoiceDocument.html(InvoiceTemplates.forSupplier(live), input))
         }.toString()
+    }
+
+    // ---------- editor faktury (pole záznamů jako JSON, odkazy uid) ----------
+
+    private val series get() = m.all<InvoiceSeries>("invoice_series").sortedWith(compareBy({ it.sortOrder }, { it.id }))
+
+    private fun draftOf(uid: String, fieldsJson: String): Invoice? =
+        m.decode("invoices", uid, Json.parseToJsonElement(fieldsJson).jsonObject) as? Invoice
+
+    private fun itemsOf(uid: String, itemsJson: String): List<InvoiceItem> {
+        val invId = m.idOf("invoices", uid)
+        return Json.parseToJsonElement(itemsJson).jsonArray.mapIndexedNotNull { i, e ->
+            val o = JsonObject(e.jsonObject + ("invoiceId" to JsonPrimitive(uid)))
+            (m.decode("invoice_items", "web-item-$uid-$i", o) as? InvoiceItem)?.copy(invoiceId = invId, sortOrder = i)
+        }
+    }
+
+    /** Čísla vystavených dokladů v řadě kromě faktury [exceptUid]. */
+    private fun numbers(seriesId: Long?, exceptUid: String): List<String> =
+        inv.invoices.filter { it.seriesId == seriesId && it.status != InvoiceStatus.DRAFT && uid(it.id) != exceptUid }.map { it.number }
+
+    /** Nový koncept (pole záznamu) s výchozími hodnotami dodavatele a odběratele; null = chybí dodavatel. */
+    fun invoiceNew(uid: String, today: Int, clientUid: String?): String? {
+        val sup = inv.suppliers.firstOrNull() ?: return null
+        val client = clientUid?.let { m.row("invoice_clients", it) as? InvoiceClient }
+        m.idOf("invoices", uid)
+        val draft = InvoiceFlow.draft(sup, client, InvoiceFlow.defaultSeries(series, sup.id, InvoiceKind.INVOICE), today.toLong())
+        return m.encode("invoices", draft).toString()
+    }
+
+    /** Účty, na které jde fakturovat: [{uid, name, currency, text}] (text = číslo účtu · IBAN). */
+    fun invoiceAccounts(): String = kotlinx.serialization.json.JsonArray(PaymentAccounts.list(fin.accounts, fin.types).map { (a, p) ->
+        buildJsonObject {
+            put("uid", uid(a.id)); put("name", a.name); put("currency", a.currency)
+            put("text", listOf(p.accountNumber, p.iban.chunked(4).joinToString(" ")).filter(String::isNotBlank).joinToString(" · "))
+        }
+    }).toString()
+
+    /** Splatnost ve dnech pro odběratele (jeho vlastní, jinak dodavatele). */
+    fun invoiceDueDays(supplierUid: String?, clientUid: String?): Int {
+        val sup = supplierUid?.let { m.row("invoice_suppliers", it) as? InvoiceSupplier } ?: inv.suppliers.firstOrNull() ?: return 14
+        return InvoiceFlow.dueDays(sup, clientUid?.let { m.row("invoice_clients", it) as? InvoiceClient })
+    }
+
+    /** Výchozí řada pro druh dokladu (uid), nebo null. */
+    fun invoiceDefaultSeries(supplierUid: String, kind: String): String? {
+        val sid = id("invoice_suppliers", supplierUid) ?: return null
+        val k = InvoiceKind.entries.firstOrNull { it.name == kind } ?: return null
+        return uid(InvoiceFlow.defaultSeries(series, sid, k)?.id)
+    }
+
+    /** Průběžná kontrola formuláře: číslo z řady, obsazené číslo, problémy pro vystavení a součty. */
+    fun invoiceEval(uid: String, fieldsJson: String, itemsJson: String, decimalComma: Boolean): String {
+        val i = draftOf(uid, fieldsJson) ?: return "{}"
+        val items = itemsOf(uid, itemsJson)
+        val se = series.firstOrNull { it.id == i.seriesId }
+        val nums = numbers(se?.id, uid)
+        val client = i.clientId?.let { inv.clients[it] }
+        val t = InvoiceMath.totals(items, i.vatMode)
+        fun money(v: Long) = Money.format(v, i.currency, decimalComma)
+        return buildJsonObject {
+            put("autoNumber", se?.let { InvoiceFlow.nextNumber(i, it, nums) })
+            put("numberTaken", i.number.isNotBlank() && i.number.trim() in nums)
+            put("problems", kotlinx.serialization.json.JsonArray(InvoiceFlow.problems(i, items, client, se, nums).map(::JsonPrimitive)))
+            put("base", money(t.base)); put("vat", money(t.vat)); put("total", money(t.total)); put("totalMinor", t.total.toDouble())
+            put("vatRows", kotlinx.serialization.json.JsonArray(t.vatRows.map { r ->
+                buildJsonObject { put("rate", r.rate); put("base", money(r.base)); put("vat", money(r.vat)); put("total", money(r.total)) }
+            }))
+            put("lines", kotlinx.serialization.json.JsonArray(t.lines.map { JsonPrimitive(money(if (i.vatMode == VatMode.WITH_VAT) it.total else it.base)) }))
+        }.toString()
+    }
+
+    /** Vystavení (nebo uložení vystavené): pole záznamu s číslem, VS a zmrazenými stranami; null = nejde (viz invoiceEval). */
+    fun invoiceIssue(uid: String, fieldsJson: String, itemsJson: String): String? {
+        val i = draftOf(uid, fieldsJson) ?: return null
+        val items = itemsOf(uid, itemsJson)
+        val se = series.firstOrNull { it.id == i.seriesId } ?: return null
+        val client = i.clientId?.let { inv.clients[it] } ?: return null
+        val sup = inv.supplier(i) ?: return null
+        val nums = numbers(se.id, uid)
+        if (InvoiceFlow.problems(i, items, client, se, nums).isNotEmpty()) return null
+        return m.encode("invoices", InvoiceFlow.issue(i, sup, client, se, nums)).toString()
     }
 
     // ---------- plány ----------

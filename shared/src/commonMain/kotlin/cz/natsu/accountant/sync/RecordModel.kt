@@ -80,6 +80,33 @@ class RecordModel {
             ).also { cache = it }
         }
 
+    /** Opak [decode]: entita → pole záznamu (odkazy jako uid, Boolean 1/0, seznamy a mapy jako JSON text, bez id). */
+    @Suppress("UNCHECKED_CAST")
+    fun encode(table: String, entity: Any): JsonObject {
+        val ser = SERIALIZERS[table] as? KSerializer<Any> ?: return JsonObject(emptyMap())
+        val d = ser.descriptor
+        val refs = SyncSchema.REFS[table].orEmpty()
+        val src = ENCODE.encodeToJsonElement(ser, entity).jsonObject
+        val out = LinkedHashMap<String, JsonElement>()
+        for ((col, v) in src) {
+            if (col == "id") continue
+            val i = d.getElementIndex(col)
+            if (v is JsonNull) { out[col] = v; continue }
+            val target = refs[col]
+            if (target != null) {
+                out[col] = v.jsonPrimitive.longOrNull?.let { uidOf(it) }?.let(::JsonPrimitive) ?: JsonNull
+                continue
+            }
+            val kind = if (i >= 0) d.getElementDescriptor(i).kind else null
+            out[col] = when {
+                kind == PrimitiveKind.BOOLEAN -> JsonPrimitive(if (v.jsonPrimitive.boolean) 1 else 0)
+                v is JsonObject || v is JsonArray -> JsonPrimitive(v.toString())
+                else -> v
+            }
+        }
+        return JsonObject(out)
+    }
+
     private fun toEntityJson(table: String, uid: String, f: JsonObject, ser: KSerializer<*>): JsonObject {
         val d = ser.descriptor
         val refs = SyncSchema.REFS[table].orEmpty()
@@ -107,6 +134,7 @@ class RecordModel {
 
     companion object {
         private val JSON = Json { ignoreUnknownKeys = true; coerceInputValues = true; isLenient = true }
+        private val ENCODE = Json { encodeDefaults = true }
 
         val SERIALIZERS: Map<String, KSerializer<*>> = mapOf(
             "account_types" to AccountType.serializer(),
