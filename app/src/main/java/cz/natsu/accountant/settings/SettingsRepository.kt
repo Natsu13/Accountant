@@ -56,6 +56,8 @@ data class AppSettings(
     val floatingCalc: Boolean = false,
     /** Barva ikony aplikace – název z [AppIcon]. */
     val appIcon: String = "DEFAULT",
+    /** Dolní lišta – klíče sekcí v pořadí (čárkami); prázdné = výchozí. Zbytek je pod „Více“. */
+    val navBar: String = "",
 ) {
     val quick: QuickActions get() = QuickActions.parse(quickActions)
 
@@ -108,6 +110,7 @@ class SettingsRepository(context: Context) {
             put("budgetStartDay", s.budgetStartDay.toString())
             put("floatingCalc", s.floatingCalc.toString())
             put("appIcon", s.appIcon)
+            if (s.navBar.isNotBlank()) put("navBar", s.navBar)
         }
 
         fun fromMap(m: Map<String, String>): AppSettings {
@@ -136,6 +139,7 @@ class SettingsRepository(context: Context) {
                 budgetStartDay = m["budgetStartDay"]?.toIntOrNull()?.coerceIn(1, 31) ?: d.budgetStartDay,
                 floatingCalc = m["floatingCalc"]?.toBooleanStrictOrNull() ?: d.floatingCalc,
                 appIcon = m["appIcon"] ?: d.appIcon,
+                navBar = m["navBar"] ?: d.navBar,
             )
         }
     }

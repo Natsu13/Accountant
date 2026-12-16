@@ -78,6 +78,9 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+/** true = obrazovka je nad dolní lištou (ta už řeší spodní okraj systému). */
+val LocalBottomBar = androidx.compose.runtime.compositionLocalOf { false }
+
 val LocalContainer = staticCompositionLocalOf<AppContainer> { error("AppContainer chybí") }
 
 @Composable
@@ -378,7 +381,7 @@ fun AppScaffold(
             )
         },
         floatingActionButton = fab,
-        contentWindowInsets = if (tab) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
+        contentWindowInsets = if (tab || LocalBottomBar.current) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
         content = content,
     )
 }

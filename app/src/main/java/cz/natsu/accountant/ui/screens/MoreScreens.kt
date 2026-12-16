@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.EventRepeat
@@ -137,6 +138,9 @@ fun MoreScreen(nav: NavController) {
             SectionTitle("Nastavení")
             MoreItem("Synchronizace", "Účet na serveru, šifrování, klíč pro obnovení", Icons.Default.Sync) { nav.navigate(Routes.SYNC) }
             MoreItem("Nastavení", "Měna, oddělovač, upozornění, barvy kalendáře", Icons.Default.Settings) { nav.navigate(Routes.SETTINGS) }
+            MoreItem("Dolní lišta", "Které sekce jsou dole v liště a v jakém pořadí", Icons.Default.Apps) {
+                nav.navigate(Routes.NAV_BAR)
+            }
             MoreItem("Lišta přehledu a rychlé akce", "Tlačítka nahoře na přehledu, pořadí, šablony pohybů", Icons.Default.Bolt) {
                 nav.navigate(Routes.QUICK_ACTIONS)
             }

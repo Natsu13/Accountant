@@ -25,16 +25,12 @@ import cz.natsu.accountant.ui.screens.PeopleScreen
 import cz.natsu.accountant.ui.screens.PersonEditScreen
 import cz.natsu.accountant.ui.screens.PersonScreen
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.navigation.NavController
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -102,6 +98,7 @@ object Routes {
     fun txEdit(id: Long = 0, accountId: Long = 0, kind: String = "", tpl: Long = 0, start: String = "") =
         "tx/edit/$id?account=$accountId&kind=$kind&tpl=$tpl&start=$start"
     const val QUICK_ACTIONS = "settings/quick"
+    const val NAV_BAR = "settings/navbar"
     fun planned(id: Long) = "planned/$id"
     fun plannedEdit(id: Long = 0, follow: Long = 0) = "planned/edit/$id" + if (follow > 0) "?follow=$follow" else ""
     fun person(id: Long) = "person/$id"
@@ -118,40 +115,23 @@ object Routes {
     fun categoryEdit(id: Long = 0, income: Boolean = false) = "category/edit/$id?income=$income"
 }
 
-private data class Tab(val route: String, val label: String, val icon: ImageVector)
-
-private val tabs = listOf(
-    Tab(Routes.HOME, "Přehled", Icons.Default.Dashboard),
-    Tab(Routes.ACCOUNTS, "Účty", Icons.Default.AccountBalanceWallet),
-    Tab(Routes.TXS, "Pohyby", Icons.AutoMirrored.Filled.ReceiptLong),
-    Tab(Routes.CALENDAR, "Kalendář", Icons.Default.CalendarMonth),
-    Tab(Routes.PEOPLE, "Lidé", Icons.Default.People),
-)
-
 @Composable
 fun AppRoot() {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
-    val isTab = tabs.any { it.route == route }
+    // Lišta je na každé sekci (i té otevřené z „Více“), ne na detailech a formulářích
+    val section = NavSection.forRoute(route)
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            if (isTab) NavigationBar {
-                tabs.forEach { t ->
-                    NavigationBarItem(
-                        selected = route == t.route,
-                        onClick = { nav.switchTab(t.route) },
-                        icon = { Icon(t.icon, null) },
-                        label = { Text(t.label) },
-                    )
-                }
-            }
+            if (section != null) AppBottomBar(nav, section)
         },
     ) { padding ->
         val calcOn = rememberSettings().floatingCalc
         androidx.compose.foundation.layout.Box(Modifier.padding(padding)) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalBottomBar provides (section != null)) {
         NavHost(nav, startDestination = Routes.HOME) {
             composable(Routes.HOME) { HomeScreen(nav) }
             composable(Routes.ACCOUNTS) { AccountsScreen(nav) }
@@ -294,6 +274,7 @@ fun AppRoot() {
                 TransactionEditScreen(nav, a.getLong("id"), a.getLong("account"),
                     a.getString("kind").orEmpty(), a.getLong("tpl"), a.getString("start").orEmpty())
             }
+            composable(Routes.NAV_BAR) { NavBarEditScreen(nav) }
             composable(Routes.QUICK_ACTIONS) { cz.natsu.accountant.ui.screens.QuickActionsScreen(nav) }
             composable(
                 "category/edit/{id}?income={income}",
@@ -305,13 +286,8 @@ fun AppRoot() {
                 CategoryEditScreen(nav, it.arguments!!.getLong("id"), it.arguments!!.getBoolean("income"))
             }
         }
+        }
         if (calcOn) FloatingCalculator()
         }
     }
-}
-
-private fun NavController.switchTab(route: String) = navigate(route) {
-    popUpTo(graph.findStartDestination().id) { saveState = true }
-    launchSingleTop = true
-    restoreState = true
 }
