@@ -112,7 +112,7 @@ interface CategoryDao {
         PlannedPayment::class, PlannedSubItem::class, PlannedException::class, PlannedPriceChange::class, cz.natsu.accountant.rates.RatePoint::class, Note::class, DashboardWidget::class, Goal::class,
         InvoiceSupplier::class, InvoiceSeries::class, InvoiceClient::class, Invoice::class, InvoiceItem::class,
     ],
-    version = 32,
+    version = 33,
     autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5),
         AutoMigration(from = 5, to = 6),
@@ -141,6 +141,7 @@ interface CategoryDao {
         AutoMigration(from = 29, to = 30), // PlannedPayment.shares, DebtItem.source (podíly na předplatném)
         AutoMigration(from = 30, to = 31), // Transaction.personId, PlannedPayment.payer (příjem = splátka dluhu)
         AutoMigration(from = 31, to = 32), // TransactionItem.personId/personAmount (rozpočítání účtenky)
+        AutoMigration(from = 32, to = 33), // TransactionItem.personExpression (část z ceny položky)
     ],
 )
 @TypeConverters(Converters::class)

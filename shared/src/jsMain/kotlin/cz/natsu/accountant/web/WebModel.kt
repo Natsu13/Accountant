@@ -713,6 +713,60 @@ class WebModel(recordsJson: String) {
             .map { DebtCsvImport.key(dateOfMillis(it.timestamp), it.amount, it.currency, it.title) }.toSet()
         return debtCsvRows(DebtCsvImport.evaluate(table(tableJson), debtMapping(mappingJson), existing))
     }
+
+    // ---------- předplatné, vývoj majetku ----------
+
+    /**
+     * Předplatné (Subscriptions.rows): částky ve výchozí měně [currency]. JSON pole
+     * {uid, title, amount, monthly, yearly, yearAgo, others, perYear, shares:[{alias, monthly}]}.
+     */
+    fun subscriptions(ctx: JsCalcContext, currency: String): String {
+        val base = ctx.toCtx()
+        val today = todayDate()
+        fun conv(v: Long, from: String) = if (from == currency) v else try {
+            Money.toMinor(cz.natsu.accountant.calc.convert(Money.fromMinor(v, from), from, currency, base.rates), currency)
+        } catch (e: Exception) { v }
+        val rows = Subscriptions.rows(fin, today) { p ->
+            val cur = fin.accountById[p.accountId]?.currency ?: currency
+            val own = if (p.useFormula || p.followsRate) PlanAmount.formula(p, today, fin, base).first ?: p.amount else p.amount
+            conv(own, cur)
+        }
+        return JsonArray(rows.map { r ->
+            val perYear = Subscriptions.perYear(r.plan.recurrence, r.plan.interval)
+            buildJsonObject {
+                put("uid", uid(r.plan.id)); put("title", r.plan.title); put("amount", r.amount); put("monthly", r.monthly)
+                put("yearly", r.yearly); put("yearAgo", r.yearAgo); put("others", r.othersMonthly); put("perYear", perYear)
+                put("shares", JsonArray(PlanShares.parse(r.plan.shares).map { sh ->
+                    buildJsonObject { put("alias", sh.alias); put("monthly", sh.of(r.amount) * perYear / 12) }
+                }))
+            }
+        }).toString()
+    }
+
+    /** Den prvního záznamu (epoch day); -1 = nic. */
+    fun netWorthFirstDay(): Int = NetWorth.firstDay(fin)?.toInt() ?: -1
+
+    /** Vývoj majetku: JSON pole [den, účty, dluhy] (nejmenší jednotka [currency]). */
+    fun netWorth(fromDay: Int, toDay: Int, currency: String, rates: (String) -> String?, withDebts: Boolean, maxPoints: Int): String =
+        JsonArray(NetWorth.series(fin, fromDay.toLong(), toDay.toLong(), currency, jsRates(rates), withDebts, maxPoints = maxPoints).map {
+            JsonArray(listOf(JsonPrimitive(it.day), JsonPrimitive(it.accounts), JsonPrimitive(it.debts)))
+        }).toString()
+
+    /** Komu patřil poslední příjem se stejným názvem (uid osoby). */
+    fun guessPayer(title: String, accountUid: String): String? =
+        uid(Repayments.guessPayer(title, id("accounts", accountUid) ?: -1, fin.transactions)?.takeIf { fin.personById[it] != null })
+
+    /** Splátky z příjmů k dluhům osoby: JSON pole [uid splátky, uid dluhu]. */
+    fun repaymentPairs(personUid: String): String {
+        val pid = id("persons", personUid) ?: return "[]"
+        return JsonArray(Repayments.match(fin.debtItems.filter { it.personId == pid }).map { (r, d) ->
+            JsonArray(listOf(JsonPrimitive(uid(r.id)), JsonPrimitive(uid(d.id))))
+        }).toString()
+    }
+
+    /** Výraz části položky počítané z ceny („/ 5“, „50 %“, „cena / 2“). */
+    fun partExpr(part: String, price: String): String = Repayments.partExpr(part, price)
+
 }
 
 @JsExport

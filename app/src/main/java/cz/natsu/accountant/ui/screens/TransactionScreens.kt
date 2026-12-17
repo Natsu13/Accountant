@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -18,6 +19,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.BookmarkAdd
 import cz.natsu.accountant.settings.QuickTemplate
 import androidx.compose.material.icons.filled.Close
@@ -248,26 +251,41 @@ private fun ItemOptionsDialog(f: ItemForm, fin: FinanceState, currency: String, 
     var whole by remember { mutableStateOf(f.part.isBlank()) }
     var part by remember { mutableStateOf(f.part) }
     val ctx = cz.natsu.accountant.ui.rememberCalcContext()
-    val partEval = if (whole) null else cz.natsu.accountant.ui.evaluateAmount(part, currency, ctx)
+    val partEval = if (whole) null else cz.natsu.accountant.ui.evaluateAmount(
+        cz.natsu.accountant.data.Repayments.partExpr(part, f.expr), currency, ctx)
     val countOk = count.isBlank() || count.replace(',', '.').toDoubleOrNull()?.let { it > 0 } == true
+    fun step(d: Int) {
+        val n = (count.replace(',', '.').toDoubleOrNull() ?: 1.0) + d
+        if (n > 0) count = cz.natsu.accountant.data.ItemNames.formatQty(n, null)
+    }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(f.name.ifBlank { "Položka" }) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
-                OutlinedTextField(count, { count = it }, label = { Text("Počet") }, singleLine = true, isError = !countOk,
-                    placeholder = { Text("1") }, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
-                    modifier = Modifier.fillMaxWidth())
+                Text("Množství", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.FilledTonalIconButton(onClick = { step(-1) }) { Icon(Icons.Default.Remove, "Méně") }
+                    OutlinedTextField(count, { count = it }, singleLine = true, isError = !countOk,
+                        placeholder = { Text("1", Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center) },
+                        textStyle = MaterialTheme.typography.titleMedium.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center),
+                        suffix = { Text(unit) },
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+                        modifier = Modifier.weight(1f))
+                    androidx.compose.material3.FilledTonalIconButton(onClick = { step(1) }) { Icon(Icons.Default.Add, "Více") }
+                }
                 cz.natsu.accountant.ui.ChoiceChips(UNITS, unit, { it }, { unit = it })
-                if (fin.persons.isNotEmpty()) {
+                if (fin.persons.any { !it.archived } || personId > 0) {
                     val none = remember { cz.natsu.accountant.data.Person(id = -1, alias = "", name = "Já – neplatí nikdo jiný", color = 0xFF9E9E9E.toInt()) }
                     val persons = listOf(none) + fin.persons.filter { !it.archived || it.id == personId }
                     cz.natsu.accountant.ui.Dropdown("Platí", persons, fin.personById[personId] ?: none, { it.name }, { personId = it.id },
                         Modifier.fillMaxWidth(), leading = { cz.natsu.accountant.ui.ColorDot(it.color, 12.dp) })
                     if (personId > 0) {
                         cz.natsu.accountant.ui.ChoiceChips(listOf(true, false), whole, { if (it) "Celá položka" else "Jen část" }, { whole = it })
-                        if (!whole) AmountField(part, { part = it }, currency, "Kolik platí", Modifier.fillMaxWidth(),
-                            hint = "Např. 50 nebo cena / 2")
+                        if (!whole) OutlinedTextField(part, { part = it }, label = { Text("Kolik platí") }, singleLine = true,
+                            isError = part.isNotBlank() && partEval?.minor == null,
+                            supportingText = { Text(partEval?.text?.let { "= $it" } ?: partEval?.error ?: "Např. 50, / 2 nebo 50 % – počítá se z ceny položky") },
+                            modifier = Modifier.fillMaxWidth())
                         Text("Osobě se zapíše dluh „dluží mně“ s rozpisem položek.", style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -391,7 +409,7 @@ private fun TransactionEditor(
             repo.items(existing.id).forEach {
                 items.add(ItemForm(it.name, it.expression.ifBlank { Money.toInput(it.amount, startCurrency, s.decimalComma) }, it.receiptBox,
                     cz.natsu.accountant.data.ItemNames.formatQty(it.quantity, it.unit, s.decimalComma), it.personId ?: -1,
-                    it.personAmount?.let { a -> Money.toInput(a, startCurrency, s.decimalComma) } ?: ""))
+                    it.personExpression.ifBlank { it.personAmount?.let { a -> Money.toInput(a, startCurrency, s.decimalComma) } ?: "" }))
             }
         }
     }
@@ -486,7 +504,7 @@ private fun TransactionEditor(
             if (kind == TxKind.EXPENSE || kind == TxKind.INCOME) {
                 CategoryDropdown("Kategorie", categories, category, fin, { categoryId = it.id }, Modifier.fillMaxWidth())
             }
-            if (kind == TxKind.INCOME && fin.persons.isNotEmpty()) {
+            if (kind == TxKind.INCOME && (fin.persons.any { !it.archived } || personId > 0)) {
                 LaunchedEffect(title, accountId) {
                     if (!personTouched) personId = cz.natsu.accountant.data.Repayments.guessPayer(title, accountId, fin.transactions)
                         ?.takeIf { fin.personById[it] != null } ?: -1L
@@ -534,18 +552,26 @@ private fun TransactionEditor(
                         }
                         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.padding(end = 56.dp)) {
-                            // Množství a komu položka patří: nenápadně, nabídka po klepnutí / podržení
+                            // Množství a komu položka patří: tlačítko vedle ceny, nabídka po klepnutí / podržení
                             val who = fin.personById[it.personId]
-                            Column(
-                                Modifier.weight(0.8f).padding(top = 8.dp).clip(MaterialTheme.shapes.small)
-                                    .combinedClickable(onClick = { optionsFor = it }, onLongClick = { optionsFor = it })
-                                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                            val badQty = cz.natsu.accountant.data.ItemNames.parseQty(it.qty) == null
+                            androidx.compose.material3.Surface(
+                                shape = MaterialTheme.shapes.small,
+                                color = if (who != null) androidx.compose.ui.graphics.Color(who.color).copy(alpha = 0.16f)
+                                    else MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier.weight(0.8f).padding(top = 8.dp).height(56.dp).clip(MaterialTheme.shapes.small)
+                                    .combinedClickable(onClick = { optionsFor = it }, onLongClick = { optionsFor = it }),
                             ) {
-                                Text(it.qty.ifBlank { "1 ks" }, style = MaterialTheme.typography.bodyMedium,
-                                    color = if (cz.natsu.accountant.data.ItemNames.parseQty(it.qty) == null) MaterialTheme.colorScheme.error
-                                        else MaterialTheme.colorScheme.onSurfaceVariant)
-                                if (who != null) Text(who.name + (if (it.part.isNotBlank()) " · část" else ""),
-                                    style = MaterialTheme.typography.bodySmall, color = androidx.compose.ui.graphics.Color(who.color), maxLines = 1)
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 10.dp)) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(it.qty.ifBlank { "1 ks" }, style = MaterialTheme.typography.titleSmall, maxLines = 1,
+                                            color = if (badQty) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                                        Text(who?.let { p -> p.name + (if (it.part.isNotBlank()) " · část" else "") } ?: "jen já",
+                                            style = MaterialTheme.typography.bodySmall, maxLines = 1,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    Icon(Icons.Default.ExpandMore, "Množství a kdo platí", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                             AmountField(it.expr, { v -> it.expr = v }, currency, "Cena", Modifier.weight(1f), hint = "", allowNegative = true)
                         }
@@ -618,7 +644,9 @@ private fun TransactionEditor(
                     TransactionItem(transactionId = 0, name = f.name.trim(), amount = itemEvals[i].minor!!, expression = f.expr,
                         receiptBox = f.box, quantity = q?.first, unit = q?.second,
                         personId = f.personId.takeIf { it > 0 && fin.personById[it] != null },
-                        personAmount = if (f.personId > 0 && f.part.isNotBlank()) evaluateAmount(f.part, currency, ctx).minor else null)
+                        personAmount = if (f.personId > 0 && f.part.isNotBlank())
+                            evaluateAmount(cz.natsu.accountant.data.Repayments.partExpr(f.part, f.expr), currency, ctx).minor else null,
+                        personExpression = if (f.personId > 0) f.part.trim() else "")
                 } else emptyList()
                 scope.launch {
                     try {

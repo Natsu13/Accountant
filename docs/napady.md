@@ -10,8 +10,8 @@ které můžou tiše ztratit nebo zkreslit data, dole nové funkce.
 4. ~~Rychlé potvrzení z oznámení~~ (hotovo): zachycená platba – Zapsat/Upravit/Zahodit, zmizí po 30 min; připomínka termínu – Zaplaceno / Jiná částka (psaní přímo v oznámení).
 5. ~~Přehled předplatného + podíly lidí~~ (hotovo): Plány → ikona Předplatné / Více; podíl osoby (částka nebo %) v editoru plánu, za potvrzený termín vznikne dluh „dluží mně“.
 5b. ~~Příjem od osoby = splátka dluhu~~ (hotovo): pole „Od osoby“ u příjmu i plánu příjmu; z oznámení/výpisu se osoba pozná podle minulých příjmů se stejným názvem; splátka se spáruje s dluhem stejné částky i když přijde dřív (předplatba).
-6. ~~Rozpočítání účtenky~~ (hotovo): v editoru pod cenou položky „1 ks“ – klepnutí/podržení otevře počet + jednotku (ks, kg, g, l, ml, bal, m) a „Platí“ osoba celá položka / jen část; osobě vznikne jeden dluh s rozpisem (značka items:<alias>).
-7. Vývoj majetku.
+6. ~~Rozpočítání účtenky~~ (hotovo): v editoru vedle ceny položky tlačítko „1 ks“; část jde psát i z ceny („/ 5“, „50 %“, „cena / 2“, ukládá se výraz) – klepnutí/podržení otevře počet + jednotku (ks, kg, g, l, ml, bal, m) a „Platí“ osoba celá položka / jen část; osobě vznikne jeden dluh s rozpisem (značka items:<alias>).
+7. ~~Vývoj majetku~~ (hotovo): Více → Vývoj majetku (web: Majetek) – čisté jmění v čase (všechny účty + dluhy lidí), 3 měsíce / rok / 3 roky / vše, po měsících. Vše z bodů 5–7 je i ve webové aplikaci.
 
 ## 1. Opravy a rizika (nejdřív)
 

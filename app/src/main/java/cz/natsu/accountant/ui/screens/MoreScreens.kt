@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.automirrored.filled.ShowChart
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Bolt
@@ -124,6 +125,7 @@ fun MoreScreen(nav: NavController) {
             MoreItem("Výhled zůstatku", "Kolik budeš mít za měsíc až rok, nejnižší bod", Icons.AutoMirrored.Filled.ShowChart) {
                 nav.navigate(Routes.forecast())
             }
+            MoreItem("Vývoj majetku", "Čisté jmění v čase – všechny účty a dluhy lidí", Icons.AutoMirrored.Filled.TrendingUp) { nav.navigate(Routes.NET_WORTH) }
             MoreItem("Tok peněz", "Odkud peníze přišly, přes které účty a kam odešly (graf)", Icons.Default.AccountTree) { nav.navigate(Routes.FLOW) }
             MoreItem("Měsíční přehled", "Report za měsíc jako HTML – náhled, uložení, sdílení", Icons.Default.Assessment) { nav.navigate(Routes.REPORT) }
             MoreItem("Ceny z účtenek", "Najdi položku a porovnej ceny mezi obchody a v čase", Icons.Default.ShoppingCart) { nav.navigate(Routes.PRICES) }

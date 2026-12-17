@@ -32,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.ShowChart
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Add
@@ -113,6 +114,7 @@ enum class NavSection(
     INVOICES("invoices", "Faktury", "Faktury", Icons.Default.Description, Routes.INVOICES, "Fakturace"),
     CLIENTS("clients", "Odběratelé", "Odběratelé", Icons.Default.Groups, Routes.INVOICE_CLIENTS, "Fakturace"),
     FORECAST("forecast", "Výhled zůstatku", "Výhled", Icons.AutoMirrored.Filled.ShowChart, Routes.forecast(), "Přehledy"),
+    NET_WORTH("networth", "Vývoj majetku", "Majetek", Icons.AutoMirrored.Filled.TrendingUp, Routes.NET_WORTH, "Přehledy"),
     FLOW("flow", "Tok peněz", "Tok", Icons.Default.AccountTree, Routes.FLOW, "Přehledy"),
     REPORT("report", "Měsíční přehled", "Report", Icons.Default.Assessment, Routes.REPORT, "Přehledy"),
     PRICES("prices", "Ceny z účtenek", "Ceny", Icons.Default.ShoppingCart, Routes.PRICES, "Přehledy"),

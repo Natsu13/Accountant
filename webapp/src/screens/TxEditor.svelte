@@ -7,10 +7,11 @@
   import { evaluateAmount, convert, CalcError } from '../lib/calc'
   import { formatMoney, fromMinor, toInput, toMinor } from '../lib/money'
   import { dayOfMs, isoDay, msOfDay } from '../lib/dates'
-  import { newUid } from '../lib/ui'
+  import { css, newUid } from '../lib/ui'
   import Pick from '../components/Pick.svelte'
   import AmountField from '../components/AmountField.svelte'
   import Files from '../components/Files.svelte'
+  import { afterTxSaved, deleteShareDebts, deleteTxDebts } from '../lib/repay'
 
   let { uid, presetAccount = null, onDone }: { uid: string | null; presetAccount?: string | null; onDone: (savedUid: string | null) => void } = $props()
 
@@ -36,14 +37,26 @@
   let aliasEdited = $state(!!existing)
   let receipt = $state<string | null>(existing?.receiptImage ?? null)
   let attachments = $state<string[]>(existing?.attachments ?? [])
-  interface ItemForm { name: string; expr: string; qty: string; box: string | null; f: Record<string, unknown> }
+  interface ItemForm { name: string; expr: string; qty: string; box: string | null; personId: string | null; part: string; f: Record<string, unknown> }
+  // Příjem od osoby = splátka jejího dluhu
+  let personId = $state<string | null>((existing?.f.personId as string) ?? null)
+  let personTouched = $state(!!existing)
+  const activePersons = fin.persons.filter((p) => !p.f.archived || p.f.archived === 0 || p.f.archived === '0')
+  const personOpts = (none: string, sel: string | null) => [{ value: null as string | null, label: none, color: 0xff9e9e9e },
+    ...fin.persons.filter((p) => activePersons.includes(p) || p.uid === sel).map((p) => ({ value: p.uid as string | null, label: p.name, color: p.color }))]
+  $effect(() => {
+    if (personTouched || kind !== 'INCOME' || !accountId) return
+    const t = title
+    personId = untrack(() => fin.model.guessPayer(t, accountId!) ?? null)
+  })
   const fmtQty = (q: number | null, u: string | null) => {
     if (q == null) return ''
     const n = Number.isInteger(q) ? String(q) : String(Math.round(q * 1000) / 1000).replace('.', comma ? ',' : '.')
     return !u || u === 'ks' ? n : `${n} ${u}`
   }
   let items = $state<ItemForm[]>((existing ? fin.itemsByTx.get(existing.uid) ?? [] : []).map((i) => ({
-    name: i.name, expr: i.expression.trim() || toInput(i.amount, startCur, comma), qty: fmtQty(i.quantity, i.unit), box: i.receiptBox, f: i.f,
+    name: i.name, expr: i.expression.trim() || toInput(i.amount, startCur, comma), qty: fmtQty(i.quantity, i.unit), box: i.receiptBox,
+    personId: (i.f.personId as string) ?? null, part: String(i.f.personExpression ?? '').trim() || (i.f.personAmount != null ? toInput(Number(i.f.personAmount), startCur, comma) : ''), f: i.f,
   })))
   let showItems = $state(!existing?.receiptImage)
   let error = $state<string | null>(null)
@@ -73,7 +86,8 @@
   let itemEvals = $derived(items.map((i) => evaluateAmount(i.expr, currency, ctx)))
   let itemsSum = $derived(itemEvals.reduce((a, e) => a + (e.minor ?? 0), 0))
 
-  const QTY = /^\s*(\d+(?:[.,]\d+)?)\s*(ks|kg|g|l|ml)?\s*$/i
+  const UNITS = ['ks', 'kg', 'g', 'l', 'ml', 'bal', 'm']
+  const QTY = /^\s*(\d+(?:[.,]\d+)?)\s*(ks|kg|g|l|ml|bal|m)?\s*$/i
   function parseQty(t: string): [number | null, string | null] | null {
     if (!t.trim()) return [null, null]
     const m = QTY.exec(t)
@@ -127,6 +141,7 @@
       timestamp, title: finalTitle, note: note.trim(), expression: amount,
       receiptImage: kind === 'EXPENSE' ? receipt : null,
       tags: joinTags([tags]), attachments: attachments.join('\n'),
+      personId: kind === 'INCOME' && personId && fin.personById.get(personId) ? personId : null,
     })
     // Položky: jako aplikace (smazat a vložit znovu)
     for (const i of fin.itemsByTx.get(id) ?? []) v.delete('transaction_items', i.uid)
@@ -135,8 +150,12 @@
       v.put('transaction_items', newUid(), {
         ...it.f, transactionId: id, name: it.name.trim(), amount: itemEvals[idx].minor!, expression: it.expr,
         receiptBox: it.box, quantity: q[0], unit: q[1], sortOrder: idx, categoryId: (it.f.categoryId as string) ?? null,
+        personId: it.personId && fin.personById.get(it.personId) ? it.personId : null,
+        personAmount: it.personId && it.part.trim() ? partEval(it, it.part).minor : null,
+        personExpression: it.personId ? it.part.trim() : '',
       })
     })
+    afterTxSaved(id, existing?.alias ?? null)
     v.sync()
     onDone(id)
   }
@@ -145,8 +164,34 @@
     const v = app.vault!
     for (const i of fin.itemsByTx.get(existing!.uid) ?? []) v.delete('transaction_items', i.uid)
     v.delete('transactions', existing!.uid)
+    deleteTxDebts(existing!.alias)
+    const occ = existing!.f.occurrenceDate
+    if (existing!.plannedId && occ != null) deleteShareDebts(existing!.plannedId, Number(occ))
     v.sync()
     onDone(null)
+  }
+
+  /** Kolik z položky platí osoba: „/ 5“, „50 %“, „cena / 2“ se počítá z ceny položky. */
+  const partEval = (it: ItemForm, part: string) => evaluateAmount(fin.model.partExpr(part, it.expr), currency, ctx)
+
+  // Nabídka položky: množství, jednotka, kdo platí
+  let opt = $state<{ it: ItemForm; count: string; unit: string; personId: string | null; whole: boolean; part: string } | null>(null)
+  function openOptions(it: ItemForm) {
+    const q = parseQty(it.qty)
+    opt = { it, count: q?.[0] != null ? fmtQty(q[0], null) : '', unit: q?.[1] ?? 'ks', personId: it.personId, whole: !it.part.trim(), part: it.part }
+  }
+  function step(d: number) {
+    const c = Number((opt!.count || '1').replace(',', '.')) + d
+    if (c > 0) opt!.count = fmtQty(c, null)
+  }
+  const countOk = (c: string) => !c.trim() || Number(c.replace(',', '.')) > 0
+  function applyOptions() {
+    const o = opt!
+    const c = o.count.trim().replace('.', comma ? ',' : '.')
+    o.it.qty = !c ? '' : o.unit === 'ks' ? c : `${c} ${o.unit}`
+    o.it.personId = o.personId
+    o.it.part = o.personId && !o.whole ? o.part : ''
+    opt = null
   }
 
   function setDate(e: Event) {
@@ -188,6 +233,10 @@
   {#if kind === 'EXPENSE' || kind === 'INCOME'}
     <Pick label="Kategorie" options={categoryOpts} value={validCategory?.uid ?? null} onchange={(v) => (categoryId = v)} />
   {/if}
+  {#if kind === 'INCOME' && (activePersons.length || personId)}
+    <Pick label="Od osoby – splátka dluhu" options={personOpts('Nikdo – běžný příjem', personId)} value={personId}
+      onchange={(v) => { personId = v; personTouched = true }} />
+  {/if}
   <label class="field"><span>Datum</span><input class="input" type="date" value={isoDay(dayOfMs(timestamp))} onchange={setDate} /></label>
   <label class="field"><span>Poznámka</span><textarea class="input" bind:value={note}></textarea></label>
   <label class="field"><span>Štítky (oddělené čárkou)</span><input class="input" bind:value={tags} /></label>
@@ -206,17 +255,22 @@
     </div>
     {#if !receipt || showItems}
       {#each items as it, i}
+        {@const who = it.personId ? fin.personById.get(it.personId) : undefined}
         <div class="item">
           <div class="row"><input class="input grow" placeholder="Položka" bind:value={it.name} />
             <button type="button" class="icon-btn" aria-label="Odebrat položku" onclick={() => items.splice(i, 1)}><Icon name="close" /></button></div>
           <div class="row" style="align-items:flex-start;padding-right:42px">
-            <label class="field" style="flex:.8"><span>Množství</span><input class="input" class:bad={parseQty(it.qty) == null} placeholder="1 / 0,5 kg" bind:value={it.qty} /></label>
+            <button type="button" class="qty" class:bad={parseQty(it.qty) == null} title="Množství a kdo platí" onclick={() => openOptions(it)}
+              style={who ? `background:color-mix(in srgb, ${css(who.color)} 18%, transparent)` : ''}>
+              <span class="grow"><b>{it.qty.trim() || '1 ks'}</b><small>{who ? who.name + (it.part.trim() ? ' · část' : '') : 'jen já'}</small></span>
+              <Icon name="expand" />
+            </button>
             <div class="grow"><AmountField bind:value={it.expr} {currency} label="Cena" allowNegative hint="" /></div>
           </div>
         </div>
       {/each}
       <div class="row wrap">
-        <button type="button" class="btn" onclick={() => items.push({ name: '', expr: '', qty: '', box: null, f: {} })}><Icon name="add" />Přidat položku</button>
+        <button type="button" class="btn" onclick={() => items.push({ name: '', expr: '', qty: '', box: null, personId: null, part: '', f: {} })}><Icon name="add" />Přidat položku</button>
         {#if items.length}<button type="button" class="btn text" onclick={() => (amount = toInput(itemsSum, currency, comma))}><Icon name="check" />Částka = součet ({formatMoney(itemsSum, currency, comma)})</button>{/if}
       </div>
     {/if}
@@ -228,6 +282,41 @@
   {#if error}<div class="err">{error}</div>{/if}
   <div class="row"><button class="btn primary grow"><Icon name="save" />Uložit</button></div>
 </form>
+
+{#if opt}
+  {@const pe = opt.personId && !opt.whole ? partEval(opt.it, opt.part) : null}
+  <dialog open class="opt">
+    <h2>{opt.it.name.trim() || 'Položka'}</h2>
+    <div class="col">
+      <span class="muted">Množství</span>
+      <div class="row stepper">
+        <button type="button" class="icon-btn tonal" aria-label="Méně" onclick={() => step(-1)}><Icon name="remove" /></button>
+        <div class="grow cnt"><input class="input" class:bad={!countOk(opt.count)} inputmode="decimal" placeholder="1" bind:value={opt.count} /><span class="muted">{opt.unit}</span></div>
+        <button type="button" class="icon-btn tonal" aria-label="Více" onclick={() => step(1)}><Icon name="add" /></button>
+      </div>
+      <div class="chips">{#each UNITS as u}<button type="button" class="chip" class:on={opt.unit === u} onclick={() => (opt!.unit = u)}>{u}</button>{/each}</div>
+      {#if activePersons.length || opt.personId}
+        <Pick label="Platí" options={personOpts('Já – neplatí nikdo jiný', opt.personId)} value={opt.personId} onchange={(v) => (opt!.personId = v)} />
+        {#if opt.personId}
+          <div class="seg">
+            <button type="button" class:on={opt.whole} onclick={() => (opt!.whole = true)}>Celá položka</button>
+            <button type="button" class:on={!opt.whole} onclick={() => (opt!.whole = false)}>Jen část</button>
+          </div>
+          {#if !opt.whole}
+            <label class="field"><span>Kolik platí</span><input class="input" class:bad={!!opt.part.trim() && pe?.minor == null} bind:value={opt.part} />
+              <span class="hint" class:err={!!pe?.error}>{pe?.text ? `= ${pe.text}` : pe?.error ?? 'Např. 50, / 2 nebo 50 % – počítá se z ceny položky'}</span></label>
+          {/if}
+          <p class="hint">Osobě se zapíše dluh „dluží mně“ s rozpisem položek.</p>
+        {/if}
+      {/if}
+    </div>
+    <div class="row" style="justify-content:flex-end">
+      <button type="button" class="btn" onclick={() => (opt = null)}><Icon name="close" />Zrušit</button>
+      <button type="button" class="btn primary" disabled={!countOk(opt.count) || (!!opt.personId && !opt.whole && !((pe?.minor ?? 0) > 0))}
+        onclick={applyOptions}><Icon name="check" />Hotovo</button>
+    </div>
+  </dialog>
+{/if}
 
 {#if confirmDelete && existing}
   <dialog open>
@@ -241,6 +330,18 @@
 {/if}
 
 <style>
+  .qty { flex: .8; display: flex; align-items: center; gap: 4px; min-height: 48px; margin-top: 18px; padding: 4px 8px 4px 12px; border: 0;
+    border-radius: 8px; background: var(--surface-2); color: inherit; text-align: left; cursor: pointer; font: inherit; }
+  .qty span { display: flex; flex-direction: column; min-width: 0; }
+  .qty small { opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .qty.bad b { color: var(--error); }
+  .opt { width: min(420px, 92vw); padding: 20px 22px; display: flex; flex-direction: column; gap: 14px; }
+  .opt h2 { margin: 0; }
+  .opt .col { gap: 10px; }
+  .stepper { align-items: center; }
+  .cnt { display: flex; align-items: center; gap: 6px; }
+  .cnt input { text-align: center; font-size: 1.15em; }
+  .tonal { background: var(--primary-c); border-radius: 50%; }
   .item { border: 1px solid var(--outline); border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
   dialog[open] { position: fixed; inset: 0; margin: auto; box-shadow: 0 0 0 100vmax #0006; z-index: 50; }
 </style>

@@ -46,4 +46,17 @@ object Repayments {
         }
         return out
     }
+
+    /**
+     * Kolik z položky platí osoba, jako výraz: „/ 5“, „* 0,5“, „50 %“ nebo „cena / 2“ se počítá
+     * z ceny položky (i po její změně), jiný výraz („60“) platí sám.
+     */
+    fun partExpr(part: String, price: String): String {
+        val p = part.trim()
+        if (p.isEmpty()) return p
+        val c = "(" + price.trim().ifBlank { "0" } + ")"
+        if (Regex("""^\d+(?:[.,]\d+)?\s*%$""").matches(p)) return "$c * $p"
+        if (p[0] in "/*×÷:") return "$c $p"
+        return p.replace(Regex("""\bcena\b""", RegexOption.IGNORE_CASE), c)
+    }
 }

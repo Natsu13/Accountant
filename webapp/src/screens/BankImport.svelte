@@ -12,6 +12,7 @@
   import { evaluateAmount, toJs } from '../lib/calc'
   import { formatDay, fromEpochDay, msOfDay } from '../lib/dates'
   import { confirmOccurrence } from '../lib/plans'
+  import { syncRepayment } from '../lib/repay'
   import { css } from '../lib/ui'
   import { columnOptions, DATE_FORMATS, decode, DELIMITERS, delimiterLabel, detectDelimiter, ENCODINGS, looksLikeHeader, notCsv, parseTable, type Encoding } from '../lib/csvimport'
 
@@ -117,12 +118,16 @@
       else if (r.status === 'PLANNED' && r.planUid != null) confirmOccurrence({ planUid: r.planUid, original: r.occOriginal! }, abs, ts(b.booked), toInput(abs, cur, dc), note, r.externalId)
       else if (r.status === 'NEW') {
         const incoming = b.amount > 0, transfer = r.kind === 'TRANSFER' && !!r.otherAccountUid
-        put('transactions', null, {
-          alias: alias(r.title), kind: transfer ? 'TRANSFER' : r.kind !== 'TRANSFER' ? r.kind : incoming ? 'INCOME' : 'EXPENSE',
+        const kind = transfer ? 'TRANSFER' : r.kind !== 'TRANSFER' ? r.kind : incoming ? 'INCOME' : 'EXPENSE'
+        const txUid = put('transactions', null, {
+          alias: alias(r.title), kind,
           accountId: transfer && incoming ? r.otherAccountUid : accountUid, toAccountId: !transfer ? null : incoming ? accountUid : r.otherAccountUid,
           amount: abs, toAmount: null, categoryId: transfer ? null : r.categoryUid, timestamp: ts(b.booked), title: r.title, note,
           expression: toInput(abs, cur, dc), externalId: r.externalId, plannedId: null, occurrenceDate: null, receiptImage: null, attachments: '', tags: '',
+          // příjem od někoho, kdo minule posílal stejný příjem → splátka jeho dluhu
+          personId: kind === 'INCOME' ? fin.model.guessPayer(r.title, accountUid!) ?? null : null,
         })
+        if (kind === 'INCOME' && fieldsOf('transactions', txUid).personId) syncRepayment(txUid)
       } else continue
       n++
     }

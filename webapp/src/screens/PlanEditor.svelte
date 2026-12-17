@@ -11,6 +11,7 @@
   import { deletePlanned, END_TYPE, RECURRENCE, savePlanned, subItemsOf } from '../lib/plans'
   import Pick from '../components/Pick.svelte'
   import AmountField from '../components/AmountField.svelte'
+  import { formatShares, parseShares } from '../lib/repay'
 
   let { existing, followInit }: { existing?: Planned; followInit: string | null } = $props()
   let fin = $derived(app.fin!)
@@ -54,6 +55,12 @@
   let alias = $state(e?.alias ?? '')
   let aliasEdited = $state(!!e)
   let subs = $state(e ? subItemsOf(e.uid).map((r) => ({ name: String(r.fields.name ?? ''), expr: String(r.fields.expression || toInput(Number(r.fields.amount), cur0, comma)) })) : [] as { name: string; expr: string }[])
+  // Plátce u příjmu (alias osoby) a podíly lidí u výdaje
+  const personActive = (p: { f: Record<string, unknown> }) => !p.f.archived || p.f.archived === 0 || p.f.archived === '0'
+  let payer = $state<string | null>(fin0.persons.find((p) => p.alias === f0.payer)?.uid ?? null)
+  let shareRows = $state(parseShares(String(f0.shares ?? '')).map((x) => ({
+    alias: x.alias, value: x.amount != null ? toInput(x.amount, cur0, comma) : `${String(x.percent).replace('.', comma ? ',' : '.')} %`,
+  })))
   let error = $state<string | null>(null)
   let confirmDelete = $state(false)
 
@@ -82,7 +89,8 @@
       : !alias.trim() ? 'Vyplň ID' : !isValidAlias(alias) ? 'ID smí obsahovat jen písmena, číslice a _'
       : alias !== e?.alias && fin.allAliases().has(alias) ? `ID @${alias} už používá jiný záznam`
       : subs.some((x) => !x.name.trim()) || subEvals.some((x) => x.minor == null) ? 'Doplň názvy a částky v rozpisu'
-      : !startDay ? 'Neplatné datum' : null
+      : !startDay ? 'Neplatné datum'
+      : kind === 'EXPENSE' && shareRows.some((r) => !r.alias || shareParse(r.value) == null) ? 'Podíly lidí: vyber osobu a zadej částku nebo %' : null
     if (error) return
     const ed = parseDay(endDate)
     const uid = savePlanned(e?.uid ?? null, {
@@ -96,8 +104,17 @@
       reminderDays: reminder.trim() ? Number(reminder) : null, note: note.trim(), active: active ? 1 : 0, workdayOnly: workdayOnly ? 1 : 0,
       createdAt: (f0.createdAt as number) ?? Date.now(), pausedFrom: f0.pausedFrom ?? null, pausedUntil: f0.pausedUntil ?? null,
       autoConfirmFrom: autoConfirm ? (f0.autoConfirmFrom ?? tday) : null, dueDateRate: dueDateRate ? 1 : 0, tags: joinTags([tags]),
+      payer: kind === 'INCOME' && payer ? fin.personById.get(payer)?.alias ?? '' : '',
+      shares: kind === 'EXPENSE' ? formatShares(shareRows.map((r) => ({ alias: r.alias, ...shareParse(r.value)! }))) : '',
     }, subs.map((x, i) => ({ name: x.name.trim(), amount: subEvals[i].minor!, expression: x.expr })), toEpochDay(parseDay(priceFrom) ?? today()))
     go('/plany/' + uid)
+  }
+  /** „100“ = částka, „50 %“ = podíl z ceny. */
+  function shareParse(v: string): { amount: number | null; percent: number | null } | null {
+    const t = v.trim()
+    if (t.endsWith('%')) { const p = Number(t.slice(0, -1).trim().replace(',', '.')); return p > 0 && p <= 100 ? { amount: null, percent: p } : null }
+    const m = evaluateAmount(t, currency, ctx).minor
+    return m != null && m > 0 ? { amount: m, percent: null } : null
   }
   let followers = $derived(e ? fin.planned.filter((p) => p.f.followsPlanId === e.uid).length : 0)
 </script>
@@ -161,6 +178,25 @@
     {/each}
     <div class="row wrap"><button class="btn" onclick={() => subs.push({ name: '', expr: '' })}><Icon name="add" />Přidat položku</button>
       {#if subs.length && !useFormula}<button class="btn text" onclick={() => (amount = toInput(subSum, currency, s.decimalComma))}><Icon name="check" />Částka = součet ({formatMoney(subSum, currency, s.decimalComma)})</button>{/if}</div>
+  {/if}
+  {#if kind === 'INCOME' && (fin.persons.some(personActive) || payer)}
+    <Pick label="Od osoby – splátka dluhu" value={payer} onchange={(v) => (payer = v)}
+      options={[{ value: null as string | null, label: 'Nikdo – běžný příjem', color: 0xff9e9e9e },
+        ...fin.persons.filter((p) => personActive(p) || p.uid === payer).map((p) => ({ value: p.uid as string | null, label: p.name, color: p.color }))]} />
+    {#if payer}<p class="hint">Potvrzený termín se zapíše jako splátka dluhu – i když přijde dřív, než dluh vznikne.</p>{/if}
+  {/if}
+  {#if kind === 'EXPENSE' && (fin.persons.some(personActive) || shareRows.length)}
+    <div class="section-title">Podíly lidí – kolik ti z toho platí ostatní</div>
+    {#each shareRows as r, i}
+      <div class="row">
+        <div class="grow"><Pick ariaLabel="Osoba" value={r.alias || null} onchange={(v) => (r.alias = v ?? '')}
+          options={[{ value: null as string | null, label: 'Vyber osobu', color: 0xff9e9e9e },
+            ...fin.persons.filter((p) => personActive(p) || p.alias === r.alias).map((p) => ({ value: p.alias as string | null, label: p.name, color: p.color }))]} /></div>
+        <input class="input num subw" placeholder="100 nebo 50 %" bind:value={r.value} class:bad={!!r.value.trim() && shareParse(r.value) == null} />
+        <button class="icon-btn" aria-label="Odebrat" onclick={() => shareRows.splice(i, 1)}><Icon name="close" /></button></div>
+    {/each}
+    {#if fin.persons.some(personActive)}<div class="row"><button class="btn" onclick={() => shareRows.push({ alias: '', value: '' })}><Icon name="personAdd" />Přidat podíl</button></div>{/if}
+    {#if shareRows.length}<p class="hint">Za každý zaplacený termín se osobě zapíše dluh „dluží mně“.</p>{/if}
   {/if}
   {#if e}<label class="switch"><input type="checkbox" bind:checked={active} /> Aktivní</label>{/if}
   {#if error}<p class="err">{error}</p>{/if}

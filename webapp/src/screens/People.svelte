@@ -30,7 +30,11 @@
   let query = $state('')
   let dueOnly = $state(false)
   let hideArchived = $state(true)
-  let owed = $derived(sum(fin.debts.filter((d) => d.direction === 'OWED_TO_ME')))
+  // Dluží mi celkem: jen kladné zůstatky osob (předplatba jednoho nesnižuje dluhy ostatních)
+  let owed = $derived.by(() => {
+    const parts = fin.persons.map((p) => sum(fin.debts.filter((d) => d.direction === 'OWED_TO_ME' && d.personId === p.uid)))
+    return { sum: parts.reduce((a, x) => a + Math.max(0, x.sum), 0), missing: [...new Set(parts.flatMap((x) => x.missing))] }
+  })
   let iOwe = $derived(sum(fin.debts.filter((d) => d.direction === 'I_OWE')))
   let rows = $derived(fin.persons.map((p) => {
     const items = fin.debts.filter((d) => d.personId === p.uid)
@@ -118,7 +122,8 @@
           <span class="small ell" class:err={r.overdue > 0} class:muted={r.overdue === 0}>
             {[r.overdue ? `${r.overdue} po splatnosti` : '', r.today ? `${r.today} splatné dnes` : '', !r.overdue && !r.today && r.next ? r.next : ''].filter(Boolean).join(' · ') || '@' + r.p.alias}</span></span>
         <span class="col0 right-al">
-          {#if r.a}<span class="num inc">{formatMoney(r.a, cur, comma)}</span>{/if}
+          {#if r.a > 0}<span class="num inc">{formatMoney(r.a, cur, comma)}</span>{/if}
+          {#if r.a < 0}<span class="small muted">zaplaceno dopředu {formatMoney(-r.a, cur, comma)}</span>{/if}
           {#if r.b}<span class="num err">−{formatMoney(r.b, cur, comma)}</span>{/if}
           {#if !r.a && !r.b}<span class="muted small">vyrovnáno</span>{/if}
         </span>
@@ -182,6 +187,7 @@
           <button class="btn text" onclick={() => go(`/lide/${person!.uid}/upravit`)}><Icon name="edit" />Upravit</button>
         </div>
         <div class="seg">{#each ['OWED_TO_ME', 'I_OWE'] as d}<button class:on={dir === d} onclick={() => (dir = d as Direction)}>{DIRECTION_LABEL[d as Direction]}</button>{/each}</div>
+        {#if dir === 'OWED_TO_ME' && total.sum < 0}<div class="muted small">{person.name} má zaplaceno dopředu</div>{/if}
         <div class="big num" class:inc={dir === 'OWED_TO_ME' && total.sum > 0} class:err={dir === 'I_OWE' && total.sum > 0}>{formatMoney(total.sum, cur, comma)}</div>
         {#if total.missing.length}<div class="muted small">Bez kurzu: {total.missing.join(', ')}</div>{/if}
         <div class="muted small">@{person.alias} · v poznámkách vrací „dluží mně“ minus „dlužím já“</div>

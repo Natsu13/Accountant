@@ -4,6 +4,7 @@ import { toJs } from './calc'
 import type { JsOcc } from './shared'
 import { del, fieldsOf, put, suggestAlias, type Fields } from './records'
 import { isoDay, fromEpochDay } from './dates'
+import { addShareDebts, afterTxSaved } from './repay'
 
 export type Occ = JsOcc
 export const RECURRENCE: Record<string, [string, string]> = {
@@ -43,11 +44,15 @@ export function confirmOccurrence(o: Pick<Occ, 'planUid' | 'original'>, amount: 
     toAccountId: transfer ? p.toAccountId : null, amount, toAmount: null, categoryId: transfer ? null : p.categoryId ?? null, timestamp,
     title: p.title, note: [p.note, extraNote].filter((x) => x && String(x).trim()).join(' · '), expression,
     plannedId: o.planUid, occurrenceDate: o.original, receiptImage: null, attachments: '', tags: p.tags ?? '', externalId,
+    // příjem od osoby (plán s plátcem) = splátka jejího dluhu
+    personId: p.kind === 'INCOME' && p.payer ? app.vault!.all('persons').find((r) => r.fields.alias === p.payer)?.uid ?? null : null,
   })
   if (p.kind === 'EXPENSE') subItemsOf(o.planUid).forEach((s, i) => put('transaction_items', null, {
     transactionId: id, name: s.fields.name, amount: s.fields.amount, expression: s.fields.expression ?? '', categoryId: null,
     sortOrder: i, receiptBox: null, quantity: null, unit: null,
   }))
+  afterTxSaved(id)
+  addShareDebts(o.planUid, o.original, amount, timestamp)
   return id
 }
 

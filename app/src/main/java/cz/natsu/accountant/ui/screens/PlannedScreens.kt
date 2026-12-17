@@ -1066,12 +1066,12 @@ private fun PlannedEditor(nav: NavController, fin: FinanceState, existing: Plann
                 }
             }
 
-            if (kind == TxKind.INCOME && fin.persons.isNotEmpty()) {
+            if (kind == TxKind.INCOME && (fin.persons.any { !it.archived } || payerId > 0)) {
                 PayerDropdown(fin, payerId, { payerId = it }, Modifier.fillMaxWidth())
                 if (payerId > 0) Text("Potvrzený termín se zapíše jako splátka dluhu – i když přijde dřív, než dluh vznikne.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (kind == TxKind.EXPENSE) {
+            if (kind == TxKind.EXPENSE && (fin.persons.any { !it.archived } || shareRows.isNotEmpty())) {
                 Text("Podíly lidí – kolik ti z toho platí ostatní", style = MaterialTheme.typography.titleSmall)
                 val persons = fin.persons.filter { !it.archived || shareRows.any { r -> r.alias == it.alias } }
                 shareRows.forEachIndexed { i, r ->
@@ -1083,9 +1083,7 @@ private fun PlannedEditor(nav: NavController, fin: FinanceState, existing: Plann
                         IconButton(onClick = { shareRows.removeAt(i) }) { Icon(Icons.Default.Close, "Odebrat") }
                     }
                 }
-                if (fin.persons.isEmpty()) Text("Nejdřív přidej osobu v sekci Lidé a dluhy.", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                else OutlinedButton(onClick = { shareRows.add(ShareRow("", "")) }) { Icon(Icons.Default.PersonAdd, null); Text("Přidat podíl") }
+                if (fin.persons.any { !it.archived }) OutlinedButton(onClick = { shareRows.add(ShareRow("", "")) }) { Icon(Icons.Default.PersonAdd, null); Text("Přidat podíl") }
                 if (shareRows.isNotEmpty()) Text("Za každý zaplacený termín se osobě zapíše dluh „dluží mně“.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

@@ -15,6 +15,8 @@
   import Goals from './screens/Goals.svelte'
   import Calendar from './screens/Calendar.svelte'
   import Forecast from './screens/Forecast.svelte'
+  import NetWorth from './screens/NetWorth.svelte'
+  import Subscriptions from './screens/Subscriptions.svelte'
   import Notes from './screens/Notes.svelte'
   import Settings from './screens/Settings.svelte'
   import Stats from './screens/Stats.svelte'
@@ -43,6 +45,7 @@
     { path: '/plany', label: 'Plány', icon: 'M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2m0 16H5V10h14zm-9-8H7v3h3z' },
     { path: '/faktury', label: 'Faktury', icon: 'M19.5 3.5 18 2l-1.5 1.5L15 2l-1.5 1.5L12 2l-1.5 1.5L9 2 7.5 3.5 6 2 4.5 3.5 3 2v20l1.5-1.5L6 22l1.5-1.5L9 22l1.5-1.5L12 22l1.5-1.5L15 22l1.5-1.5L18 22l1.5-1.5L21 22V2zM19 19.09H5V4.91h14zM6 15h12v2H6zm0-4h12v2H6zm0-4h12v2H6z' },
     { path: '/rozpocty', label: 'Rozpočty', icon: 'M11 2v20a10 10 0 0 1 0-20m2 0v9h9a10 10 0 0 0-9-9m0 11v9a10 10 0 0 0 9-9z' },
+    { path: '/majetek', label: 'Majetek', icon: 'm16 6 2.29 2.29-4.88 4.88-4-4L2 16.59 3.41 18l6-6 4 4 6.3-6.29L22 12V6z' },
     { path: '/cile', label: 'Cíle', icon: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20m0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16m0-14a6 6 0 1 0 0 12 6 6 0 0 0 0-12m0 10a4 4 0 1 1 0-8 4 4 0 0 1 0 8m0-6a2 2 0 1 0 0 4 2 2 0 0 0 0-4' },
     { path: '/statistiky', label: 'Statistiky', icon: 'M3 13h4v8H3zm7-6h4v14h-4zm7 3h4v11h-4zM3 3h18v2H3z' },
     { path: '/poznamky', label: 'Poznámky', icon: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zm2 16H8v-2h8zm0-4H8v-2h8zm-3-5V3.5L18.5 9z' },
@@ -56,7 +59,7 @@
   // čas pro štítek stáří synchronizace (na mobilu místo textu)
   let now = $state(Date.now())
   $effect(() => { const t = setInterval(() => (now = Date.now()), 1000); return () => clearInterval(t) })
-  const isOn = (path: string) => ('/' + page) === path || (path === '/ucty' && (page === 'typy' || page === 'import-banky')) || (path === '/kalendar' && page === 'vyhled') || (path === '/pohyby' && page === 'uctenka') || (path === '/faktury' && (page === 'odberatele' || page === 'faktury-nastaveni')) || (path === '/nastaveni' && (page === 'synchronizace' || page === 'kurzy' || page === 'sprava')) || (path === '/' && page === '')
+  const isOn = (path: string) => ('/' + page) === path || (path === '/ucty' && (page === 'typy' || page === 'import-banky')) || (path === '/kalendar' && page === 'vyhled') || (path === '/plany' && page === 'predplatne') || (path === '/pohyby' && page === 'uctenka') || (path === '/faktury' && (page === 'odberatele' || page === 'faktury-nastaveni')) || (path === '/nastaveni' && (page === 'synchronizace' || page === 'kurzy' || page === 'sprava')) || (path === '/' && page === '')
   let v = $derived(app.vault)
   let syncTitle = $derived(v?.syncing ? 'Synchronizuji…' : v?.lastError ? `Chyba synchronizace: ${v.lastError}` : v?.lastSync ? `Synchronizováno ${formatDateTime(v.lastSync)} – synchronizovat` : 'Synchronizovat')
 </script>
@@ -137,6 +140,10 @@
           <Calendar />
         {:else if page === 'vyhled'}
           <Forecast />
+        {:else if page === 'majetek'}
+          <NetWorth />
+        {:else if page === 'predplatne'}
+          <Subscriptions />
         {:else if page === 'poznamky'}
           <Notes />
         {:else if page === 'sprava'}

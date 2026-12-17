@@ -62,6 +62,7 @@
   <section class="list col">
     <div class="row wrap">
       <h1 class="grow">Plánované</h1>
+      <button class="btn" onclick={() => go('/predplatne')}><Icon name="subscriptions" />Předplatné</button>
       <button class="btn primary" onclick={() => { sessionStorage.removeItem('plan.follow'); go('/plany/novy') }}><Icon name="add" />Nový plán</button>
     </div>
     <div class="seg">

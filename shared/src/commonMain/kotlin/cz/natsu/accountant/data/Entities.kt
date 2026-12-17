@@ -141,6 +141,8 @@ data class TransactionItem(
     val personId: Long? = null,
     /** Kolik z ceny řádku platí osoba; null = celá položka. */
     val personAmount: Long? = null,
+    /** Výraz části („/ 5“, „50 %“) – počítá se z ceny položky i po její změně; prázdné = pevná [personAmount]. */
+    @androidx.room.ColumnInfo(defaultValue = "") val personExpression: String = "",
 )
 
 enum class CategoryKind(val label: String) { EXPENSE("Výdaje"), INCOME("Příjmy") }

@@ -45,4 +45,12 @@ class RepaymentsTest {
             it("Víno", 15000, 2, 99999), it("Sleva", -500, 2)))
         assertEquals(mapOf(1L to listOf("Pivo" to 4900L, "Pizza" to 10000L), 2L to listOf("Víno" to 15000L)), m)
     }
+
+    @Test fun partFromItemPrice() {
+        assertEquals("(250) / 5", Repayments.partExpr("/ 5", "250"))
+        assertEquals("(100+50) * 50 %", Repayments.partExpr("50 %", "100+50"))
+        assertEquals("(80) / 2", Repayments.partExpr("cena / 2", "80"))
+        assertEquals("60", Repayments.partExpr(" 60 ", "80"))
+        assertEquals("", Repayments.partExpr("", "80"))
+    }
 }
