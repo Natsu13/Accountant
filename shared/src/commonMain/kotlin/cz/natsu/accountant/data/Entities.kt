@@ -137,6 +137,10 @@ data class TransactionItem(
     val quantity: Double? = null,
     /** Jednotka množství: ks, kg, g, l; null = kusy. */
     val unit: String? = null,
+    /** Položku (nebo její část) platí jiná osoba → vznikne jí dluh „dluží mně“ s rozpisem. */
+    val personId: Long? = null,
+    /** Kolik z ceny řádku platí osoba; null = celá položka. */
+    val personAmount: Long? = null,
 )
 
 enum class CategoryKind(val label: String) { EXPENSE("Výdaje"), INCOME("Příjmy") }

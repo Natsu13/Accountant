@@ -22,7 +22,9 @@ object SyncSchema {
             "accountId" to "accounts", "toAccountId" to "accounts", "categoryId" to "categories", "plannedId" to "planned",
             "personId" to "persons",
         ),
-        "transaction_items" to mapOf("transactionId" to "transactions", "categoryId" to "categories"),
+        "transaction_items" to mapOf(
+            "transactionId" to "transactions", "categoryId" to "categories", "personId" to "persons",
+        ),
         "categories" to mapOf("parentId" to "categories"),
         "debt_items" to mapOf("personId" to "persons", "relatedItemId" to "debt_items", "importId" to "debt_imports"),
         "debt_sub_items" to mapOf("debtItemId" to "debt_items"),

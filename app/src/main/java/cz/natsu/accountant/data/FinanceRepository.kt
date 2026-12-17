@@ -106,13 +106,44 @@ class FinanceRepository(
             id
         }
         // dodělávky doběhnou, i když obrazovka (dialog) mezitím zavře svůj scope
-        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { syncRepayment(t.copy(id = id), old) }
+        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+            syncRepayment(t.copy(id = id), old)
+            syncItemDebts(t.copy(id = id), old, items)
+        }
         return id
     }
 
     suspend fun deleteTransaction(t: Transaction) = kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
         txs.delete(t)
-        debts.itemsBySource(Repayments.source(t)).forEach { deleteDebtItem(it) }
+        (debts.itemsBySource(Repayments.source(t)) + debts.itemsBySource(Repayments.itemsSource(t)))
+            .filter { !it.paid || it.amount < 0 }.forEach { deleteDebtItem(it) }
+    }
+
+    /**
+     * Rozpočítaná účtenka: za položky přiřazené osobě (celé nebo jejich část) jí vznikne jeden dluh „dluží mně“
+     * s rozpisem. Při úpravě pohybu se dluh přepočítá; osoba bez položek → nezaplacený dluh zmizí.
+     */
+    private suspend fun syncItemDebts(t: Transaction, old: Transaction?, items: List<TransactionItem>) {
+        val source = Repayments.itemsSource(t)
+        val oldSource = old?.let { Repayments.itemsSource(it) }?.takeIf { it != source }
+        val existing = debts.itemsBySource(source) + (oldSource?.let { debts.itemsBySource(it) } ?: emptyList())
+        val shares = if (t.kind == TxKind.EXPENSE) Repayments.itemShares(items).filterKeys { state.value.personById[it] != null }
+            else emptyMap()
+        if (existing.isEmpty() && shares.isEmpty()) return
+        val repaid = existing.filter { e -> debts.itemsOfPerson(e.personId).any { it.relatedItemId == e.id } }.map { it.id }.toSet()
+        existing.filter { it.personId !in shares && !it.paid && it.id !in repaid }.forEach { deleteDebtItem(it) }
+        val cur = state.value.accountById[t.accountId]?.currency ?: "CZK"
+        for ((pid, rows) in shares) {
+            val keep = existing.firstOrNull { it.personId == pid }
+            val item = DebtItem(id = keep?.id ?: 0, personId = pid, direction = DebtDirection.OWED_TO_ME, title = t.title,
+                amount = rows.sumOf { it.second }, currency = cur, timestamp = t.timestamp, note = keep?.note ?: "",
+                tags = keep?.tags ?: t.tags, paid = keep?.paid ?: false, relatedItemId = keep?.relatedItemId,
+                dueDate = keep?.dueDate, source = source)
+            val sub = rows.mapIndexed { i, (n, a) -> DebtSubItem(debtItemId = 0, name = n, amount = a, sortOrder = i) }
+            val oldSub = keep?.let { debts.subItems(it.id).map { s -> s.name to s.amount } }
+            if (keep == null || keep != item || oldSub != rows) saveDebtItem(item, sub)
+            pairRepayments(pid)
+        }
     }
 
     /**

@@ -71,7 +71,7 @@ object ItemNames {
         return if (unit.isNullOrBlank() || unit == "ks") num else "$num $unit"
     }
 
-    private val QTY_INPUT = Regex("""^\s*(\d+(?:[.,]\d+)?)\s*(ks|kg|g|l|ml)?\s*$""", RegexOption.IGNORE_CASE)
+    private val QTY_INPUT = Regex("""^\s*(\d+(?:[.,]\d+)?)\s*(ks|kg|g|l|ml|bal|m)?\s*$""", RegexOption.IGNORE_CASE)
 
     /** „2“, „0,931 kg“, „1.5 l“ → množství a jednotka; prázdné = null; nesmysl = chyba (null v páru a false). */
     fun parseQty(text: String): Pair<Double?, String?>? {

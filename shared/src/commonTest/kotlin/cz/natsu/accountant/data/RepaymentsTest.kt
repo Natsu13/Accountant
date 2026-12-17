@@ -37,4 +37,12 @@ class RepaymentsTest {
         assertEquals(5, Repayments.guessPayer("NOVAK JAN", 1, list))
         assertNull(Repayments.guessPayer("Neznámý", 1, list))
     }
+
+    @Test fun itemSharesWholeAndPart() {
+        fun it(name: String, amount: Long, person: Long?, part: Long? = null) =
+            TransactionItem(transactionId = 1, name = name, amount = amount, personId = person, personAmount = part)
+        val m = Repayments.itemShares(listOf(it("Pivo", 4900, 1), it("Pizza", 20000, 1, 10000), it("Chléb", 3500, null),
+            it("Víno", 15000, 2, 99999), it("Sleva", -500, 2)))
+        assertEquals(mapOf(1L to listOf("Pivo" to 4900L, "Pizza" to 10000L), 2L to listOf("Víno" to 15000L)), m)
+    }
 }

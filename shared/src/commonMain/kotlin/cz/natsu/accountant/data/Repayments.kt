@@ -7,6 +7,16 @@ package cz.natsu.accountant.data
 object Repayments {
     fun source(tx: Transaction) = "tx:${tx.alias}"
 
+    /** Dluh z rozpočítané účtenky (jeden na osobu a pohyb). */
+    fun itemsSource(tx: Transaction) = "items:${tx.alias}"
+
+    /** Rozpočítání účtenky: osoba → řádky rozpisu (název, částka), jen kladné částky. */
+    fun itemShares(items: List<TransactionItem>): Map<Long, List<Pair<String, Long>>> =
+        items.filter { it.personId != null }
+            .map { it.personId!! to (it.name to (it.personAmount ?: it.amount).coerceAtMost(it.amount)) }
+            .filter { it.second.second > 0 }
+            .groupBy({ it.first }, { it.second })
+
     /** Z historie: komu patřil poslední příjem se stejným názvem (učení z ručního přiřazení). */
     fun guessPayer(title: String, accountId: Long, transactions: List<Transaction>): Long? {
         val key = Ledger.key(title)

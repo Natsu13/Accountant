@@ -311,8 +311,8 @@ class SyncEngine(
         val remove = cz.natsu.accountant.data.DoubleConfirmations.toRemove(rows)
         // splátka dluhu ze smazaného dvojčete pohybu (příjem od osoby) – patří k ponechanému pohybu
         val repaySources = remove.mapNotNull { id ->
-            sql.query("SELECT alias FROM transactions WHERE id = ?", arrayOf<Any>(id)).use { if (it.moveToFirst()) "tx:" + it.getString(0) else null }
-        }
+            sql.query("SELECT alias FROM transactions WHERE id = ?", arrayOf<Any>(id)).use { if (it.moveToFirst()) it.getString(0) else null }
+        }.flatMap { listOf("tx:$it", "items:$it") }
         remove.forEach { codec.delete("transactions", it) }
         repaySources.forEach { src ->
             sql.query("SELECT id FROM debt_items WHERE source = ?", arrayOf<Any>(src)).use { c -> buildList { while (c.moveToNext()) add(c.getLong(0)) } }
