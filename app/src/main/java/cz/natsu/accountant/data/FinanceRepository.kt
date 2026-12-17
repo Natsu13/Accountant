@@ -105,6 +105,13 @@ class FinanceRepository(
 
     suspend fun deleteTransaction(t: Transaction) = txs.delete(t)
 
+    /** Odpojí pohyb od termínu plánu – termín zase čeká na potvrzení, pohyb zůstane. */
+    suspend fun unlinkTransaction(t: Transaction) = txs.update(t.copy(plannedId = null, occurrenceDate = null))
+
+    /** Spáruje už zapsaný pohyb s termínem plánu (termín se tím bere jako potvrzený). */
+    suspend fun linkTransaction(t: Transaction, o: Occurrence) =
+        txs.update(t.copy(plannedId = o.planned.id, occurrenceDate = o.original.toEpochDay()))
+
     // ---- Kategorie ----
 
     suspend fun saveCategory(c: Category): Long =
@@ -281,6 +288,7 @@ class FinanceRepository(
     /** Potvrdí výskyt: vytvoří skutečný pohyb s přesným časem. U výdaje se rozpis zkopíruje jako položky. */
     suspend fun confirmOccurrence(
         o: Occurrence, amount: Long, timestamp: Long, expression: String, extraNote: String = "", externalId: String? = null,
+        source: String? = null,
     ): Long {
         val p = o.planned
         val sub = plannedDao.subItems(p.id)
@@ -291,6 +299,7 @@ class FinanceRepository(
             timestamp = timestamp, title = p.title, expression = expression,
             note = listOf(p.note, extraNote).filter { it.isNotBlank() }.joinToString(" · "),
             plannedId = p.id, occurrenceDate = o.original.toEpochDay(), tags = p.tags, externalId = externalId,
+            source = source,
         )
         val items = if (p.kind == TxKind.EXPENSE) sub.map {
             TransactionItem(transactionId = 0, name = it.name, amount = it.amount, expression = it.expression)

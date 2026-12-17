@@ -3,6 +3,15 @@
 Sepsáno 17. 12. 2026 po opravách potvrzování plánů a dolní lišty. Seřazeno podle priority: nahoře věci,
 které můžou tiše ztratit nebo zkreslit data, dole nové funkce.
 
+## Pořadí (domluveno 17. 12. 2026)
+1. Vazba pohyb ↔ termín: zrušit potvrzení, spárovat s existujícím pohybem, štítky v editoru (plán, kód banky, oznámení).
+2. Automatické sloučení úplně stejných dvojitých potvrzení.
+3. Historie syncu – důvody chyb.
+4. Rychlé potvrzení z oznámení (splatnost i zachycená platba, mizí po 30 min).
+5. Přehled předplatného + podíly lidí na předplatném.
+6. Rozpočítání účtenky (podržení položky: osoba, část, jednotka, počet).
+7. Vývoj majetku.
+
 ## 1. Opravy a rizika (nejdřív)
 
 ### Sync: kolize ID pohybu mezi zařízeními ztratí pohyb
@@ -16,10 +25,12 @@ ID (`kickstarter_20261217`). Sloupec `alias` je unikátní, takže stažený zá
 Potvrzení z telefonu i webu (nebo automatické potvrzení na dvou zařízeních) vytvoří dva pohyby ke stejnému termínu.
 Nic na to neupozorní a v přehledu je výdaj dvakrát.
 **Návrh:** po syncu najít pohyby se stejným plánem a termínem a nabídnout sloučení (ponechat ten s ručně zadanou částkou).
+**Rozhodnuto:** když jsou úplně stejné (plán, termín, účet, částka, směr), sloučit automaticky bez ptaní.
 
 ### Historie syncu: srozumitelnější čísla
 - „Staženo“ počítá i vlastní záznamy, které server jen vrátil zpět (ozvěna odeslaného). Číslo pak působí,
   jako by data měnil někdo jiný. Ozvěny nepočítat nebo je ukázat zvlášť.
+- **Priorita:** hlavně důvody chyb.
 - „1 chyb“ neříká co. Uložit k běhu i tabulku, uid a důvod (např. „ID už existuje“) a ukázat je v rozpisu.
 
 ### Potvrzený termín jde jen těžko vrátit
@@ -33,17 +44,21 @@ Pohyby upravené před opravou `7bfe03e` ztratily vazbu na plán a jejich termí
 
 ### Editor pohybu ukazuje vazby
 Editor teď vazbu na plán a kód z banky zachová, ale nezobrazí. Malý štítek „Plán: Kickstarter · termín 19. 12.“
-s možností odpojit by zabránil podobným překvapením.
+s možností odpojit by zabránil podobným překvapením. Štítek i pro pohyby, které přišly z oznámení banky
+(„Z oznámení · Air Bank“).
 
 ## 2. Vylepšení stávajících funkcí
 
 - **Plány v cizí měně:** ukládat k potvrzení i skutečný kurz (částka v Kč ÷ částka v USD) a ukázat rozdíl proti
   kurzu ČNB – je vidět, kolik si bere banka.
 - **Přehled předplatného:** souhrn všech opakovaných výdajů za měsíc a rok, seřazený podle ceny, se zdražením za
-  poslední rok (data už jsou v historii cen).
+  poslední rok (data už jsou v historii cen). **Rozhodnuto: ano.** K předplatnému jde zapsat, kdo se na něm
+  podílí a kolik mi dluží (např. sdílená rodinná licence) → měsíčně vznikne dluh dané osoby.
 - **Dolní lišta:** sekce otevřené tlačítkem z jiné sekce (Kalendář → Plány) otevírat jako tab, ať je chování
   stejné jako z „Více“.
 - **Rychlé potvrzení z oznámení:** u připomínky splatnosti tlačítka „Zaplaceno“ a „Jiná částka“ přímo v oznámení.
+  **Rozhodnuto:** i pro zachycenou platbu z banky – vlastní oznámení se zjištěnými údaji (částka, obchodník, účet)
+  a tlačítky (Zapsat / Upravit / Zahodit); po 30 minutách se samo smaže (timeoutAfter), ať tam nestraší.
 - **Widget:** varianta „čeká na potvrzení“ s tlačítkem potvrzení.
 - **Hledání napříč aplikací:** jedno pole pro pohyby, plány, faktury, poznámky i položky účtenek.
 
@@ -52,10 +67,12 @@ s možností odpojit by zabránil podobným překvapením.
 Seřazeno podle užitku. Banka je Air Bank (bez veřejného API), proto je nahoře čtení oznámení a import výpisu,
 API jiných bank až na konci.
 
-- ~~**Čtení oznámení Air Bank**~~ – hotovo (Nastavení → Platby z oznámení Air Bank). Rozbor textu je odhad,
+- ~~**Čtení oznámení bank**~~ – hotovo v1.9 (Nastavení → Párování z notifikací, víc bank, slova, náhled). Rozbor textu je odhad,
   doladit podle skutečných oznámení (jsou vidět v „Poslední zachycená oznámení“).
 - **Rozpočítání účtenky mezi lidi:** u položek účtenky vybrat osobu nebo „napůl“ → rovnou vznikne dluh
-  (účtenky po položkách i dluhy už existují, chybí propojení).
+  (účtenky po položkách i dluhy už existují, chybí propojení). **Rozhodnuto:** ovládání skryté pod podržením
+  položky – „Přiřadit osobě“ (celá položka nebo jen část: počet kusů / částka) a nastavení jednotky ze seznamu
+  (ks, kg, l, …) a počtu.
 - **Měsíční uzávěrka:** 1. den v měsíci průvodce – pohyby bez kategorie, nepotvrzené termíny, překročené
   rozpočty, kontrola zůstatku proti bance; na konci shrnutí měsíce.
 - **Osobní inflace:** z cen na účtenkách spočítat meziroční zdražení vlastního košíku a porovnat s inflací ČSÚ.
@@ -67,7 +84,7 @@ API jiných bank až na konci.
   správnou kategorií.
 - **Roční přehled:** stránka na konci roku (největší výdaje, top obchody, vývoj majetku, ušetřeno) –
   rozšíření měsíčního přehledu.
-- **Vývoj majetku:** graf součtu všech účtů v čase (čisté jmění) včetně dluhů od lidí.
+- **Vývoj majetku:** graf součtu všech účtů v čase (čisté jmění) včetně dluhů od lidí. **Rozhodnuto: ano.**
 - **Záruky a doklady:** u položky účtenky datum konce záruky a upozornění před koncem; hledání „kde mám účtenku
   od pračky“.
 - **Fakturace – DPH a daně:** přehled DPH za období a podklad pro daňové přiznání OSVČ (příjmy za rok, paušál).

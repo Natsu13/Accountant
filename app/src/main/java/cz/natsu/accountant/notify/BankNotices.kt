@@ -140,10 +140,11 @@ object BankNoticeFlow {
         val amount = amountIn(c, p, acc.currency) ?: return null
         val dc = c.settings.settings.value.decimalComma
         val foreign = if (p.currency != acc.currency) Money.format(p.amount, p.currency, dc) + " (kurz ČNB)" else ""
-        val note = listOf(foreign, "z oznámení banky").filter { it.isNotBlank() }.joinToString(" · ")
+        val note = foreign
+        val source = "notice:" + p.bank.ifBlank { "banka" }
         val o = match(c, fin, p)
         if (o != null) {
-            c.finance.confirmOccurrence(o, amount, p.ts, Money.toInput(amount, acc.currency, dc), note)
+            c.finance.confirmOccurrence(o, amount, p.ts, Money.toInput(amount, acc.currency, dc), note, source = source)
         } else {
             val kind = if (p.income) TxKind.INCOME else TxKind.EXPENSE
             val title = title(p)
@@ -152,6 +153,7 @@ object BankNoticeFlow {
                     alias = c.finance.suggestAlias(title + "_" + day(p.ts).toString().replace("-", "")),
                     kind = kind, accountId = accId, amount = amount, categoryId = categoryFor(fin, kind, title),
                     timestamp = p.ts, title = title, expression = Money.toInput(amount, acc.currency, dc), note = note,
+                    source = source,
                 ),
                 emptyList(),
             )

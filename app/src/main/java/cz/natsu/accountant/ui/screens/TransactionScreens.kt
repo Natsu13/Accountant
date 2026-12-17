@@ -18,6 +18,11 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BookmarkAdd
 import cz.natsu.accountant.settings.QuickTemplate
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Event
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
@@ -208,10 +213,11 @@ fun TransactionEditScreen(
         val accCur = fin.accountById[accId]?.currency
         QuickTemplate(0, "", kind = kind.name, title = title, accountId = accId,
             amount = cz.natsu.accountant.money.Money.toInput(p.amount, p.currency, s.decimalComma) + if (p.currency != accCur) " ${p.currency}" else "",
-            categoryId = cz.natsu.accountant.notify.BankNoticeFlow.categoryFor(fin, kind, title) ?: -1, note = "z oznámení banky")
+            categoryId = cz.natsu.accountant.notify.BankNoticeFlow.categoryFor(fin, kind, title) ?: -1)
     } ?: s.quick.template(templateId)
         ?: presetKind.takeIf { k -> TxKind.entries.any { it.name == k } }?.let { QuickTemplate(0, "", kind = it) }
     TransactionEditor(nav, fin, existing, presetAccount, preset, if (existing == null) start else "",
+        source = fromNotice?.let { "notice:" + it.bank.ifBlank { "banka" } },
         onSaved = { if (fromNotice != null) cz.natsu.accountant.notify.BankNoticeFlow.dismiss(container, fromNotice.id) })
 }
 
@@ -267,7 +273,7 @@ private val NO_CATEGORY = Category(id = -1, name = "Bez kategorie", color = 0xFF
 @Composable
 private fun TransactionEditor(
     nav: NavController, fin: FinanceState, existing: Transaction?, presetAccount: Long,
-    preset: QuickTemplate? = null, start: String = "", onSaved: () -> Unit = {},
+    preset: QuickTemplate? = null, start: String = "", source: String? = null, onSaved: () -> Unit = {},
 ) {
     val container = LocalContainer.current
     val repo = container.finance
@@ -293,6 +299,8 @@ private fun TransactionEditor(
             ?: preset?.amount ?: "")
     }
     var saveTemplate by remember { mutableStateOf(false) }
+    // vazba na termín plánu (plán, původní datum termínu) – štítek nahoře ji ukazuje a jde odpojit
+    var link by remember { mutableStateOf(existing?.plannedId?.let { it to existing.occurrenceDate }) }
     var toAmount by remember {
         mutableStateOf(existing?.toAmount?.let { m ->
             Money.toInput(m, fin.accountById[existing.toAccountId]?.currency ?: "CZK", s.decimalComma)
@@ -395,6 +403,7 @@ private fun TransactionEditor(
                 Text("Nejdřív založ účet v záložce Účty.", color = MaterialTheme.colorScheme.error)
             }
             qrInfo?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
+            TxLinkChips(nav, fin, link, existing?.externalId, existing?.source ?: source, onUnlink = { link = null })
             OutlinedTextField(title, { title = it }, label = { Text("Název") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             AccountDropdown(if (kind == TxKind.TRANSFER) "Z účtu" else "Účet", fin.accounts, account,
                 { accountId = it.id }, Modifier.fillMaxWidth())
@@ -516,8 +525,9 @@ private fun TransactionEditor(
                     receiptImage = if (kind == TxKind.EXPENSE) receiptImage else null,
                     tags = cz.natsu.accountant.data.Tags.join(listOf(tags)),
                     attachments = attachments.joinToString("\n"),
-                    // editor tyhle vazby neukazuje: zachovat (potvrzený termín plánu, kód z banky)
-                    plannedId = existing?.plannedId, occurrenceDate = existing?.occurrenceDate, externalId = existing?.externalId,
+                    // vazby ze štítků nahoře: termín plánu (jde odpojit), kód z banky a původ se zachovají
+                    plannedId = link?.first, occurrenceDate = link?.second, externalId = existing?.externalId,
+                    source = existing?.source ?: source,
                 )
                 val txItems = if (kind == TxKind.EXPENSE) items.mapIndexed { i, f ->
                     val q = cz.natsu.accountant.data.ItemNames.parseQty(f.qty)
@@ -572,5 +582,44 @@ private fun TransactionEditor(
         ConfirmDialog("Smazat pohyb?", "„${existing.title}“ se smaže. Nejde to vrátit.", "Smazat", {
             scope.launch { repo.deleteTransaction(existing); nav.popBackStack() }
         }, { confirmDelete = false })
+    }
+}
+
+/**
+ * Štítky s vazbami pohybu: potvrzený termín plánu (klik = plán, × = odpojit), kód z bankovního výpisu
+ * a původ z oznámení banky.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun TxLinkChips(
+    nav: NavController, fin: FinanceState, link: Pair<Long, Long?>?, externalId: String?, source: String?, onUnlink: () -> Unit,
+) {
+    val plan = link?.first?.let { fin.plannedById[it] }
+    val notice = source?.takeIf { it.startsWith("notice:") }?.removePrefix("notice:")
+    if (link == null && externalId == null && notice == null) return
+    androidx.compose.foundation.layout.FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (link != null) {
+            val term = link.second?.let { java.time.LocalDate.ofEpochDay(it) }?.let { " · termín ${it.dayOfMonth}. ${it.monthValue}." } ?: ""
+            androidx.compose.material3.InputChip(
+                selected = false,
+                onClick = { if (plan != null) nav.navigate(Routes.planned(plan.id)) },
+                label = { Text("Plán: ${plan?.title ?: "smazaný"}$term") },
+                leadingIcon = { Icon(Icons.Default.Event, null, Modifier.size(18.dp)) },
+                trailingIcon = {
+                    Icon(Icons.Default.Close, "Odpojit od plánu", Modifier.size(18.dp).clickable(onClick = onUnlink))
+                },
+            )
+        }
+        if (notice != null) androidx.compose.material3.AssistChip(
+            onClick = {}, label = { Text("Z oznámení · $notice") },
+            leadingIcon = { Icon(Icons.Default.Notifications, null, Modifier.size(18.dp)) },
+        )
+        if (externalId != null) androidx.compose.material3.AssistChip(
+            onClick = {},
+            label = { Text("Z výpisu · " + externalId.substringBefore(':') + " " + externalId.substringAfter(':').takeLast(6)) },
+            leadingIcon = { Icon(Icons.Default.AccountBalance, null, Modifier.size(18.dp)) },
+        )
     }
 }

@@ -153,6 +153,8 @@ fun OccurrenceRow(o: Occurrence, fin: FinanceState, decimalComma: Boolean, onOpe
     var menu by remember { mutableStateOf(false) }
     var move by remember { mutableStateOf(false) }
     var changeAmount by remember { mutableStateOf(false) }
+    var pair by remember { mutableStateOf(false) }
+    var unconfirm by remember { mutableStateOf(false) }
 
     cz.natsu.accountant.ui.CenteredListItem(
         modifier = if (onOpen != null) Modifier.clickable(onClick = onOpen) else Modifier,
@@ -189,9 +191,16 @@ fun OccurrenceRow(o: Occurrence, fin: FinanceState, decimalComma: Boolean, onOpe
                         }
                     }
                 }
-                if (showActions && status != OccStatus.CONFIRMED) Column {
+                if (showActions) Column {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Možnosti") }
-                    DropdownMenu(menu, { menu = false }) {
+                    if (o.confirmedTx != null) DropdownMenu(menu, { menu = false }) {
+                        DropdownMenuItem(text = { Text("Zrušit potvrzení – smazat pohyb") }, onClick = { menu = false; unconfirm = true })
+                        DropdownMenuItem(
+                            text = { Text("Zrušit potvrzení – pohyb ponechat") },
+                            onClick = { menu = false; scope.launch { container.finance.unlinkTransaction(o.confirmedTx!!) } },
+                        )
+                    } else DropdownMenu(menu, { menu = false }) {
+                        if (!o.skipped) DropdownMenuItem(text = { Text("Spárovat s pohybem…") }, onClick = { menu = false; pair = true })
                         val ex = o.exception ?: PlannedException(plannedId = o.planned.id, occurrenceDate = o.original.toEpochDay())
                         DropdownMenuItem(
                             text = { Text(if (o.skipped) "Obnovit" else "Zrušit tento termín") },
@@ -215,6 +224,45 @@ fun OccurrenceRow(o: Occurrence, fin: FinanceState, decimalComma: Boolean, onOpe
     if (confirm) ConfirmOccurrenceDialog(o, cur) { confirm = false }
     if (move) MoveDialog(o) { move = false }
     if (changeAmount) AmountDialog(o, cur) { changeAmount = false }
+    if (pair) PairDialog(o, fin, cur, decimalComma) { pair = false }
+    if (unconfirm) o.confirmedTx?.let { tx ->
+        cz.natsu.accountant.ui.ConfirmDialog(
+            "Zrušit potvrzení", "Pohyb „${tx.title}“ (${Money.format(tx.amount, cur, decimalComma)}, ${formatDate(tx.timestamp)}) " +
+                "se smaže a termín bude znovu čekat na potvrzení.", "Smazat pohyb",
+            onConfirm = { unconfirm = false; scope.launch { container.finance.deleteTransaction(tx) } },
+            onDismiss = { unconfirm = false },
+        )
+    }
+}
+
+/** Výběr už zapsaného pohybu k termínu: nenavázané pohyby stejného typu a účtu ±10 dní, nejdřív se stejnou částkou. */
+@Composable
+private fun PairDialog(o: Occurrence, fin: FinanceState, currency: String, dc: Boolean, onDismiss: () -> Unit) {
+    val container = LocalContainer.current
+    val scope = rememberCoroutineScope()
+    val list = remember(o, fin.transactions) { cz.natsu.accountant.data.OccurrencePairing.candidates(o, fin.transactions) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Spárovat: ${o.planned.title} · ${occurrenceWhen(o)}") },
+        text = {
+            if (list.isEmpty()) Text("Žádný nenavázaný pohyb na účtu „${fin.accountById[o.planned.accountId]?.name ?: "?"}“ " +
+                "±${cz.natsu.accountant.data.OccurrencePairing.DAYS} dní kolem termínu.")
+            else androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 400.dp)) {
+                items(list, key = { it.id }) { t ->
+                    ListItem(
+                        colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.clickable {
+                            scope.launch { container.finance.linkTransaction(t, o); onDismiss() }
+                        },
+                        headlineContent = { Text(t.title) },
+                        supportingContent = { Text(formatDate(t.timestamp) + if (t.amount == o.amount) " · stejná částka" else "") },
+                        trailingContent = { Text(Money.format(t.amount, currency, dc)) },
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Zavřít") } },
+    )
 }
 
 @Composable
