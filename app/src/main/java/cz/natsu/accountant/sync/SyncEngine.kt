@@ -309,7 +309,15 @@ class SyncEngine(
             }
         }
         val remove = cz.natsu.accountant.data.DoubleConfirmations.toRemove(rows)
+        // splátka dluhu ze smazaného dvojčete pohybu (příjem od osoby) – patří k ponechanému pohybu
+        val repaySources = remove.mapNotNull { id ->
+            sql.query("SELECT alias FROM transactions WHERE id = ?", arrayOf<Any>(id)).use { if (it.moveToFirst()) "tx:" + it.getString(0) else null }
+        }
         remove.forEach { codec.delete("transactions", it) }
+        repaySources.forEach { src ->
+            sql.query("SELECT id FROM debt_items WHERE source = ?", arrayOf<Any>(src)).use { c -> buildList { while (c.moveToNext()) add(c.getLong(0)) } }
+                .forEach { codec.delete("debt_items", it) }
+        }
         // Dluhy z podílů na předplatném: stejný termín potvrzený na dvou zařízeních vytvořil dluh dvakrát.
         // Zůstane ten s nejmenším uid (na všech zařízeních stejný), nezaplacené kopie bez splátek zmizí.
         val debtDupes = sql.query(

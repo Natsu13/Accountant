@@ -105,6 +105,8 @@ data class Transaction(
     val externalId: String? = null,
     /** Odkud pohyb přišel: „notice:Air Bank“ = zapsán z oznámení banky; null = ručně. */
     val source: String? = null,
+    /** Příjem od osoby = splátka jejího dluhu (vznikne k němu položka dluhu se značkou „tx:<alias>“). */
+    val personId: Long? = null,
 ) {
     val attachmentList: List<String> get() = attachments.lines().filter { it.isNotBlank() }
 }

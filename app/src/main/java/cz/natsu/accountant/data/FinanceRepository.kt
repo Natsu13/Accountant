@@ -92,25 +92,68 @@ class FinanceRepository(
 
     suspend fun items(txId: Long) = txs.items(txId)
 
-    suspend fun saveTransaction(t: Transaction, items: List<TransactionItem>): Long {
-        val previous = state.value.transactions.firstOrNull { it.id == t.id }?.alias
-        checkAlias(t.alias, previous)
-        return db.withTransaction {
+    suspend fun saveTransaction(t0: Transaction, items: List<TransactionItem>): Long {
+        val old = state.value.transactions.firstOrNull { it.id == t0.id }
+        checkAlias(t0.alias, old?.alias)
+        // Nový příjem z banky (oznámení, výpis) bez osoby: komu patřil minule příjem se stejným názvem
+        val t = if (t0.id == 0L && t0.kind == TxKind.INCOME && t0.personId == null && (t0.source != null || t0.externalId != null))
+            t0.copy(personId = Repayments.guessPayer(t0.title, t0.accountId, state.value.transactions)?.takeIf { state.value.personById[it] != null })
+        else t0
+        val id = db.withTransaction {
             val id = if (t.id == 0L) txs.insert(t) else t.id.also { txs.update(t) }
             txs.deleteItems(id)
             txs.insertItems(items.mapIndexed { i, it -> it.copy(id = 0, transactionId = id, sortOrder = i) })
             id
         }
+        // dodělávky doběhnou, i když obrazovka (dialog) mezitím zavře svůj scope
+        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { syncRepayment(t.copy(id = id), old) }
+        return id
     }
 
-    suspend fun deleteTransaction(t: Transaction) = txs.delete(t)
+    suspend fun deleteTransaction(t: Transaction) = kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+        txs.delete(t)
+        debts.itemsBySource(Repayments.source(t)).forEach { deleteDebtItem(it) }
+    }
+
+    /**
+     * Příjem od osoby = splátka jejího dluhu „dluží mně“: založí, upraví nebo (osoba odebrána, není to příjem)
+     * smaže položku dluhu se značkou pohybu a pak spáruje splátky s dluhy téže částky.
+     */
+    private suspend fun syncRepayment(t: Transaction, old: Transaction?) {
+        val oldSource = old?.let { Repayments.source(it) }
+        val source = Repayments.source(t)
+        val existing = debts.itemsBySource(source) + (if (oldSource != null && oldSource != source) debts.itemsBySource(oldSource) else emptyList())
+        val person = t.personId?.takeIf { t.kind == TxKind.INCOME && t.amount > 0 }?.let { state.value.personById[it] }
+        if (person == null) { existing.forEach { deleteDebtItem(it) }; return }
+        val cur = state.value.accountById[t.accountId]?.currency ?: "CZK"
+        val keep = existing.firstOrNull { it.personId == person.id }
+        existing.filter { it !== keep }.forEach { deleteDebtItem(it) }
+        val item = DebtItem(id = keep?.id ?: 0, personId = person.id, direction = DebtDirection.OWED_TO_ME,
+            title = "Splátka – ${t.title}", amount = -t.amount, currency = cur, timestamp = t.timestamp,
+            note = keep?.note ?: "", tags = keep?.tags ?: "", relatedItemId = keep?.relatedItemId?.takeIf { keep.amount == -t.amount },
+            paid = keep?.paid ?: false, source = source)
+        if (keep == null || keep.copy(note = "") != item.copy(note = "")) saveDebtItem(item, emptyList())
+        pairRepayments(person.id)
+    }
+
+    /** Spáruje splátky z příjmů s dluhy osoby (stejná částka) a dluh označí jako zaplacený. */
+    suspend fun pairRepayments(personId: Long) {
+        for ((r, d) in Repayments.match(debts.itemsOfPerson(personId))) {
+            debts.updateItem(r.copy(relatedItemId = d.id))
+            saveDebtItem(d.copy(paid = true), debts.subItems(d.id))
+        }
+    }
 
     /** Odpojí pohyb od termínu plánu – termín zase čeká na potvrzení, pohyb zůstane. */
     suspend fun unlinkTransaction(t: Transaction) = txs.update(t.copy(plannedId = null, occurrenceDate = null))
 
     /** Spáruje už zapsaný pohyb s termínem plánu (termín se tím bere jako potvrzený). */
-    suspend fun linkTransaction(t: Transaction, o: Occurrence) {
-        txs.update(t.copy(plannedId = o.planned.id, occurrenceDate = o.original.toEpochDay()))
+    suspend fun linkTransaction(t: Transaction, o: Occurrence) = kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+        val payer = o.planned.payer.takeIf { o.planned.kind == TxKind.INCOME && it.isNotBlank() && t.personId == null }
+            ?.let { a -> state.value.persons.firstOrNull { it.alias == a }?.id }
+        val linked = t.copy(plannedId = o.planned.id, occurrenceDate = o.original.toEpochDay(), personId = payer ?: t.personId)
+        txs.update(linked)
+        if (payer != null) syncRepayment(linked, t)
         addShareDebts(o.planned, o.original.toEpochDay(), t.amount, t.timestamp)
     }
 
@@ -118,7 +161,10 @@ class FinanceRepository(
      * Podíly lidí na plánu: za zaplacený termín vznikne každému dluh „dluží mně“. Dluh se značkou téhož
      * termínu už existuje (opakované potvrzení, druhé zařízení) → nic. Vrací počet nových dluhů.
      */
-    suspend fun addShareDebts(p: PlannedPayment, occurrenceDate: Long, paid: Long, timestamp: Long): Int {
+    suspend fun addShareDebts(p: PlannedPayment, occurrenceDate: Long, paid: Long, timestamp: Long): Int =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { addShareDebtsNow(p, occurrenceDate, paid, timestamp) }
+
+    private suspend fun addShareDebtsNow(p: PlannedPayment, occurrenceDate: Long, paid: Long, timestamp: Long): Int {
         val shares = PlanShares.parse(p.shares)
         if (shares.isEmpty() || p.kind != TxKind.EXPENSE) return 0
         val st = state.value
@@ -135,11 +181,12 @@ class FinanceRepository(
                 timestamp = timestamp, tags = p.tags, source = source), emptyList())
             n++
         }
+        if (n > 0) shares.mapNotNull { sh -> st.persons.firstOrNull { it.alias == sh.alias }?.id }.distinct().forEach { pairRepayments(it) }
         return n
     }
 
     /** Dluhy vzniklé z termínu plánu (podíly), které ještě nikdo nezaplatil – při zrušení potvrzení se smažou. */
-    suspend fun deleteShareDebts(p: PlannedPayment, occurrenceDate: Long) {
+    suspend fun deleteShareDebts(p: PlannedPayment, occurrenceDate: Long) = kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
         val source = PlanShares.source(p, occurrenceDate)
         state.value.debtItems.filter { it.source == source && !it.paid && state.value.debtItems.none { r -> r.relatedItemId == it.id } }
             .forEach { deleteDebtItem(it) }
@@ -333,11 +380,15 @@ class FinanceRepository(
             note = listOf(p.note, extraNote).filter { it.isNotBlank() }.joinToString(" · "),
             plannedId = p.id, occurrenceDate = o.original.toEpochDay(), tags = p.tags, externalId = externalId,
             source = source,
+            personId = p.payer.takeIf { p.kind == TxKind.INCOME && it.isNotBlank() }
+                ?.let { a -> state.value.persons.firstOrNull { it.alias == a }?.id },
         )
         val items = if (p.kind == TxKind.EXPENSE) sub.map {
             TransactionItem(transactionId = 0, name = it.name, amount = it.amount, expression = it.expression)
         } else emptyList()
-        return saveTransaction(tx, items).also { addShareDebts(p, o.original.toEpochDay(), amount, timestamp) }
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+            saveTransaction(tx, items).also { addShareDebts(p, o.original.toEpochDay(), amount, timestamp) }
+        }
     }
 
     // ---- Import výpisu z banky ----

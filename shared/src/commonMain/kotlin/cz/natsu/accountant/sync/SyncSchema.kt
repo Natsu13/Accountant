@@ -20,6 +20,7 @@ object SyncSchema {
         "accounts" to mapOf("typeId" to "account_types"),
         "transactions" to mapOf(
             "accountId" to "accounts", "toAccountId" to "accounts", "categoryId" to "categories", "plannedId" to "planned",
+            "personId" to "persons",
         ),
         "transaction_items" to mapOf("transactionId" to "transactions", "categoryId" to "categories"),
         "categories" to mapOf("parentId" to "categories"),

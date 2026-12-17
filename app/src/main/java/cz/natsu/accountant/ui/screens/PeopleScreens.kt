@@ -102,7 +102,10 @@ fun PeopleScreen(nav: NavController) {
     val s = rememberSettings()
     val rates = rememberRates() ?: NoRates
     val cur = s.defaultCurrency
-    val (owedToMe, m1) = debtSum(fin.debtItems.filter { it.direction == DebtDirection.OWED_TO_ME }, cur, rates)
+    // po osobách: kdo poslal dopředu (záporný zůstatek), nesnižuje to, co dluží ostatní
+    val owedPer = fin.debtItems.filter { it.direction == DebtDirection.OWED_TO_ME }.groupBy { it.personId }.values.map { debtSum(it, cur, rates) }
+    val owedToMe = owedPer.sumOf { it.first.coerceAtLeast(0) }
+    val m1 = owedPer.flatMap { it.second }
     val (iOwe, m2) = debtSum(fin.debtItems.filter { it.direction == DebtDirection.I_OWE }, cur, rates)
     val missing = (m1 + m2).distinct()
     var query by rememberSaveable { mutableStateOf("") }
@@ -205,7 +208,10 @@ fun PeopleScreen(nav: NavController) {
                     },
                     trailingContent = {
                         Column(horizontalAlignment = Alignment.End) {
-                            if (a != 0L) MoneyText(a, cur, s.decimalComma, color = IncomeColor, prefix = "dluží mi ",
+                            if (a > 0L) MoneyText(a, cur, s.decimalComma, color = IncomeColor, prefix = "dluží mi ",
+                                style = MaterialTheme.typography.bodyMedium)
+                            // splátka přišla dřív než dluh (např. podíl na předplatném poslaný dopředu)
+                            if (a < 0L) MoneyText(-a, cur, s.decimalComma, prefix = "zaplaceno dopředu ",
                                 style = MaterialTheme.typography.bodyMedium)
                             if (b != 0L) MoneyText(b, cur, s.decimalComma, color = MaterialTheme.colorScheme.error,
                                 prefix = "dlužím ", style = MaterialTheme.typography.bodyMedium)
@@ -283,11 +289,12 @@ fun PersonScreen(nav: NavController, id: Long) {
                 Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            if (direction == DebtDirection.OWED_TO_ME) "${person.name} mi dluží" else "Dlužím osobě ${person.name}",
+                            if (direction == DebtDirection.OWED_TO_ME && sum < 0) "${person.name} má zaplaceno dopředu"
+                            else if (direction == DebtDirection.OWED_TO_ME) "${person.name} mi dluží" else "Dlužím osobě ${person.name}",
                             style = MaterialTheme.typography.labelLarge,
                         )
                         MoneyText(
-                            sum, s.defaultCurrency, s.decimalComma, style = MaterialTheme.typography.headlineMedium,
+                            if (direction == DebtDirection.OWED_TO_ME && sum < 0) -sum else sum, s.defaultCurrency, s.decimalComma, style = MaterialTheme.typography.headlineMedium,
                             color = if (direction == DebtDirection.OWED_TO_ME) IncomeColor else MaterialTheme.colorScheme.error,
                         )
                         if (missing.isNotEmpty()) Text("Bez kurzu: ${missing.joinToString()}",

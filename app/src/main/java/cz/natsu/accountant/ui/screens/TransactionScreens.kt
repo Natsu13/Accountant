@@ -39,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material.icons.filled.People
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -301,6 +302,9 @@ private fun TransactionEditor(
     var saveTemplate by remember { mutableStateOf(false) }
     // vazba na termín plánu (plán, původní datum termínu) – štítek nahoře ji ukazuje a jde odpojit
     var link by remember { mutableStateOf(existing?.plannedId?.let { it to existing.occurrenceDate }) }
+    // Příjem od osoby = splátka dluhu; u nového příjmu se nabídne podle minulých příjmů se stejným názvem
+    var personId by remember { mutableStateOf(existing?.personId ?: -1L) }
+    var personTouched by remember { mutableStateOf(existing != null) }
     var toAmount by remember {
         mutableStateOf(existing?.toAmount?.let { m ->
             Money.toInput(m, fin.accountById[existing.toAccountId]?.currency ?: "CZK", s.decimalComma)
@@ -403,7 +407,8 @@ private fun TransactionEditor(
                 Text("Nejdřív založ účet v záložce Účty.", color = MaterialTheme.colorScheme.error)
             }
             qrInfo?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
-            TxLinkChips(nav, fin, link, existing?.externalId, existing?.source ?: source, onUnlink = { link = null })
+            TxLinkChips(nav, fin, link, existing?.externalId, existing?.source ?: source, onUnlink = { link = null },
+                repayment = existing?.let { e -> fin.debtItems.firstOrNull { it.source == cz.natsu.accountant.data.Repayments.source(e) } })
             OutlinedTextField(title, { title = it }, label = { Text("Název") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             AccountDropdown(if (kind == TxKind.TRANSFER) "Z účtu" else "Účet", fin.accounts, account,
                 { accountId = it.id }, Modifier.fillMaxWidth())
@@ -420,6 +425,13 @@ private fun TransactionEditor(
             }
             if (kind == TxKind.EXPENSE || kind == TxKind.INCOME) {
                 CategoryDropdown("Kategorie", categories, category, fin, { categoryId = it.id }, Modifier.fillMaxWidth())
+            }
+            if (kind == TxKind.INCOME && fin.persons.isNotEmpty()) {
+                LaunchedEffect(title, accountId) {
+                    if (!personTouched) personId = cz.natsu.accountant.data.Repayments.guessPayer(title, accountId, fin.transactions)
+                        ?.takeIf { fin.personById[it] != null } ?: -1L
+                }
+                PayerDropdown(fin, personId, { personId = it; personTouched = true }, Modifier.fillMaxWidth())
             }
             DateField(timestamp, { timestamp = it }, Modifier.fillMaxWidth())
             OutlinedTextField(note, { note = it }, label = { Text("Poznámka") }, modifier = Modifier.fillMaxWidth())
@@ -528,6 +540,7 @@ private fun TransactionEditor(
                     // vazby ze štítků nahoře: termín plánu (jde odpojit), kód z banky a původ se zachovají
                     plannedId = link?.first, occurrenceDate = link?.second, externalId = existing?.externalId,
                     source = existing?.source ?: source,
+                    personId = personId.takeIf { kind == TxKind.INCOME && it > 0 },
                 )
                 val txItems = if (kind == TxKind.EXPENSE) items.mapIndexed { i, f ->
                     val q = cz.natsu.accountant.data.ItemNames.parseQty(f.qty)
@@ -592,13 +605,23 @@ private fun TransactionEditor(
  * a původ z oznámení banky.
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+/** „Od osoby“ u příjmu: vybraná osoba = příjem se zapíše jako splátka jejího dluhu. */
+@Composable
+internal fun PayerDropdown(fin: FinanceState, personId: Long, onSelect: (Long) -> Unit, modifier: Modifier = Modifier) {
+    val none = remember { cz.natsu.accountant.data.Person(id = -1, alias = "", name = "Nikdo – běžný příjem", color = 0xFF9E9E9E.toInt()) }
+    val persons = listOf(none) + fin.persons.filter { !it.archived || it.id == personId }
+    cz.natsu.accountant.ui.Dropdown("Od osoby – splátka dluhu", persons, fin.personById[personId] ?: none, { it.name },
+        { onSelect(it.id) }, modifier, leading = { cz.natsu.accountant.ui.ColorDot(it.color, 12.dp) })
+}
+
 @Composable
 private fun TxLinkChips(
     nav: NavController, fin: FinanceState, link: Pair<Long, Long?>?, externalId: String?, source: String?, onUnlink: () -> Unit,
+    repayment: cz.natsu.accountant.data.DebtItem? = null,
 ) {
     val plan = link?.first?.let { fin.plannedById[it] }
     val notice = source?.takeIf { it.startsWith("notice:") }?.removePrefix("notice:")
-    if (link == null && externalId == null && notice == null) return
+    if (link == null && externalId == null && notice == null && repayment == null) return
     androidx.compose.foundation.layout.FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -612,6 +635,14 @@ private fun TxLinkChips(
                 trailingIcon = {
                     Icon(Icons.Default.Close, "Odpojit od plánu", Modifier.size(18.dp).clickable(onClick = onUnlink))
                 },
+            )
+        }
+        if (repayment != null) fin.personById[repayment.personId]?.let { p ->
+            val paid = repayment.relatedItemId?.let { fin.debtItemById[it] }
+            androidx.compose.material3.AssistChip(
+                onClick = { nav.navigate(Routes.person(p.id)) },
+                label = { Text("Splátka dluhu · ${p.name}" + (paid?.let { " · za ${it.title}" } ?: "")) },
+                leadingIcon = { Icon(Icons.Default.People, null, Modifier.size(18.dp)) },
             )
         }
         if (notice != null) androidx.compose.material3.AssistChip(

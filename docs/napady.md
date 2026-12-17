@@ -9,6 +9,7 @@ které můžou tiše ztratit nebo zkreslit data, dole nové funkce.
 3. ~~Historie syncu – důvody chyb~~ (hotovo).
 4. ~~Rychlé potvrzení z oznámení~~ (hotovo): zachycená platba – Zapsat/Upravit/Zahodit, zmizí po 30 min; připomínka termínu – Zaplaceno / Jiná částka (psaní přímo v oznámení).
 5. ~~Přehled předplatného + podíly lidí~~ (hotovo): Plány → ikona Předplatné / Více; podíl osoby (částka nebo %) v editoru plánu, za potvrzený termín vznikne dluh „dluží mně“.
+5b. ~~Příjem od osoby = splátka dluhu~~ (hotovo): pole „Od osoby“ u příjmu i plánu příjmu; z oznámení/výpisu se osoba pozná podle minulých příjmů se stejným názvem; splátka se spáruje s dluhem stejné částky i když přijde dřív (předplatba).
 6. Rozpočítání účtenky (podržení položky: osoba, část, jednotka, počet).
 7. Vývoj majetku.
 

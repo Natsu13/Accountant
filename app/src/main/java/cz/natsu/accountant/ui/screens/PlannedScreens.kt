@@ -869,6 +869,7 @@ private fun PlannedEditor(nav: NavController, fin: FinanceState, existing: Plann
             }
         }
     }
+    var payerId by remember { mutableStateOf(existing?.payer?.takeIf { it.isNotBlank() }?.let { a -> fin.persons.firstOrNull { it.alias == a }?.id } ?: -1L) }
     var error by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
 
@@ -1065,6 +1066,11 @@ private fun PlannedEditor(nav: NavController, fin: FinanceState, existing: Plann
                 }
             }
 
+            if (kind == TxKind.INCOME && fin.persons.isNotEmpty()) {
+                PayerDropdown(fin, payerId, { payerId = it }, Modifier.fillMaxWidth())
+                if (payerId > 0) Text("Potvrzený termín se zapíše jako splátka dluhu – i když přijde dřív, než dluh vznikne.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             if (kind == TxKind.EXPENSE) {
                 Text("Podíly lidí – kolik ti z toho platí ostatní", style = MaterialTheme.typography.titleSmall)
                 val persons = fin.persons.filter { !it.archived || shareRows.any { r -> r.alias == it.alias } }
@@ -1128,6 +1134,7 @@ private fun PlannedEditor(nav: NavController, fin: FinanceState, existing: Plann
                     dueDateRate = dueDateRate,
                     tags = cz.natsu.accountant.data.Tags.join(listOf(tags)),
                     shares = PlanShares.format(shares.filterNotNull()),
+                    payer = if (kind == TxKind.INCOME) fin.personById[payerId]?.alias ?: "" else "",
                 )
                 val sub = subs.mapIndexed { i, f -> PlannedSubItem(plannedId = 0, name = f.name.trim(), amount = subEvals[i].minor!!, expression = f.expr) }
                 scope.launch {
