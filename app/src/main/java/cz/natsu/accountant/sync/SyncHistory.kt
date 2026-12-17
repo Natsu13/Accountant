@@ -26,7 +26,7 @@ object SyncHistory {
         for (r in runs) add(buildJsonObject {
             put("ts", r.ts); put("ms", r.durationMs); r.error?.let { put("error", it) }
             with(r.report) {
-                put("pulled", pulled); put("pushed", pushed); put("conflicts", conflicts); put("errors", errors)
+                put("pulled", pulled); put("pushed", pushed); put("conflicts", conflicts); put("errors", errors); if (merged > 0) put("merged", merged)
                 put("filesUp", filesUp); put("filesDown", filesDown)
                 put("by", JsonObject(pulledBy.mapValues { JsonPrimitive(it.value) }))
                 put("items", buildJsonArray {
@@ -45,7 +45,7 @@ object SyncHistory {
                 o.getValue("ts").jsonPrimitive.long, o["ms"]?.jsonPrimitive?.long ?: 0,
                 o["error"]?.jsonPrimitive?.content,
                 SyncEngine.Report(
-                    pulled = i("pulled"), pushed = i("pushed"), conflicts = i("conflicts"), errors = i("errors"),
+                    pulled = i("pulled"), pushed = i("pushed"), conflicts = i("conflicts"), errors = i("errors"), merged = i("merged"),
                     filesUp = i("filesUp"), filesDown = i("filesDown"),
                     pulledBy = (o["by"] as? JsonObject)?.mapValues { it.value.jsonPrimitive.int } ?: emptyMap(),
                     pulledItems = (o["items"] as? JsonArray)?.map { it.jsonObject }?.map {

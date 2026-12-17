@@ -217,6 +217,37 @@ class SyncE2ETest {
             a.str("SELECT GROUP_CONCAT(alias) FROM transactions")!!.split(',').toSet())
     }
 
+    @Test fun doubleConfirmationMerged() = runBlocking {
+        val email = "e2e-double-${UUID.randomUUID()}@test.cz"
+        val password = "heslo-double-123"
+        a.auth.register(server!!, email, password, "A")
+        val type = a.insert("account_types", "name" to "Běžný", "icon" to "bank", "fields" to "[]", "sortOrder" to 0)
+        val acc = a.insert("accounts", "alias" to "bezny", "name" to "Běžný účet", "typeId" to type, "currency" to "CZK",
+            "color" to 0, "initialBalance" to 0L, "initialExpression" to "", "inOverview" to 1, "fieldValues" to "{}",
+            "note" to "", "archived" to 0, "sortOrder" to 0, "createdAt" to 1L, "groupName" to "")
+        a.insert("planned", "alias" to "netflix", "title" to "Netflix", "kind" to "EXPENSE", "accountId" to acc,
+            "amount" to 29900L, "expression" to "", "useFormula" to 0, "startDate" to 20800L, "recurrence" to "MONTHLY",
+            "interval" to 1, "windowDays" to 0, "endType" to "NEVER", "note" to "", "active" to 1, "createdAt" to 1L)
+        a.sync()
+        b.auth.login(server, email, password, "B")
+        b.sync()
+
+        fun confirm(d: Device, amount: Long, occ: Long, note: String = "") = d.insert("transactions",
+            "alias" to "netflix_$occ", "kind" to "EXPENSE", "accountId" to d.long("SELECT id FROM accounts"),
+            "amount" to amount, "timestamp" to 1_765_000_000_000L, "title" to "Netflix", "note" to note, "expression" to "",
+            "attachments" to "", "tags" to "", "plannedId" to d.long("SELECT id FROM planned"), "occurrenceDate" to occ)
+        confirm(a, 29900L, 20800L); confirm(b, 29900L, 20800L, note = "kartou")   // stejné → sloučit, zůstane s poznámkou
+        confirm(a, 29900L, 20830L); confirm(b, 31900L, 20830L)                     // jiná částka → nechat oba
+        repeat(3) { a.sync(); b.sync() }
+
+        for (d in listOf(a, b)) {
+            assertEquals(1L, d.long("SELECT COUNT(*) FROM transactions WHERE occurrenceDate = 20800"))
+            assertEquals("kartou", d.str("SELECT note FROM transactions WHERE occurrenceDate = 20800"))
+            assertEquals(2L, d.long("SELECT COUNT(*) FROM transactions WHERE occurrenceDate = 20830"))
+            assertEquals(0L, d.long("SELECT COUNT(*) FROM sync_meta WHERE dirty = 1"))
+        }
+    }
+
     @Test fun filesUploadDownloadChangeDelete() = runBlocking {
         val email = "e2e-files-${UUID.randomUUID()}@test.cz"
         val password = "heslo-pro-soubory"

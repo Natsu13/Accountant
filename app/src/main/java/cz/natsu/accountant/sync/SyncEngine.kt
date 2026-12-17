@@ -88,6 +88,8 @@ class SyncEngine(
     data class Report(
         val pulled: Int = 0, val pushed: Int = 0, val conflicts: Int = 0, val errors: Int = 0,
         val filesUp: Int = 0, val filesDown: Int = 0,
+        /** sloučená dvojitá potvrzení stejného termínu */
+        val merged: Int = 0,
         /** stažené změny podle kolekce (tabulka, „files“, „shared“) */
         val pulledBy: Map<String, Int> = emptyMap(),
         /** stažené záznamy (nejvýš [MAX_ITEMS]) pro rozpis v historii */
@@ -178,6 +180,7 @@ class SyncEngine(
                 account.syncedTables = tables
                 if (seedOnly) dropDuplicateSeeds()
                 if (!account.seedDuplicatesCleaned) { removeExactSeedCopies(); account.seedDuplicatesCleaned = true }
+                mergeDoubleConfirmations()
                 authed { push() }
                 authed { pushFiles() }
                 if (mediaAllowed()) authed { downloadFiles() }
@@ -265,6 +268,33 @@ class SyncEngine(
                 for (id in ids) if (id != keep && !referenced(id)) codec.delete(tbl, id)
             }
         }
+    }
+
+    /**
+     * Stejný termín potvrzený na dvou místech (úplně stejně) → jeden pohyb se smaže; smazání se pošle na server.
+     * Který zůstane, rozhodne [cz.natsu.accountant.data.DoubleConfirmations] stejně na všech zařízeních.
+     */
+    private suspend fun mergeDoubleConfirmations() = db.withTransaction {
+        val rows = sql.query(
+            "SELECT t.id, m.uid, t.plannedId, t.occurrenceDate, t.kind, t.accountId, t.toAccountId, t.amount, t.toAmount, " +
+                "(SELECT COUNT(*) FROM transaction_items i WHERE i.transactionId = t.id) + " +
+                "(CASE WHEN t.receiptImage IS NOT NULL THEN 1 ELSE 0 END) + (CASE WHEN t.attachments != '' THEN 1 ELSE 0 END) + " +
+                "(CASE WHEN t.note != '' THEN 1 ELSE 0 END) + " +
+                "10 * (SELECT COUNT(*) FROM invoices v WHERE v.paymentTxId = t.id) " +
+                "FROM transactions t JOIN sync_meta m ON m.tbl = 'transactions' AND m.localId = t.id AND m.deletedAt IS NULL " +
+                "WHERE t.plannedId IS NOT NULL AND t.occurrenceDate IS NOT NULL AND EXISTS (SELECT 1 FROM transactions o " +
+                "WHERE o.id != t.id AND o.plannedId = t.plannedId AND o.occurrenceDate = t.occurrenceDate)",
+        ).use { c ->
+            buildList {
+                while (c.moveToNext()) add(cz.natsu.accountant.data.DoubleConfirmations.Row(
+                    c.getLong(0), c.getString(1), c.getLong(2), c.getLong(3), c.getString(4), c.getLong(5),
+                    if (c.isNull(6)) null else c.getLong(6), c.getLong(7), if (c.isNull(8)) null else c.getLong(8), c.getInt(9),
+                ))
+            }
+        }
+        val remove = cz.natsu.accountant.data.DoubleConfirmations.toRemove(rows)
+        remove.forEach { codec.delete("transactions", it) }
+        if (remove.isNotEmpty()) report = report.copy(merged = report.merged + remove.size)
     }
 
     // ---------- tokeny ----------

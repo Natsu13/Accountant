@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MergeType
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Visibility
@@ -166,7 +167,7 @@ private fun SyncRunItem(run: cz.natsu.accountant.sync.SyncRun, engine: SyncEngin
         }
     }
     val failed = run.error != null
-    val nothing = r.pulled + r.pushed + r.filesUp + r.filesDown == 0
+    val nothing = r.pulled + r.pushed + r.filesUp + r.filesDown + r.merged == 0
     val (statusIcon, statusColor) = when {
         failed -> Icons.Default.ErrorOutline to cs.error
         nothing -> Icons.Default.CloudDone to cs.outline
@@ -200,6 +201,7 @@ private fun SyncRunItem(run: cz.natsu.accountant.sync.SyncRun, engine: SyncEngin
                 if (r.filesDown > 0) CountPill(Icons.Default.AttachFile, "↓ ${r.filesDown}", cs.tertiaryContainer, cs.onTertiaryContainer)
                 if (r.filesUp > 0) CountPill(Icons.Default.AttachFile, "↑ ${r.filesUp}", cs.tertiaryContainer, cs.onTertiaryContainer)
                 if (r.conflicts > 0) CountPill(Icons.Default.Warning, "${r.conflicts} konfliktů", cs.errorContainer, cs.onErrorContainer)
+                if (r.merged > 0) CountPill(Icons.Default.MergeType, "${r.merged} sloučeno", cs.secondaryContainer, cs.onSecondaryContainer)
                 if (r.errors > 0) CountPill(Icons.Default.ErrorOutline, "${r.errors} chyb", cs.errorContainer, cs.onErrorContainer)
             }
             // co se stáhlo: skupiny s ikonou a počtem
