@@ -32,6 +32,11 @@ object SyncHistory {
                 put("items", buildJsonArray {
                     for (i in pulledItems) add(buildJsonObject { put("c", i.collection); put("u", i.uid); if (i.deleted) put("d", true) })
                 })
+                if (errorItems.isNotEmpty()) put("errs", buildJsonArray {
+                    for (e in errorItems) add(buildJsonObject {
+                        put("c", e.collection); put("u", e.uid); put("r", e.reason); e.title?.let { put("t", it) }
+                    })
+                })
             }
         })
     }.toString()
@@ -51,6 +56,10 @@ object SyncHistory {
                     pulledItems = (o["items"] as? JsonArray)?.map { it.jsonObject }?.map {
                         SyncEngine.SyncItem(it.getValue("c").jsonPrimitive.content, it.getValue("u").jsonPrimitive.content,
                             it["d"]?.jsonPrimitive?.content == "true")
+                    } ?: emptyList(),
+                    errorItems = (o["errs"] as? JsonArray)?.map { it.jsonObject }?.map {
+                        SyncEngine.SyncError(it.getValue("c").jsonPrimitive.content, it.getValue("u").jsonPrimitive.content,
+                            it.getValue("r").jsonPrimitive.content, it["t"]?.jsonPrimitive?.content)
                     } ?: emptyList(),
                 ),
             )

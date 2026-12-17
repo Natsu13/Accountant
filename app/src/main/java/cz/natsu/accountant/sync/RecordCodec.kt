@@ -131,6 +131,9 @@ class RecordCodec(private val db: SupportSQLiteDatabase, private val receiptsDir
      * se dočasně vynechá a vrátí se v [unresolved] — doplní se druhým průchodem.
      * Vrací lokální id, nebo null, když řádek nejde zapsat (chybí povinný rodič).
      */
+    /** Hláška poslední chyby [write] (pro důvod v historii syncu). */
+    var lastError: String? = null
+
     fun write(r: Record, unresolved: MutableList<Pair<Record, Long>>): Long? {
         val cols = columnsOf(r.table)
         val cv = ContentValues()
@@ -163,6 +166,7 @@ class RecordCodec(private val db: SupportSQLiteDatabase, private val receiptsDir
                 newId
             }
         } catch (e: android.database.sqlite.SQLiteConstraintException) {
+            lastError = e.message
             return null // např. chybí povinný rodič (smazaný na serveru)
         }
         if (missing) unresolved += r to id

@@ -90,11 +90,27 @@ class SyncEngine(
         val filesUp: Int = 0, val filesDown: Int = 0,
         /** sloučená dvojitá potvrzení stejného termínu */
         val merged: Int = 0,
+        /** záznamy, které se nepodařilo zapsat nebo odeslat, s důvodem (nejvýš [MAX_ITEMS]) */
+        val errorItems: List<SyncError> = emptyList(),
         /** stažené změny podle kolekce (tabulka, „files“, „shared“) */
         val pulledBy: Map<String, Int> = emptyMap(),
         /** stažené záznamy (nejvýš [MAX_ITEMS]) pro rozpis v historii */
         val pulledItems: List<SyncItem> = emptyList(),
     )
+
+    /** Chyba u jednoho záznamu: kolekce, uid, srozumitelný důvod a název záznamu (je-li znám). */
+    data class SyncError(val collection: String, val uid: String, val reason: String, val title: String? = null)
+
+    private fun fail(collection: String, uid: String, reason: String, title: String? = null) {
+        report = report.copy(
+            errors = report.errors + 1,
+            errorItems = if (report.errorItems.size >= MAX_ITEMS) report.errorItems
+                else report.errorItems + SyncError(collection, uid, reason, title),
+        )
+    }
+
+    private fun fail(ch: SyncApi.Change, e: Exception) =
+        fail(ch.collection, ch.uid, cz.natsu.accountant.sync.SyncErrors.reason(e.message, e.javaClass.simpleName))
 
     /** Stažený záznam: kolekce, uid a jestli šlo o smazání. */
     data class SyncItem(val collection: String, val uid: String, val deleted: Boolean)
@@ -366,7 +382,7 @@ class SyncEngine(
                     applyOne(ch, unresolved)
                 } catch (e: Exception) {
                     if (e is kotlinx.coroutines.CancellationException) throw e
-                    report = report.copy(errors = report.errors + 1)
+                    fail(ch, e)
                 }
             }
             for ((r, id) in unresolved) codec.fixRefs(r, id)
@@ -392,7 +408,7 @@ class SyncEngine(
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                report = report.copy(errors = report.errors + 1)
+                fail(ch, e)
             }
         }
     }
@@ -408,7 +424,7 @@ class SyncEngine(
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                report = report.copy(errors = report.errors + 1)
+                fail(ch, e)
             }
         }
     }
@@ -440,7 +456,7 @@ class SyncEngine(
                     if (e.code == "files_disabled") return
                     // příliš velký soubor nebo plná kvóta: ostatní soubory i data pokračují
                     if (e.status != 413) throw e
-                    report = report.copy(errors = report.errors + 1)
+                    fail(FileSync.COLLECTION, u.uid, "soubor ${u.file.name} je moc velký nebo je na serveru plná kvóta")
                     continue
                 }
                 (onServer as MutableSet).add(fid)
@@ -541,7 +557,10 @@ class SyncEngine(
 
     private fun writeClean(r: RecordCodec.Record, seq: Long, json: String, unresolved: MutableList<Pair<RecordCodec.Record, Long>>) {
         if (codec.write(r, unresolved) == null) {
-            report = report.copy(errors = report.errors + 1)
+            val title = listOf("title", "name", "alias", "number").firstNotNullOfOrNull { k ->
+                (r.fields[k] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
+            }
+            fail(r.table, r.uid, cz.natsu.accountant.sync.SyncErrors.reason(codec.lastError), title)
             return
         }
         clean(r.uid, seq, json)

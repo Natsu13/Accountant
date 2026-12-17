@@ -4,9 +4,9 @@ Sepsáno 17. 12. 2026 po opravách potvrzování plánů a dolní lišty. Seřaz
 které můžou tiše ztratit nebo zkreslit data, dole nové funkce.
 
 ## Pořadí (domluveno 17. 12. 2026)
-1. Vazba pohyb ↔ termín: zrušit potvrzení, spárovat s existujícím pohybem, štítky v editoru (plán, kód banky, oznámení).
-2. Automatické sloučení úplně stejných dvojitých potvrzení.
-3. Historie syncu – důvody chyb.
+1. ~~Vazba pohyb ↔ termín~~ (hotovo `6097d99`): zrušit potvrzení, spárovat s existujícím pohybem, štítky v editoru (plán, kód banky, oznámení).
+2. ~~Automatické sloučení úplně stejných dvojitých potvrzení~~ (hotovo `95a0d4a`).
+3. ~~Historie syncu – důvody chyb~~ (hotovo).
 4. Rychlé potvrzení z oznámení (splatnost i zachycená platba, mizí po 30 min).
 5. Přehled předplatného + podíly lidí na předplatném.
 6. Rozpočítání účtenky (podržení položky: osoba, část, jednotka, počet).

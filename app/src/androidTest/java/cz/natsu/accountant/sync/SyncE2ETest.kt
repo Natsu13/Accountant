@@ -248,6 +248,31 @@ class SyncE2ETest {
         }
     }
 
+    /** Chyba zápisu má v historii důvod a název (kolize výjimky termínu – zatím neřešená, viz napady.md). */
+    @Test fun errorReasonRecorded() = runBlocking {
+        val email = "e2e-err-${UUID.randomUUID()}@test.cz"
+        val password = "heslo-err-123"
+        a.auth.register(server!!, email, password, "A")
+        val type = a.insert("account_types", "name" to "Běžný", "icon" to "bank", "fields" to "[]", "sortOrder" to 0)
+        val acc = a.insert("accounts", "alias" to "bezny", "name" to "Běžný účet", "typeId" to type, "currency" to "CZK",
+            "color" to 0, "initialBalance" to 0L, "initialExpression" to "", "inOverview" to 1, "fieldValues" to "{}",
+            "note" to "", "archived" to 0, "sortOrder" to 0, "createdAt" to 1L, "groupName" to "")
+        a.insert("planned", "alias" to "najem", "title" to "Nájem", "kind" to "EXPENSE", "accountId" to acc,
+            "amount" to 1500000L, "expression" to "", "useFormula" to 0, "startDate" to 20800L, "recurrence" to "MONTHLY",
+            "interval" to 1, "windowDays" to 0, "endType" to "NEVER", "note" to "", "active" to 1, "createdAt" to 1L)
+        a.sync()
+        b.auth.login(server, email, password, "B")
+        b.sync()
+        for (d in listOf(a, b)) d.insert("planned_exceptions", "plannedId" to d.long("SELECT id FROM planned"),
+            "occurrenceDate" to 20830L, "skip" to 1)
+        a.sync()
+        val r = b.sync()
+        assertTrue(r.errors >= 1)
+        val e = r.errorItems.first()
+        assertEquals("planned_exceptions", e.collection)
+        assertTrue(e.reason, e.reason.startsWith("záznam se stejným klíčem už v telefonu je"))
+    }
+
     @Test fun filesUploadDownloadChangeDelete() = runBlocking {
         val email = "e2e-files-${UUID.randomUUID()}@test.cz"
         val password = "heslo-pro-soubory"

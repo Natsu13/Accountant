@@ -213,6 +213,23 @@ private fun SyncRunItem(run: cz.natsu.accountant.sync.SyncRun, engine: SyncEngin
             ) {
                 for ((g, n) in byGroup) CountPill(syncGroupIcon(g), "$g $n", cs.surfaceVariant, cs.onSurfaceVariant, small = true)
             }
+            // chyby u jednotlivých záznamů: co a proč (bez rozbalení, bývá jich málo)
+            if (r.errorItems.isNotEmpty()) Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                var allErrors by remember(run.ts) { mutableStateOf(false) }
+                for (e in if (allErrors) r.errorItems else r.errorItems.take(5)) Row(verticalAlignment = Alignment.Top) {
+                    Icon(Icons.Default.ErrorOutline, null, Modifier.padding(top = 2.dp).size(16.dp), tint = cs.error)
+                    Column(Modifier.padding(start = 6.dp)) {
+                        Text(cz.natsu.accountant.ui.syncGroupLabel(e.collection).replaceFirstChar { it.uppercase() } +
+                            (e.title?.let { " · $it" } ?: ""), style = MaterialTheme.typography.labelLarge)
+                        Text(e.reason, style = MaterialTheme.typography.bodySmall, color = cs.error)
+                    }
+                }
+                if (r.errorItems.size > 5 && !allErrors) TextButton(onClick = { allErrors = true }) {
+                    Text("Zobrazit všech ${r.errorItems.size}")
+                }
+                if (r.errors > r.errorItems.size) Text("…a další (${r.errors - r.errorItems.size}) bez uloženého důvodu",
+                    style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            }
             run.error?.let {
                 Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Warning, null, Modifier.size(16.dp), tint = cs.error)
