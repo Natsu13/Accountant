@@ -49,10 +49,24 @@ s možností odpojit by zabránil podobným překvapením.
 
 ## 3. Nové funkce
 
-- **Automatický import z banky přes API:** Fio má veřejné API s tokenem – stahovat pohyby samo (denně
-  na pozadí) a párovat stejně jako import výpisu. Token jen v šifrovaném úložišti.
-- **Čtení bankovních oznámení:** volitelný NotificationListener pro aplikace bank (platba kartou → návrh
-  pohybu s částkou a obchodem, potvrdit jedním klepnutím).
+Seřazeno podle užitku. Banka je Air Bank (bez veřejného API), proto je nahoře čtení oznámení a import výpisu,
+API jiných bank až na konci.
+
+- ~~**Čtení oznámení Air Bank**~~ – hotovo (Nastavení → Platby z oznámení Air Bank). Rozbor textu je odhad,
+  doladit podle skutečných oznámení (jsou vidět v „Poslední zachycená oznámení“).
+- **Rozpočítání účtenky mezi lidi:** u položek účtenky vybrat osobu nebo „napůl“ → rovnou vznikne dluh
+  (účtenky po položkách i dluhy už existují, chybí propojení).
+- **Měsíční uzávěrka:** 1. den v měsíci průvodce – pohyby bez kategorie, nepotvrzené termíny, překročené
+  rozpočty, kontrola zůstatku proti bance; na konci shrnutí měsíce.
+- **Osobní inflace:** z cen na účtenkách spočítat meziroční zdražení vlastního košíku a porovnat s inflací ČSÚ.
+- **Výlety a projekty:** štítek s rozpočtem a měnou (např. „Chorvatsko 2027“); během cesty kolik zbývá,
+  na konci přehled za co.
+- **Upozornění na neobvyklé:** zdražení předplatného, stejná platba dvakrát, útrata v kategorii výrazně
+  nad průměrem.
+- **Rychlé zadání:** dlaždice v rychlém nastavení Androidu – napíšeš „oběd 150“ a zapíše se výdaj se
+  správnou kategorií.
+- **Roční přehled:** stránka na konci roku (největší výdaje, top obchody, vývoj majetku, ušetřeno) –
+  rozšíření měsíčního přehledu.
 - **Vývoj majetku:** graf součtu všech účtů v čase (čisté jmění) včetně dluhů od lidí.
 - **Záruky a doklady:** u položky účtenky datum konce záruky a upozornění před koncem; hledání „kde mám účtenku
   od pračky“.
@@ -62,6 +76,8 @@ s možností odpojit by zabránil podobným překvapením.
   (server už umí víc uživatelů; chybí sdílený trezor a práva).
 - **Scénáře výhledu:** „co když“ – dočasně přidat plánovanou platbu nebo výpadek příjmu a vidět dopad na výhled
   bez zápisu do dat.
+- **Volitelně – API jiných bank:** automatické stahování pohybů tam, kde banka má API (Fio s tokenem,
+  případně PSD2 agregátor). Pro Air Bank zatím nejde; nízká priorita.
 
 ## 4. Technické
 

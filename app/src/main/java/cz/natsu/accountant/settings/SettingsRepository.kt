@@ -69,8 +69,8 @@ data class AppSettings(
         }
 }
 
-class SettingsRepository(context: Context) {
-    private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+class SettingsRepository(context: Context, prefsName: String = "settings") {
+    private val prefs = context.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
     private val _settings = MutableStateFlow(read())
     val settings: StateFlow<AppSettings> = _settings.asStateFlow()
 

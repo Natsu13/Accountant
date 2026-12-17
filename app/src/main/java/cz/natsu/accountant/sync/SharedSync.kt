@@ -16,13 +16,20 @@ import kotlinx.serialization.json.Json
  * Lokální změna = aktuální hodnota se liší od základu (poslední verze ze serveru).
  * Nastavení jen pro toto zařízení (ikona, zámek, motiv, Wi-Fi…) se neposílají.
  */
-class SharedSync(private val context: Context, private val settings: SettingsRepository) {
+class SharedSync(
+    private val context: Context, private val settings: SettingsRepository,
+    private val bankNotices: cz.natsu.accountant.notify.BankNoticeStore? = null,
+    /** Jiný název jen v testech (dvě „zařízení“ v jednom procesu). */
+    prefsName: String = "sync_shared",
+) {
 
     companion object {
         const val COLLECTION = "shared"
         const val SETTINGS_UID = "00000000-0000-4000-8000-000000000001"
         const val ALIASES_UID = "00000000-0000-4000-8000-000000000002"
-        val UIDS = listOf(SETTINGS_UID, ALIASES_UID)
+        /** Párování z notifikací: banky, pravidla účtů, slova. */
+        const val BANK_NOTICES_UID = "00000000-0000-4000-8000-000000000003"
+        val UIDS = listOf(SETTINGS_UID, ALIASES_UID, BANK_NOTICES_UID)
 
         /** Klíče nastavení společné pro všechna zařízení (viz docs/sync-design.md). */
         val SHARED_KEYS = listOf(
@@ -33,7 +40,7 @@ class SharedSync(private val context: Context, private val settings: SettingsRep
         private const val ALIAS_KEY = "aliases"
     }
 
-    private val prefs = context.getSharedPreferences("sync_shared", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
 
     fun seq(uid: String) = prefs.getLong("$uid.seq", 0)
     private fun base(uid: String): Map<String, JsonElement>? =
@@ -75,6 +82,7 @@ class SharedSync(private val context: Context, private val settings: SettingsRep
                 else v?.let(::JsonPrimitive) ?: JsonNull
             }
         }
+        BANK_NOTICES_UID -> bankNotices?.syncFields(uidOf).orEmpty().mapValues { (_, v) -> v?.let(::JsonPrimitive) ?: JsonNull }
         else -> context.getSharedPreferences(ALIAS_PREFS, Context.MODE_PRIVATE).getStringSet(ALIAS_KEY, emptySet())!!
             .mapNotNull { e -> e.split('\t', limit = 2).takeIf { it.size == 2 } }
             .associate { it[0] to JsonPrimitive(it[1]) }
@@ -92,6 +100,8 @@ class SharedSync(private val context: Context, private val settings: SettingsRep
                 }
                 SettingsRepository.fromMap(m)
             }
+            BANK_NOTICES_UID -> bankNotices?.applySync(
+                fields.mapValues { (_, v) -> (v as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content }, idOf)
             else -> context.getSharedPreferences(ALIAS_PREFS, Context.MODE_PRIVATE).edit()
                 .putStringSet(ALIAS_KEY, fields.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.content?.let { "$k\t$it" } }.toSet())
                 .apply()

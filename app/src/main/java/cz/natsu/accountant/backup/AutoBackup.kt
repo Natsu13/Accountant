@@ -90,7 +90,7 @@ class AutoBackup(private val context: Context) {
         val existing = list()
         existing.firstOrNull { it.name == name }?.let { delete(it) }
         withContext(Dispatchers.IO) {
-            create(name).use { container.backup.exportZip(SettingsRepository.toMap(settings()), it) }
+            create(name).use { container.backup.exportZip(container.backupSettings(), it) }
         }
         val after = list()
         after.drop(KEEP).forEach { delete(it) }

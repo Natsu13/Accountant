@@ -214,6 +214,7 @@ fun HomeScreen(nav: NavController) {
         val colPx = with(density) { ((maxWidth - 24.dp - GAP * 3) / 4).toPx() }
         val rowPx = with(density) { ROW.toPx() }
         val gapPx = with(density) { GAP.toPx() }
+        val hasNotices = LocalContainer.current.bankNotices.pending.collectAsStateWithLifecycle().value.isNotEmpty()
         LazyVerticalGrid(
             columns = GridCells.Fixed(4),
             state = gridState,
@@ -227,6 +228,7 @@ fun HomeScreen(nav: NavController) {
                     onDelete = if (boards.size > 1) ({ deletingBoard = true }) else null)
             }
             if (!editing) item(key = "rates", span = { GridItemSpan(4) }) { StaleRatesBar() }
+            if (!editing && hasNotices) item(key = "bank_notices", span = { GridItemSpan(4) }) { BankNoticesCard(nav) }
             if (editing) item(key = "hint", span = { GridItemSpan(4) }) {
                 Text("Táhni za úchyt nahoře pro přesun, za kuličku vpravo dole pro velikost.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -188,19 +188,31 @@ fun TransactionsScreen(nav: NavController) {
 @Composable
 fun TransactionEditScreen(
     nav: NavController, id: Long, presetAccount: Long,
-    presetKind: String = "", templateId: Long = 0, start: String = "",
+    presetKind: String = "", templateId: Long = 0, start: String = "", notice: String = "",
 ) {
     val fin = rememberFinance()
     val s = rememberSettings()
+    val container = LocalContainer.current
     if (!fin.loaded) {
         AppScaffold(title = "Pohyb", onBack = { nav.popBackStack() }) { Loading() }
         return
     }
     val existing = fin.transactions.firstOrNull { it.id == id }
     // Šablona (rychlá platba) nebo aspoň předvolený typ – jen u nového pohybu
-    val preset = if (existing != null) null else s.quick.template(templateId)
+    val fromNotice = container.bankNotices.get(notice)?.takeIf { existing == null }
+    val preset = if (existing != null) null else fromNotice?.let { p ->
+        // návrh z oznámení banky: částka v měně platby (cizí se v editoru přepočte), kategorie podle obchodníka
+        val kind = if (p.income) TxKind.INCOME else TxKind.EXPENSE
+        val title = cz.natsu.accountant.notify.BankNoticeFlow.title(p)
+        val accId = container.bankNotices.accountOf(p)
+        val accCur = fin.accountById[accId]?.currency
+        QuickTemplate(0, "", kind = kind.name, title = title, accountId = accId,
+            amount = cz.natsu.accountant.money.Money.toInput(p.amount, p.currency, s.decimalComma) + if (p.currency != accCur) " ${p.currency}" else "",
+            categoryId = cz.natsu.accountant.notify.BankNoticeFlow.categoryFor(fin, kind, title) ?: -1, note = "z oznámení banky")
+    } ?: s.quick.template(templateId)
         ?: presetKind.takeIf { k -> TxKind.entries.any { it.name == k } }?.let { QuickTemplate(0, "", kind = it) }
-    TransactionEditor(nav, fin, existing, presetAccount, preset, if (existing == null) start else "")
+    TransactionEditor(nav, fin, existing, presetAccount, preset, if (existing == null) start else "",
+        onSaved = { if (fromNotice != null) cz.natsu.accountant.notify.BankNoticeFlow.dismiss(container, fromNotice.id) })
 }
 
 private class ItemForm(name: String, expr: String, val box: String? = null, qty: String = "") {
@@ -255,7 +267,7 @@ private val NO_CATEGORY = Category(id = -1, name = "Bez kategorie", color = 0xFF
 @Composable
 private fun TransactionEditor(
     nav: NavController, fin: FinanceState, existing: Transaction?, presetAccount: Long,
-    preset: QuickTemplate? = null, start: String = "",
+    preset: QuickTemplate? = null, start: String = "", onSaved: () -> Unit = {},
 ) {
     val container = LocalContainer.current
     val repo = container.finance
@@ -515,6 +527,7 @@ private fun TransactionEditor(
                 scope.launch {
                     try {
                         repo.saveTransaction(tx, txItems)
+                        onSaved()
                         // Výdaj v kategorii s rozpočtem: hned zkontrolovat čerpání
                         if (tx.kind == TxKind.EXPENSE && tx.categoryId != null) {
                             val c = fin.categoryById[tx.categoryId]

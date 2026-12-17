@@ -12,6 +12,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
@@ -28,14 +29,17 @@ class SyncE2ETest {
     private val ctx = InstrumentationRegistry.getInstrumentation().targetContext
     private val server = InstrumentationRegistry.getArguments().getString("syncServer")
 
-    private inner class Device(name: String) {
+    private inner class Device(name: String, withShared: Boolean = false) {
         val db: AppDatabase = Room.inMemoryDatabaseBuilder(ctx, AppDatabase::class.java)
             .addCallback(object : RoomDatabase.Callback() {
                 override fun onCreate(db: SupportSQLiteDatabase) = SyncMeta.install(db)
             }).build()
         val account = SyncAccount(ctx, "sync_test_$name").also { it.clear() }
         val dir = File(ctx.cacheDir, "sync_test_$name").apply { deleteRecursively(); mkdirs() }
-        val engine = SyncEngine(db, account, dir)
+        val settings = cz.natsu.accountant.settings.SettingsRepository(ctx, "sync_test_settings_$name").also { it.replaceAll(emptyMap()) }
+        val notices = cz.natsu.accountant.notify.BankNoticeStore(ctx, "sync_test_notices_$name").also { it.update { cz.natsu.accountant.notify.NoticeConfig() } }
+        val shared = SharedSync(ctx, settings, notices, "sync_test_shared_$name").also { it.reset() }
+        val engine = SyncEngine(db, account, dir, shared = shared.takeIf { withShared })
         val auth = SyncAuth(account)
         val sql get() = db.openHelper.writableDatabase
 
@@ -141,6 +145,50 @@ class SyncE2ETest {
     }
 
     /** Obě zařízení zapíšou pohyb se stejným ID (alias): nic se neztratí a ID se na obou shodnou. */
+    /** Nastavení párování z notifikací (banky, pravidla účtů, slova) mezi zařízeními, účty přes uid. */
+    @Test fun bankNoticeSettings() = runBlocking {
+        a.db.close(); b.db.close()
+        a = Device("na", withShared = true); b = Device("nb", withShared = true)
+        val email = "e2e-notices-${UUID.randomUUID()}@test.cz"
+        val password = "heslo-notices-123"
+        a.auth.register(server!!, email, password, "A")
+        val type = a.insert("account_types", "name" to "Běžný", "icon" to "bank", "fields" to "[]", "sortOrder" to 0)
+        fun acc(d: Device, alias: String, t: Long) = d.insert("accounts", "alias" to alias, "name" to alias, "typeId" to t, "currency" to "CZK",
+            "color" to 0, "initialBalance" to 0L, "initialExpression" to "", "inOverview" to 1, "fieldValues" to "{}",
+            "note" to "", "archived" to 0, "sortOrder" to 0, "createdAt" to 1L, "groupName" to "")
+        // na B jiná lokální id: nejdřív vlastní účet, pak stažené
+        val bType = b.insert("account_types", "name" to "Jiný", "icon" to "bank", "fields" to "[]", "sortOrder" to 0)
+        acc(b, "jen_b", bType)
+        val main = acc(a, "hlavni", type)
+        val saving = acc(a, "sporeni", type)
+        val words = cz.natsu.accountant.bank.NoticeWords.DEFAULT.let { it.with(cz.natsu.accountant.bank.WordKind.INCOME, it.income + "dobropis") }
+        a.notices.update {
+            it.copy(account = main, banks = setOf("airbank", "fio"), words = words,
+                rules = listOf(cz.natsu.accountant.notify.AccountRule(saving, "Spoření", "fio")))
+        }
+        a.sync()
+        b.auth.login(server, email, password, "B")
+        b.sync()
+
+        val bMain = b.long("SELECT id FROM accounts WHERE alias = 'hlavni'")
+        val bSaving = b.long("SELECT id FROM accounts WHERE alias = 'sporeni'")
+        assertTrue(bSaving != saving || bMain != main)
+        val cb = b.notices.config.value
+        assertEquals(bMain, cb.account)
+        assertEquals(setOf("airbank", "fio"), cb.banks)
+        assertEquals(listOf(cz.natsu.accountant.notify.AccountRule(bSaving, "Spoření", "fio")), cb.rules)
+        assertTrue("dobropis" in cb.words.income)
+        assertEquals(bSaving, b.notices.accountFor("fio", "Příjem na Spoření"))
+
+        // změna na B se vrátí na A
+        b.notices.setEnabled("csas", true)
+        b.sync()
+        a.sync()
+        assertEquals(setOf("airbank", "fio", "csas"), a.notices.config.value.banks)
+        assertEquals(main, a.notices.config.value.account)
+        assertEquals(saving, a.notices.config.value.rules.single().accountId)
+    }
+
     @Test fun sameAliasOnTwoDevices() = runBlocking {
         val email = "e2e-alias-${UUID.randomUUID()}@test.cz"
         val password = "heslo-alias-123"

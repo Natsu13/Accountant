@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Category
@@ -279,6 +280,10 @@ fun SettingsScreen(nav: NavController) {
                 Icon(Icons.Default.Bolt, null)
                 Text("  Lišta přehledu a rychlé akce")
             }
+            OutlinedButton(onClick = { nav.navigate(Routes.BANK_NOTICES) }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.NotificationsActive, null)
+                Text("  Párování z notifikací")
+            }
             Dropdown(
                 "Výchozí měna", currencies, s.defaultCurrency, { "$it (${Currencies.symbol(it)})" },
                 { c -> container.settings.update { it.copy(defaultCurrency = c) } }, Modifier.fillMaxWidth(),
@@ -415,7 +420,7 @@ fun BackupScreen(nav: NavController) {
             message = try {
                 withContext(Dispatchers.IO) {
                     context.contentResolver.openOutputStream(uri, "wt")!!.use {
-                        container.backup.exportZip(SettingsRepository.toMap(container.settings.settings.value), it)
+                        container.backup.exportZip(container.backupSettings(), it)
                     }
                 }
                 "Exportováno."
@@ -475,7 +480,7 @@ fun BackupScreen(nav: NavController) {
                 scope.launch {
                     message = try {
                         container.backup.restore(b)
-                        if (b.data.settings.isNotEmpty()) container.settings.replaceAll(b.data.settings)
+                        if (b.data.settings.isNotEmpty()) container.restoreSettings(b.data.settings)
                         "Importováno: ${b.summary}."
                     } catch (e: Exception) {
                         "Import se nepovedl, data zůstala beze změny: ${e.message}"

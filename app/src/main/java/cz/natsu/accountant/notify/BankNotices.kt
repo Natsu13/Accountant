@@ -1,0 +1,208 @@
+package cz.natsu.accountant.notify
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
+import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import cz.natsu.accountant.AccountantApp
+import cz.natsu.accountant.AppContainer
+import cz.natsu.accountant.MainActivity
+import cz.natsu.accountant.R
+import cz.natsu.accountant.bank.BankNotices
+import cz.natsu.accountant.bank.BankProfile
+import cz.natsu.accountant.bank.BankProfiles
+import cz.natsu.accountant.calc.CalcContext
+import cz.natsu.accountant.data.FinanceState
+import cz.natsu.accountant.data.Ledger
+import cz.natsu.accountant.data.Occurrence
+import cz.natsu.accountant.data.Occurrences
+import cz.natsu.accountant.data.Transaction
+import cz.natsu.accountant.data.TxKind
+import cz.natsu.accountant.money.Money
+import cz.natsu.accountant.ui.screens.formulaAmount
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.time.LocalDate
+import java.time.ZoneId
+
+/**
+ * Oznámení ze zapnuté banky → návrh pohybu. Zpracuje se jen s účtem (Nastavení → Párování z notifikací)
+ * a s povoleným přístupem k oznámením. Návrh se ukáže na Přehledu a jako vlastní oznámení s tlačítkem „Zapsat“.
+ */
+class BankNotificationListener : NotificationListenerService() {
+    override fun onNotificationPosted(sbn: StatusBarNotification) {
+        // ladicí build bere i oznámení z `adb shell cmd notification post` (test bez bankovní aplikace)
+        val debugShell = sbn.packageName == "com.android.shell" &&
+            (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        val profile = (applicationContext as AccountantApp).container.bankNotices.profileFor(sbn.packageName)
+            ?: (if (debugShell) BankProfiles.custom("adb", "Test (adb)") else return)
+        val ex = sbn.notification.extras
+        val title = ex.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString().orEmpty()
+        val text = (ex.getCharSequence(android.app.Notification.EXTRA_BIG_TEXT) ?: ex.getCharSequence(android.app.Notification.EXTRA_TEXT))
+            ?.toString().orEmpty()
+        if (title.isBlank() && text.isBlank()) return
+        BankNoticeFlow.received(applicationContext, profile, title, text, sbn.postTime, sbn.packageName)
+    }
+}
+
+object BankNoticeFlow {
+    private const val CHANNEL = "bank_notices"
+    const val ACTION_RECORD = "cz.natsu.accountant.BANK_NOTICE_RECORD"
+    const val ACTION_DISMISS = "cz.natsu.accountant.BANK_NOTICE_DISMISS"
+    const val EXTRA_ID = "id"
+
+    private fun container(ctx: Context) = (ctx.applicationContext as AccountantApp).container
+
+    /** Má aplikace přístup k oznámením? */
+    fun hasAccess(ctx: Context): Boolean {
+        val flat = Settings.Secure.getString(ctx.contentResolver, "enabled_notification_listeners").orEmpty()
+        val me = ComponentName(ctx, BankNotificationListener::class.java)
+        return flat.split(':').any { ComponentName.unflattenFromString(it) == me }
+    }
+
+    fun accessSettingsIntent() = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    /** Zpracuje text oznámení z banky (volá listener; jde použít i z testu). */
+    fun received(ctx: Context, bank: BankProfile, title: String, text: String, ts: Long, pkg: String = "") {
+        val c = container(ctx)
+        val n = BankNotices.parse(title, text, bank, c.bankNotices.words)
+        c.bankNotices.addRaw(RawNotice(ts, title, text, n != null, bank.name, pkg))
+        val accId = c.bankNotices.accountFor(bank.id, "$title\n$text")
+        if (n == null || accId == 0L) return
+        val p = PendingNotice("$ts-${(title + text).hashCode()}", ts, n.amount, n.currency, n.income, n.merchant,
+            "$title\n$text".trim(), accId, bank.name)
+        if (!c.bankNotices.add(p)) return
+        c.scope.launch {
+            val fin = c.finance.state.first { it.loaded }
+            showNotification(ctx, p, describe(c, fin, p))
+        }
+    }
+
+    /** Krátký popis, co se zapíše: „Potvrdí plán Nájem“ / „Výdaj · Potraviny“. */
+    fun describe(c: AppContainer, fin: FinanceState, p: PendingNotice): String {
+        match(c, fin, p)?.let { return "Potvrdí plán: ${it.planned.title}" }
+        val kind = if (p.income) TxKind.INCOME else TxKind.EXPENSE
+        val cat = categoryFor(fin, kind, title(p))?.let { fin.categoryById[it]?.name }
+        return listOfNotNull(kind.label, cat).joinToString(" · ")
+    }
+
+    fun title(p: PendingNotice) = p.merchant.ifBlank { if (p.income) "Příchozí platba" else "Platba kartou" }
+
+    private fun day(ts: Long) = java.time.Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault()).toLocalDate()
+
+    /** Částka v měně účtu (cizí měna přepočtená dnešním kurzem ČNB); null = kurz chybí. */
+    fun amountIn(c: AppContainer, p: PendingNotice, currency: String): Long? {
+        if (p.currency == currency) return p.amount
+        val r = c.rates.provider
+        val from = r.czkPerUnit(p.currency)?.toString()?.toBigDecimal() ?: return null
+        val to = r.czkPerUnit(currency)?.toString()?.toBigDecimal() ?: return null
+        return BigDecimal(p.amount).multiply(from).divide(to, 0, RoundingMode.HALF_UP).toLong()
+    }
+
+    fun match(c: AppContainer, fin: FinanceState, p: PendingNotice): Occurrence? {
+        val accId = c.bankNotices.accountOf(p)
+        val cur = fin.accountById[accId]?.currency ?: return null
+        val amount = amountIn(c, p, cur) ?: return null
+        val s = c.settings.settings.value
+        val ctx = CalcContext(c.rates.provider, s.decimalComma, s.defaultCurrency) { fin.resolveRef(it, c.rates.provider, s.defaultCurrency) }
+        val d = day(p.ts)
+        val occ = Occurrences.build(fin.planned.filter { it.active }, fin.plannedExceptions, fin.transactions,
+            d.minusDays(40), d.plusDays(10), fin.priceChanges, fin.planned) { plan, date -> formulaAmount(plan, date, fin, ctx) }
+        return BankNotices.matchOccurrence(p.notice.copy(amount = amount), accId, d, occ)
+    }
+
+    /** Kategorie nejnovějšího pohybu se stejným obchodníkem (jako u importu výpisu). */
+    fun categoryFor(fin: FinanceState, kind: TxKind, title: String): Long? {
+        val key = Ledger.key(title)
+        val first = key.substringBefore(' ')
+        val txs = fin.transactions.filter { it.kind == kind && it.categoryId != null }.sortedByDescending { it.timestamp }
+        return (txs.firstOrNull { Ledger.key(it.title) == key } ?: txs.firstOrNull { Ledger.key(it.title).substringBefore(' ') == first })
+            ?.categoryId
+    }
+
+    /** Zapíše návrh: potvrdí odpovídající termín plánu, jinak nový pohyb. Vrací popis pro uživatele, null = nejde. */
+    suspend fun record(c: AppContainer, id: String): String? {
+        val p = c.bankNotices.get(id) ?: return null
+        val fin = c.finance.state.first { it.loaded }
+        val accId = c.bankNotices.accountOf(p)
+        val acc = fin.accountById[accId] ?: return null
+        val amount = amountIn(c, p, acc.currency) ?: return null
+        val dc = c.settings.settings.value.decimalComma
+        val foreign = if (p.currency != acc.currency) Money.format(p.amount, p.currency, dc) + " (kurz ČNB)" else ""
+        val note = listOf(foreign, "z oznámení banky").filter { it.isNotBlank() }.joinToString(" · ")
+        val o = match(c, fin, p)
+        if (o != null) {
+            c.finance.confirmOccurrence(o, amount, p.ts, Money.toInput(amount, acc.currency, dc), note)
+        } else {
+            val kind = if (p.income) TxKind.INCOME else TxKind.EXPENSE
+            val title = title(p)
+            c.finance.saveTransaction(
+                Transaction(
+                    alias = c.finance.suggestAlias(title + "_" + day(p.ts).toString().replace("-", "")),
+                    kind = kind, accountId = accId, amount = amount, categoryId = categoryFor(fin, kind, title),
+                    timestamp = p.ts, title = title, expression = Money.toInput(amount, acc.currency, dc), note = note,
+                ),
+                emptyList(),
+            )
+        }
+        c.bankNotices.remove(id)
+        NotificationManagerCompat.from(c.context).cancel(id.hashCode())
+        return (if (o != null) "Potvrzeno: ${o.planned.title}" else "Zapsáno: ${title(p)}") + " " + Money.format(amount, acc.currency, dc)
+    }
+
+    fun dismiss(c: AppContainer, id: String) {
+        c.bankNotices.remove(id)
+        NotificationManagerCompat.from(c.context).cancel(id.hashCode())
+    }
+
+    @Suppress("MissingPermission")
+    private fun showNotification(ctx: Context, p: PendingNotice, what: String) {
+        if (Build.VERSION.SDK_INT >= 26) ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(CHANNEL, "Platby z oznámení banky", NotificationManager.IMPORTANCE_DEFAULT),
+        )
+        fun action(a: String, req: Int) = PendingIntent.getBroadcast(ctx, p.id.hashCode() * 2 + req,
+            Intent(ctx, BankNoticeReceiver::class.java).setAction(a).putExtra(EXTRA_ID, p.id),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val dc = container(ctx).settings.settings.value.decimalComma
+        val n = NotificationCompat.Builder(ctx, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("${if (p.income) "+" else "−"}${Money.format(p.amount, p.currency, dc)} · ${title(p)}")
+            .setContentText(what)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .addAction(0, "Zapsat", action(ACTION_RECORD, 0))
+            .addAction(0, "Zahodit", action(ACTION_DISMISS, 1))
+            .build()
+        NotificationManagerCompat.from(ctx).notify(p.id.hashCode(), n)
+    }
+}
+
+/** Tlačítka „Zapsat“ / „Zahodit“ v oznámení. */
+class BankNoticeReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val id = intent.getStringExtra(BankNoticeFlow.EXTRA_ID) ?: return
+        val c = (context.applicationContext as AccountantApp).container
+        val done = goAsync()
+        c.scope.launch {
+            try {
+                when (intent.action) {
+                    BankNoticeFlow.ACTION_RECORD -> BankNoticeFlow.record(c, id)
+                    BankNoticeFlow.ACTION_DISMISS -> BankNoticeFlow.dismiss(c, id)
+                }
+            } finally { done.finish() }
+        }
+    }
+}

@@ -22,7 +22,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.FlowPreview
 
 @OptIn(FlowPreview::class)
-class AppContainer(private val context: Context) {
+/** Klíč nastavení párování z notifikací v záloze. */
+const val BANK_NOTICES_KEY = "bankNotices"
+
+class AppContainer(val context: Context) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val db = AppDatabase.create(context)
     val settings = SettingsRepository(context)
@@ -32,9 +35,20 @@ class AppContainer(private val context: Context) {
     val receipts = ReceiptStore(context)
     val autoBackup = cz.natsu.accountant.backup.AutoBackup(context)
     val syncAccount = cz.natsu.accountant.sync.SyncAccount(context)
+    /** Platby z oznámení Air Bank čekající na zapsání. */
+    val bankNotices = cz.natsu.accountant.notify.BankNoticeStore(context)
+
+    /** Nastavení do zálohy: sdílená nastavení + párování z notifikací. */
+    fun backupSettings(): Map<String, String> =
+        cz.natsu.accountant.settings.SettingsRepository.toMap(settings.settings.value) + (BANK_NOTICES_KEY to bankNotices.backupJson())
+
+    fun restoreSettings(m: Map<String, String>) {
+        settings.replaceAll(m - BANK_NOTICES_KEY)
+        m[BANK_NOTICES_KEY]?.let(bankNotices::restoreJson)
+    }
     val syncAuth = cz.natsu.accountant.sync.SyncAuth(syncAccount)
     val syncPrefs = cz.natsu.accountant.sync.SyncPrefs(context)
-    val sharedSync = cz.natsu.accountant.sync.SharedSync(context, settings)
+    val sharedSync = cz.natsu.accountant.sync.SharedSync(context, settings, bankNotices)
     val sync = cz.natsu.accountant.sync.SyncEngine(db, syncAccount, java.io.File(context.filesDir, "receipts"), shared = sharedSync,
         mediaAllowed = {
             val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
@@ -112,6 +126,13 @@ class AppContainer(private val context: Context) {
             settings.settings.drop(1).collect {
                 sharedSync.touch(cz.natsu.accountant.sync.SharedSync.SETTINGS_UID)
                 if (sharedSync.isDirty(cz.natsu.accountant.sync.SharedSync.SETTINGS_UID)) syncSoon()
+            }
+        }
+        // párování z notifikací (banky, pravidla, slova)
+        scope.launch {
+            bankNotices.config.drop(1).collect {
+                sharedSync.touch(cz.natsu.accountant.sync.SharedSync.BANK_NOTICES_UID)
+                if (sharedSync.isDirty(cz.natsu.accountant.sync.SharedSync.BANK_NOTICES_UID)) syncSoon()
             }
         }
         context.getSharedPreferences("item_aliases", Context.MODE_PRIVATE).registerOnSharedPreferenceChangeListener(aliasListener)

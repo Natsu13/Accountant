@@ -86,6 +86,8 @@ object Routes {
     fun bankImport(accountId: Long = 0) = "bank/import?account=$accountId"
     const val RATES = "rates"
     const val SETTINGS = "settings"
+    const val BANK_NOTICES = "settings/bank-notices"
+    const val BANK_NOTICE_WORDS = "settings/bank-notices/words"
     const val SYNC = "sync"
     const val SYNC_STATUS = "sync/status"
     const val SYNC_SECURITY = "sync/security"
@@ -95,8 +97,9 @@ object Routes {
     fun accountEdit(id: Long = 0) = "account/edit/$id"
     fun typeEdit(id: Long = 0) = "type/edit/$id"
     /** [kind] = předvolený typ, [tpl] = šablona (rychlá platba), [start] = „scan“ / „qr“ hned otevře skenování. */
-    fun txEdit(id: Long = 0, accountId: Long = 0, kind: String = "", tpl: Long = 0, start: String = "") =
-        "tx/edit/$id?account=$accountId&kind=$kind&tpl=$tpl&start=$start"
+    /** [notice] = návrh z oznámení banky (předvyplní částku, obchodníka a účet; po uložení se návrh smaže). */
+    fun txEdit(id: Long = 0, accountId: Long = 0, kind: String = "", tpl: Long = 0, start: String = "", notice: String = "") =
+        "tx/edit/$id?account=$accountId&kind=$kind&tpl=$tpl&start=$start&notice=$notice"
     const val QUICK_ACTIONS = "settings/quick"
     const val NAV_BAR = "settings/navbar"
     fun planned(id: Long) = "planned/$id"
@@ -248,6 +251,8 @@ fun AppRoot() {
             composable(Routes.RATES) { RatesScreen(nav) }
             composable("rate/{code}") { RateDetailScreen(nav, it.arguments!!.getString("code")!!) }
             composable(Routes.SETTINGS) { SettingsScreen(nav) }
+            composable(Routes.BANK_NOTICES) { cz.natsu.accountant.ui.screens.BankNoticesSettingsScreen(nav) }
+            composable(Routes.BANK_NOTICE_WORDS) { cz.natsu.accountant.ui.screens.BankNoticeWordsScreen(nav) }
             composable(Routes.SYNC) { cz.natsu.accountant.ui.screens.SyncAccountScreen(nav) }
             composable(Routes.SYNC_STATUS) { cz.natsu.accountant.ui.screens.SyncStatusScreen(nav) }
             composable(Routes.SYNC_SECURITY) { cz.natsu.accountant.ui.screens.SyncSecurityScreen(nav) }
@@ -261,18 +266,19 @@ fun AppRoot() {
                 AccountTypeEditScreen(nav, it.arguments!!.getLong("id"))
             }
             composable(
-                "tx/edit/{id}?account={account}&kind={kind}&tpl={tpl}&start={start}",
+                "tx/edit/{id}?account={account}&kind={kind}&tpl={tpl}&start={start}&notice={notice}",
                 listOf(
                     navArgument("id") { type = NavType.LongType },
                     navArgument("account") { type = NavType.LongType; defaultValue = 0L },
                     navArgument("kind") { type = NavType.StringType; defaultValue = "" },
                     navArgument("tpl") { type = NavType.LongType; defaultValue = 0L },
                     navArgument("start") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("notice") { type = NavType.StringType; defaultValue = "" },
                 ),
             ) {
                 val a = it.arguments!!
                 TransactionEditScreen(nav, a.getLong("id"), a.getLong("account"),
-                    a.getString("kind").orEmpty(), a.getLong("tpl"), a.getString("start").orEmpty())
+                    a.getString("kind").orEmpty(), a.getLong("tpl"), a.getString("start").orEmpty(), a.getString("notice").orEmpty())
             }
             composable(Routes.NAV_BAR) { NavBarEditScreen(nav) }
             composable(Routes.QUICK_ACTIONS) { cz.natsu.accountant.ui.screens.QuickActionsScreen(nav) }
