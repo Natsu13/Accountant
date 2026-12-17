@@ -260,11 +260,12 @@
           <div class="row"><input class="input grow" placeholder="Položka" bind:value={it.name} />
             <button type="button" class="icon-btn" aria-label="Odebrat položku" onclick={() => items.splice(i, 1)}><Icon name="close" /></button></div>
           <div class="row" style="align-items:flex-start;padding-right:42px">
+            <div class="field qf"><span>Množství</span>
             <button type="button" class="qty" class:bad={parseQty(it.qty) == null} title="Množství a kdo platí" onclick={() => openOptions(it)}
               style={who ? `background:color-mix(in srgb, ${css(who.color)} 18%, transparent)` : ''}>
               <span class="grow"><b>{it.qty.trim() || '1 ks'}</b><small>{who ? who.name + (it.part.trim() ? ' · část' : '') : 'jen já'}</small></span>
               <Icon name="expand" />
-            </button>
+            </button></div>
             <div class="grow"><AmountField bind:value={it.expr} {currency} label="Cena" allowNegative hint="" /></div>
           </div>
         </div>
@@ -330,10 +331,12 @@
 {/if}
 
 <style>
-  .qty { flex: .8; display: flex; align-items: center; gap: 4px; min-height: 48px; margin-top: 18px; padding: 4px 8px 4px 12px; border: 0;
+  .qf { flex: .8; min-width: 0; }
+  .qty { display: flex; align-items: center; gap: 4px; height: 40px; padding: 0 8px 0 12px; border: 0; line-height: 1.15;
     border-radius: 8px; background: var(--surface-2); color: inherit; text-align: left; cursor: pointer; font: inherit; }
   .qty span { display: flex; flex-direction: column; min-width: 0; }
-  .qty small { opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .qty b { font-size: .92rem; }
+  .qty small { font-size: .74rem; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .qty.bad b { color: var(--error); }
   .opt { width: min(420px, 92vw); padding: 20px 22px; display: flex; flex-direction: column; gap: 14px; }
   .opt h2 { margin: 0; }
