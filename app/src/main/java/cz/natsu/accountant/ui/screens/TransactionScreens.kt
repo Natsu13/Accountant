@@ -504,6 +504,8 @@ private fun TransactionEditor(
                     receiptImage = if (kind == TxKind.EXPENSE) receiptImage else null,
                     tags = cz.natsu.accountant.data.Tags.join(listOf(tags)),
                     attachments = attachments.joinToString("\n"),
+                    // editor tyhle vazby neukazuje: zachovat (potvrzený termín plánu, kód z banky)
+                    plannedId = existing?.plannedId, occurrenceDate = existing?.occurrenceDate, externalId = existing?.externalId,
                 )
                 val txItems = if (kind == TxKind.EXPENSE) items.mapIndexed { i, f ->
                     val q = cz.natsu.accountant.data.ItemNames.parseQty(f.qty)

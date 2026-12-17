@@ -66,7 +66,8 @@ class SyncEngine(
             fun col(n: String?) = n?.let { c.getColumnIndex(it) }?.takeIf { it >= 0 && !c.isNull(it) }
             val text = col(label)?.let { i ->
                 when (label) {
-                    "occurrenceDate", "effectiveFrom" -> dateText(c.getLong(i))
+                    // epoch day, ne milisekundy
+                    "occurrenceDate", "effectiveFrom" -> java.time.LocalDate.ofEpochDay(c.getLong(i)).let { "${it.dayOfMonth}. ${it.monthValue}. ${it.year}" }
                     "type" -> c.getString(i).let { t -> runCatching { cz.natsu.accountant.data.WidgetType.valueOf(t).label }.getOrDefault(t) }
                     else -> c.getString(i)
                 }
@@ -74,8 +75,6 @@ class SyncEngine(
             Described(text ?: if (item.collection == "invoices") "Koncept faktury" else "Bez názvu", col(amount)?.let { c.getLong(it) }, col(kind)?.let { c.getString(it) })
         }
     }
-
-    private fun dateText(ms: Long) = java.text.SimpleDateFormat("d. M. yyyy", java.util.Locale("cs")).format(java.util.Date(ms))
 
     class Conflict(val ts: Long, val table: String, val uid: String, val fields: String, val kept: String, val lost: String)
 
