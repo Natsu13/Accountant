@@ -26,6 +26,11 @@ class RecordCodec(private val db: SupportSQLiteDatabase, private val receiptsDir
 
     private val json = Json
 
+    companion object {
+        /** Tabulky s unikátním sloupcem alias (ID pro výpočty). */
+        val UNIQUE_ALIAS = setOf("accounts", "transactions", "planned", "persons")
+    }
+
     // ---------- uid ↔ lokální id ----------
 
     fun uidOf(table: String, localId: Long): String? =
@@ -145,6 +150,7 @@ class RecordCodec(private val db: SupportSQLiteDatabase, private val receiptsDir
             put(cv, col, importValue(r.table, col, value), type)
         }
         val existing = localIdOf(r.table, r.uid)
+        if (r.table in UNIQUE_ALIAS) resolveAlias(r, cv, existing)
         val id = try {
             if (existing != null) {
                 db.update(r.table, SQLiteDatabase.CONFLICT_ABORT, cv, "id = ?", arrayOf(existing))
@@ -161,6 +167,30 @@ class RecordCodec(private val db: SupportSQLiteDatabase, private val receiptsDir
         }
         if (missing) unresolved += r to id
         return id
+    }
+
+    /** uid stažených záznamů, kterým se při zápisu změnilo ID (alias): je potřeba je poslat zpět na server. */
+    val renamed = HashSet<String>()
+
+    /**
+     * Stejné ID (alias) mají dva různé záznamy – např. dvě zařízení potvrdila stejný termín a obě navrhla
+     * `kickstarter_20261217`. Přejmenuje se ten s větším uid, na všech zařízeních stejně, takže se shodnou.
+     */
+    private fun resolveAlias(r: Record, cv: ContentValues, existing: Long?) {
+        val alias = cv.getAsString("alias") ?: return
+        val holder = db.query("SELECT id FROM ${r.table} WHERE alias = ? AND id != ?", arrayOf<Any>(alias, existing ?: -1L))
+            .use { if (it.moveToFirst()) it.getLong(0) else null } ?: return
+        val free = generateSequence(2) { it + 1 }.map { "${alias}_$it" }.first { a ->
+            db.query("SELECT 1 FROM ${r.table} WHERE alias = ?", arrayOf<Any>(a)).use { !it.moveToFirst() }
+        }
+        val holderUid = uidOf(r.table, holder)
+        if (holderUid != null && holderUid < r.uid) {
+            cv.put("alias", free)
+            renamed += r.uid
+        } else {
+            // přejmenuje se lokální záznam; trigger ho označí k odeslání
+            db.execSQL("UPDATE ${r.table} SET alias = ? WHERE id = ?", arrayOf<Any>(free, holder))
+        }
     }
 
     /** Druhý průchod: doplní odkazy na řádky, které přišly později ve stejné dávce. */

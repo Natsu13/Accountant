@@ -499,6 +499,7 @@ class SyncEngine(
                     report = report.copy(conflicts = report.conflicts + 1)
                 }
                 codec.write(RecordCodec.Record(ch.collection, ch.uid, maxOf(remote.time, m.updatedAt), merged.fields), unresolved)
+                codec.renamed.remove(ch.uid) // zůstává dirty i tak
                 // sloučená verze je nová lokální změna: zůstává dirty, základ = verze ze serveru
                 sql.execSQL("UPDATE sync_meta SET serverSeq = ?, base = ?, dirty = 1 WHERE uid = ?",
                     arrayOf<Any>(ch.seq, remoteJson, ch.uid))
@@ -514,6 +515,8 @@ class SyncEngine(
             return
         }
         clean(r.uid, seq, json)
+        // přejmenované ID poslat zpět, ať ho mají všechna zařízení stejné
+        if (codec.renamed.remove(r.uid)) sql.execSQL("UPDATE sync_meta SET dirty = 1 WHERE uid = ?", arrayOf(r.uid))
     }
 
     private fun logConflict(table: String, uid: String, fields: Set<String>, kept: String, lost: String) {

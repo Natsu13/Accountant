@@ -140,6 +140,35 @@ class SyncE2ETest {
         assertEquals(0, b.long("SELECT COUNT(*) FROM sync_meta WHERE dirty = 1"))
     }
 
+    /** Obě zařízení zapíšou pohyb se stejným ID (alias): nic se neztratí a ID se na obou shodnou. */
+    @Test fun sameAliasOnTwoDevices() = runBlocking {
+        val email = "e2e-alias-${UUID.randomUUID()}@test.cz"
+        val password = "heslo-alias-123"
+        a.auth.register(server!!, email, password, "A")
+        val type = a.insert("account_types", "name" to "Běžný", "icon" to "bank", "fields" to "[]", "sortOrder" to 0)
+        a.insert("accounts", "alias" to "bezny", "name" to "Běžný účet", "typeId" to type, "currency" to "CZK",
+            "color" to 0, "initialBalance" to 0L, "initialExpression" to "", "inOverview" to 1, "fieldValues" to "{}",
+            "note" to "", "archived" to 0, "sortOrder" to 0, "createdAt" to 1L, "groupName" to "")
+        a.sync()
+        b.auth.login(server, email, password, "B")
+        b.sync()
+
+        fun tx(d: Device, amount: Long) = d.insert("transactions", "alias" to "platba_20261217", "kind" to "EXPENSE",
+            "accountId" to d.long("SELECT id FROM accounts"), "amount" to amount, "timestamp" to 1_765_000_000_000L,
+            "title" to "Platba", "note" to "", "expression" to "", "attachments" to "", "tags" to "")
+        tx(a, 1000L); tx(b, 2000L)
+        repeat(3) { a.sync(); b.sync() }
+
+        for (d in listOf(a, b)) {
+            assertEquals(2L, d.long("SELECT COUNT(*) FROM transactions"))
+            assertEquals(0L, d.long("SELECT COUNT(*) FROM sync_meta WHERE dirty = 1"))
+        }
+        val q = "SELECT GROUP_CONCAT(alias || ':' || amount) FROM (SELECT alias, amount FROM transactions ORDER BY amount)"
+        assertEquals(a.str(q), b.str(q))
+        assertEquals(setOf("platba_20261217", "platba_20261217_2"),
+            a.str("SELECT GROUP_CONCAT(alias) FROM transactions")!!.split(',').toSet())
+    }
+
     @Test fun filesUploadDownloadChangeDelete() = runBlocking {
         val email = "e2e-files-${UUID.randomUUID()}@test.cz"
         val password = "heslo-pro-soubory"
