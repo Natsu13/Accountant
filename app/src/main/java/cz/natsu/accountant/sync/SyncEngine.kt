@@ -310,7 +310,17 @@ class SyncEngine(
         }
         val remove = cz.natsu.accountant.data.DoubleConfirmations.toRemove(rows)
         remove.forEach { codec.delete("transactions", it) }
-        if (remove.isNotEmpty()) report = report.copy(merged = report.merged + remove.size)
+        // Dluhy z podílů na předplatném: stejný termín potvrzený na dvou zařízeních vytvořil dluh dvakrát.
+        // Zůstane ten s nejmenším uid (na všech zařízeních stejný), nezaplacené kopie bez splátek zmizí.
+        val debtDupes = sql.query(
+            "SELECT d.id FROM debt_items d JOIN sync_meta m ON m.tbl = 'debt_items' AND m.localId = d.id AND m.deletedAt IS NULL " +
+                "WHERE d.source IS NOT NULL AND d.paid = 0 AND NOT EXISTS (SELECT 1 FROM debt_items r WHERE r.relatedItemId = d.id) " +
+                "AND EXISTS (SELECT 1 FROM debt_items o JOIN sync_meta om ON om.tbl = 'debt_items' AND om.localId = o.id " +
+                "AND om.deletedAt IS NULL WHERE o.id != d.id AND o.personId = d.personId AND o.source = d.source AND om.uid < m.uid)",
+        ).use { c -> buildList { while (c.moveToNext()) add(c.getLong(0)) } }
+        debtDupes.forEach { codec.delete("debt_items", it) }
+        val merged = remove.size + debtDupes.size
+        if (merged > 0) report = report.copy(merged = report.merged + merged)
     }
 
     // ---------- tokeny ----------

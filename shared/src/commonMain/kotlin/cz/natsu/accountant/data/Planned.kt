@@ -61,6 +61,8 @@ data class PlannedPayment(
     /** Termíny podle jiného plánu (výplaty): výskyt [followDays] dní po každém jeho výskytu. */
     val followsPlanId: Long? = null,
     @ColumnInfo(defaultValue = "0") val followDays: Int = 0,
+    /** Podíly lidí (sdílené předplatné) – viz [PlanShares]; za potvrzený termín vznikne dluh. */
+    @ColumnInfo(defaultValue = "") val shares: String = "",
 ) {
     val isTransfer get() = kind == TxKind.TRANSFER && toAccountId != null
 

@@ -77,6 +77,7 @@ object Routes {
     fun clientEdit(id: Long = 0) = "invoices/client/edit/$id"
     fun client(id: Long) = "invoices/client/$id"
     const val RECURRING = "recurring"
+    const val SUBSCRIPTIONS = "subscriptions"
     const val REPORT = "report"
     const val FLOW = "flow"
     const val PRICES = "prices"
@@ -214,6 +215,7 @@ fun AppRoot(openRoute: String? = null, onRouteOpened: () -> Unit = {}) {
             composable(Routes.REPORT) { cz.natsu.accountant.ui.screens.ReportScreen(nav) }
             composable(Routes.FLOW) { cz.natsu.accountant.ui.screens.FlowScreen(nav) }
             composable(Routes.RECURRING) { cz.natsu.accountant.ui.screens.RecurringScreen(nav) }
+            composable(Routes.SUBSCRIPTIONS) { cz.natsu.accountant.ui.screens.SubscriptionsScreen(nav) }
             composable(Routes.GOALS) { cz.natsu.accountant.ui.screens.GoalsScreen(nav) }
             composable(Routes.INVOICES) { cz.natsu.accountant.ui.screens.InvoicesScreen(nav) }
             composable("invoice/{id}", listOf(navArgument("id") { type = NavType.LongType })) {

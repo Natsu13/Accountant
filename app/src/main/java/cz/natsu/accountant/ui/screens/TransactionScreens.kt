@@ -537,6 +537,8 @@ private fun TransactionEditor(
                 scope.launch {
                     try {
                         repo.saveTransaction(tx, txItems)
+                        // nově spárovaný termín plánu s podíly lidí → dluhy (už existující se nezdvojí)
+                        link?.let { (pid, occ) -> if (occ != null) fin.plannedById[pid]?.let { repo.addShareDebts(it, occ, tx.amount, tx.timestamp) } }
                         onSaved()
                         // Výdaj v kategorii s rozpočtem: hned zkontrolovat čerpání
                         if (tx.kind == TxKind.EXPENSE && tx.categoryId != null) {

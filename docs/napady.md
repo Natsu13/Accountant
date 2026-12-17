@@ -8,7 +8,7 @@ které můžou tiše ztratit nebo zkreslit data, dole nové funkce.
 2. ~~Automatické sloučení úplně stejných dvojitých potvrzení~~ (hotovo `95a0d4a`).
 3. ~~Historie syncu – důvody chyb~~ (hotovo).
 4. ~~Rychlé potvrzení z oznámení~~ (hotovo): zachycená platba – Zapsat/Upravit/Zahodit, zmizí po 30 min; připomínka termínu – Zaplaceno / Jiná částka (psaní přímo v oznámení).
-5. Přehled předplatného + podíly lidí na předplatném.
+5. ~~Přehled předplatného + podíly lidí~~ (hotovo): Plány → ikona Předplatné / Více; podíl osoby (částka nebo %) v editoru plánu, za potvrzený termín vznikne dluh „dluží mně“.
 6. Rozpočítání účtenky (podržení položky: osoba, část, jednotka, počet).
 7. Vývoj majetku.
 

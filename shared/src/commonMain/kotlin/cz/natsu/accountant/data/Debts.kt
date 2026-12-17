@@ -55,6 +55,8 @@ data class DebtItem(
     @androidx.room.ColumnInfo(defaultValue = "") val tags: String = "",
     /** Import (CSV), ze kterého položka vznikla – viz [DebtImport]. */
     val importId: Long? = null,
+    /** Odkud dluh vznikl automaticky: „plan:<alias plánu>:<termín>“ (podíl na předplatném). */
+    val source: String? = null,
 ) {
     val isRepayment get() = amount < 0
 }

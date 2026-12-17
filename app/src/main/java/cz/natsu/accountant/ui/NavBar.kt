@@ -29,6 +29,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.AccountBalanceWallet
@@ -108,6 +109,7 @@ enum class NavSection(
     BUDGETS("budgets", "Rozpočty", "Rozpočty", Icons.Default.Savings, Routes.BUDGETS, "Plánování"),
     GOALS("goals", "Spořicí cíle", "Cíle", Icons.Default.Flag, Routes.GOALS, "Plánování"),
     RECURRING("recurring", "Opakované platby", "Opakované", Icons.Default.Search, Routes.RECURRING, "Plánování"),
+    SUBSCRIPTIONS("subscriptions", "Předplatné", "Předplatné", Icons.Default.Subscriptions, Routes.SUBSCRIPTIONS, "Plánování"),
     INVOICES("invoices", "Faktury", "Faktury", Icons.Default.Description, Routes.INVOICES, "Fakturace"),
     CLIENTS("clients", "Odběratelé", "Odběratelé", Icons.Default.Groups, Routes.INVOICE_CLIENTS, "Fakturace"),
     FORECAST("forecast", "Výhled zůstatku", "Výhled", Icons.AutoMirrored.Filled.ShowChart, Routes.forecast(), "Přehledy"),

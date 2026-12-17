@@ -21,6 +21,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Subscriptions
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
@@ -85,6 +87,8 @@ import cz.natsu.accountant.ui.ConfirmDialog
 import cz.natsu.accountant.ui.DateField
 import cz.natsu.accountant.ui.DeleteAction
 import cz.natsu.accountant.ui.Dropdown
+import cz.natsu.accountant.data.PlanShare
+import cz.natsu.accountant.data.PlanShares
 import cz.natsu.accountant.ui.IncomeColor
 import cz.natsu.accountant.ui.Loading
 import cz.natsu.accountant.ui.LocalContainer
@@ -229,7 +233,7 @@ fun OccurrenceRow(o: Occurrence, fin: FinanceState, decimalComma: Boolean, onOpe
         cz.natsu.accountant.ui.ConfirmDialog(
             "Zrušit potvrzení", "Pohyb „${tx.title}“ (${Money.format(tx.amount, cur, decimalComma)}, ${formatDate(tx.timestamp)}) " +
                 "se smaže a termín bude znovu čekat na potvrzení.", "Smazat pohyb",
-            onConfirm = { unconfirm = false; scope.launch { container.finance.deleteTransaction(tx) } },
+            onConfirm = { unconfirm = false; scope.launch { container.finance.deleteTransaction(tx); container.finance.deleteShareDebts(o.planned, o.original.toEpochDay()) } },
             onDismiss = { unconfirm = false },
         )
     }
@@ -529,6 +533,9 @@ fun PlannedListScreen(nav: NavController) {
     AppScaffold(
         title = "Plánované pohyby",
         onBack = { nav.popBackStack() },
+        actions = {
+            IconButton(onClick = { nav.navigate(Routes.SUBSCRIPTIONS) }) { Icon(Icons.Default.Subscriptions, "Předplatné – přehled") }
+        },
         fab = { FloatingActionButton(onClick = { nav.navigate(Routes.plannedEdit()) }) { Icon(Icons.Default.Add, "Nový plán") } },
     ) { padding ->
         LazyColumn(contentPadding = PaddingValues(bottom = 88.dp), modifier = Modifier.padding(padding)) {
@@ -671,6 +678,20 @@ fun PlannedDetailScreen(nav: NavController, id: Long) {
                 item { SectionTitle("Historie ceny") }
                 item { PriceHistoryCard(p, changes, cur, s.decimalComma) }
             }
+            val shares = PlanShares.parse(p.shares)
+            if (shares.isNotEmpty()) {
+                item { SectionTitle("Podíly lidí") }
+                items(shares, key = { "sh" + it.alias }) { sh ->
+                    val person = fin.persons.firstOrNull { it.alias == sh.alias }
+                    ListItem(
+                        headlineContent = { Text(person?.name ?: "@${sh.alias} (osoba neexistuje)") },
+                        supportingContent = { Text("za každý zaplacený termín dluží " +
+                            (sh.percent?.let { "${fmtPct(it)} % částky" } ?: Money.format(sh.amount!!, cur, s.decimalComma))) },
+                        leadingContent = person?.let { { ColorDot(it.color, 12.dp) } },
+                        modifier = Modifier.clickable(enabled = person != null) { person?.let { nav.navigate(Routes.person(it.id)) } },
+                    )
+                }
+            }
             item { SectionTitle("Nadcházející a čekající") }
             if (future.isEmpty()) item { Text("Žádné další termíny.", Modifier.padding(16.dp)) }
             items(future, key = { "f" + it.key }) { o -> OccurrenceRow(o, fin, s.decimalComma, onOpen = null) }
@@ -779,6 +800,11 @@ private fun LocalDate.toMillis(): Long = atStartOfDay(java.time.ZoneId.systemDef
 
 // ---------------- Úprava plánu ----------------
 
+private class ShareRow(alias: String, value: String) {
+    var alias by mutableStateOf(alias)
+    var value by mutableStateOf(value)
+}
+
 private class SubRow(name: String, expr: String) {
     var name by mutableStateOf(name)
     var expr by mutableStateOf(expr)
@@ -836,6 +862,13 @@ private fun PlannedEditor(nav: NavController, fin: FinanceState, existing: Plann
     var alias by remember { mutableStateOf(existing?.alias ?: "") }
     var aliasEdited by remember { mutableStateOf(existing != null) }
     val subs = remember { mutableStateListOf<SubRow>() }
+    val shareRows = remember {
+        mutableStateListOf<ShareRow>().apply {
+            PlanShares.parse(existing?.shares ?: "").forEach { sh ->
+                add(ShareRow(sh.alias, sh.percent?.let { fmtPct(it) + " %" } ?: Money.toInput(sh.amount!!, startCur, s.decimalComma)))
+            }
+        }
+    }
     var error by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
 
@@ -1032,8 +1065,34 @@ private fun PlannedEditor(nav: NavController, fin: FinanceState, existing: Plann
                 }
             }
 
+            if (kind == TxKind.EXPENSE) {
+                Text("Podíly lidí – kolik ti z toho platí ostatní", style = MaterialTheme.typography.titleSmall)
+                val persons = fin.persons.filter { !it.archived || shareRows.any { r -> r.alias == it.alias } }
+                shareRows.forEachIndexed { i, r ->
+                    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Dropdown("Osoba", persons, persons.firstOrNull { it.alias == r.alias }, { it.name }, { r.alias = it.alias },
+                            Modifier.weight(1f), isError = r.alias.isNotBlank() && persons.none { it.alias == r.alias })
+                        OutlinedTextField(r.value, { r.value = it }, label = { Text("Částka nebo %") }, singleLine = true,
+                            placeholder = { Text("100 nebo 50 %") }, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { shareRows.removeAt(i) }) { Icon(Icons.Default.Close, "Odebrat") }
+                    }
+                }
+                if (fin.persons.isEmpty()) Text("Nejdřív přidej osobu v sekci Lidé a dluhy.", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else OutlinedButton(onClick = { shareRows.add(ShareRow("", "")) }) { Icon(Icons.Default.PersonAdd, null); Text("Přidat podíl") }
+                if (shareRows.isNotEmpty()) Text("Za každý zaplacený termín se osobě zapíše dluh „dluží mně“.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Button(modifier = Modifier.fillMaxWidth(), onClick = {
+                val shares = if (kind != TxKind.EXPENSE) emptyList() else shareRows.map { r ->
+                    val v = r.value.trim()
+                    if (r.alias.isBlank()) null
+                    else if (v.endsWith("%")) v.dropLast(1).trim().replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 && it <= 100 }
+                        ?.let { PlanShare(r.alias, percent = it) }
+                    else evaluateAmount(v, currency, ctx).minor?.takeIf { it > 0 }?.let { PlanShare(r.alias, amount = it) }
+                }
                 error = when {
                     title.isBlank() -> "Vyplň název"
                     account == null -> "Vyber účet"
@@ -1044,6 +1103,7 @@ private fun PlannedEditor(nav: NavController, fin: FinanceState, existing: Plann
                     useFormula && formulaPreview?.second != null -> "Vzorec: ${formulaPreview.second}"
                     alias.isBlank() -> "Vyplň ID"
                     subs.any { it.name.isBlank() } || subEvals.any { it.minor == null } -> "Doplň názvy a částky v rozpisu"
+                    shares.any { it == null } -> "Podíly: vyber osobu a zadej částku nebo procenta (např. 50 %)"
                     else -> null
                 }
                 if (error != null) return@Button
@@ -1067,6 +1127,7 @@ private fun PlannedEditor(nav: NavController, fin: FinanceState, existing: Plann
                     autoConfirmFrom = if (autoConfirm) existing?.autoConfirmFrom ?: LocalDate.now().toEpochDay() else null,
                     dueDateRate = dueDateRate,
                     tags = cz.natsu.accountant.data.Tags.join(listOf(tags)),
+                    shares = PlanShares.format(shares.filterNotNull()),
                 )
                 val sub = subs.mapIndexed { i, f -> PlannedSubItem(plannedId = 0, name = f.name.trim(), amount = subEvals[i].minor!!, expression = f.expr) }
                 scope.launch {

@@ -109,8 +109,41 @@ class FinanceRepository(
     suspend fun unlinkTransaction(t: Transaction) = txs.update(t.copy(plannedId = null, occurrenceDate = null))
 
     /** Spáruje už zapsaný pohyb s termínem plánu (termín se tím bere jako potvrzený). */
-    suspend fun linkTransaction(t: Transaction, o: Occurrence) =
+    suspend fun linkTransaction(t: Transaction, o: Occurrence) {
         txs.update(t.copy(plannedId = o.planned.id, occurrenceDate = o.original.toEpochDay()))
+        addShareDebts(o.planned, o.original.toEpochDay(), t.amount, t.timestamp)
+    }
+
+    /**
+     * Podíly lidí na plánu: za zaplacený termín vznikne každému dluh „dluží mně“. Dluh se značkou téhož
+     * termínu už existuje (opakované potvrzení, druhé zařízení) → nic. Vrací počet nových dluhů.
+     */
+    suspend fun addShareDebts(p: PlannedPayment, occurrenceDate: Long, paid: Long, timestamp: Long): Int {
+        val shares = PlanShares.parse(p.shares)
+        if (shares.isEmpty() || p.kind != TxKind.EXPENSE) return 0
+        val st = state.value
+        val source = PlanShares.source(p, occurrenceDate)
+        val cur = st.accountById[p.accountId]?.currency ?: "CZK"
+        val day = java.time.LocalDate.ofEpochDay(occurrenceDate)
+        var n = 0
+        for (sh in shares) {
+            val person = st.persons.firstOrNull { it.alias == sh.alias } ?: continue
+            val amount = sh.of(paid).coerceAtMost(paid)
+            if (amount <= 0 || debts.countBySource(person.id, source) > 0) continue
+            saveDebtItem(DebtItem(personId = person.id, direction = DebtDirection.OWED_TO_ME,
+                title = "${p.title} · ${day.dayOfMonth}. ${day.monthValue}. ${day.year}", amount = amount, currency = cur,
+                timestamp = timestamp, tags = p.tags, source = source), emptyList())
+            n++
+        }
+        return n
+    }
+
+    /** Dluhy vzniklé z termínu plánu (podíly), které ještě nikdo nezaplatil – při zrušení potvrzení se smažou. */
+    suspend fun deleteShareDebts(p: PlannedPayment, occurrenceDate: Long) {
+        val source = PlanShares.source(p, occurrenceDate)
+        state.value.debtItems.filter { it.source == source && !it.paid && state.value.debtItems.none { r -> r.relatedItemId == it.id } }
+            .forEach { deleteDebtItem(it) }
+    }
 
     // ---- Kategorie ----
 
@@ -304,7 +337,7 @@ class FinanceRepository(
         val items = if (p.kind == TxKind.EXPENSE) sub.map {
             TransactionItem(transactionId = 0, name = it.name, amount = it.amount, expression = it.expression)
         } else emptyList()
-        return saveTransaction(tx, items)
+        return saveTransaction(tx, items).also { addShareDebts(p, o.original.toEpochDay(), amount, timestamp) }
     }
 
     // ---- Import výpisu z banky ----

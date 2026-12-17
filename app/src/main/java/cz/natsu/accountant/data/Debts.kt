@@ -36,6 +36,8 @@ interface DebtDao {
     @Delete suspend fun deletePerson(p: Person)
 
     @Insert suspend fun insertItem(i: DebtItem): Long
+    @Query("SELECT COUNT(*) FROM debt_items WHERE personId = :personId AND source = :source")
+    suspend fun countBySource(personId: Long, source: String): Int
     @Update suspend fun updateItem(i: DebtItem)
     @Delete suspend fun deleteItem(i: DebtItem)
 
