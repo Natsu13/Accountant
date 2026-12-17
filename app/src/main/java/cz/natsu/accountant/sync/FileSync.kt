@@ -51,6 +51,7 @@ class FileSync(private val sql: SupportSQLiteDatabase, private val dir: File) {
 
     fun row(name: String) = rows("name = ?", name).firstOrNull()
     private fun rowByUid(uid: String) = rows("uid = ?", uid).firstOrNull()
+    fun knownSeq(uid: String): Long = rowByUid(uid)?.seq ?: 0
 
     private fun save(name: String, uid: String, fid: String?, seq: Long, size: Long, mtime: Long, present: Boolean) =
         sql.execSQL("INSERT OR REPLACE INTO sync_files (name, uid, fid, seq, size, mtime, present) VALUES (?,?,?,?,?,?,?)",

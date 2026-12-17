@@ -376,16 +376,25 @@ class SyncEngine(
                 since = 0; fullResync = true; seen.clear()
                 continue
             }
+            // vlastní odeslané změny se vrací v příští stránce (kurzor je před nimi); nejsou to stažené změny
+            val fresh = page.records.filterNot { known(it) }
             if (page.records.isNotEmpty()) apply(page.records, seen.takeIf { fullResync })
             val by = report.pulledBy.toMutableMap()
-            for (r in page.records) by.merge(r.collection, 1, Int::plus)
-            val items = (report.pulledItems + page.records.map { SyncItem(it.collection, it.uid, it.deleted) }).takeLast(MAX_ITEMS)
-            report = report.copy(pulled = report.pulled + page.records.size, pulledBy = by, pulledItems = items)
+            for (r in fresh) by.merge(r.collection, 1, Int::plus)
+            val items = (report.pulledItems + fresh.map { SyncItem(it.collection, it.uid, it.deleted) }).takeLast(MAX_ITEMS)
+            report = report.copy(pulled = report.pulled + fresh.size, pulledBy = by, pulledItems = items)
             since = if (page.hasMore) page.records.last().seq else maxOf(page.seq, page.records.lastOrNull()?.seq ?: 0)
             account.setCursor(since)
             if (!page.hasMore) break
         }
         if (fullResync) { dropUnseen(seen); files.dropUnseen(seen) }
+    }
+
+    /** Tuhle verzi záznamu už zařízení má (typicky ji samo odeslalo). */
+    private fun known(ch: SyncApi.Change): Boolean = when (ch.collection) {
+        SharedSync.COLLECTION -> shared?.let { ch.seq <= it.seq(ch.uid) } ?: false
+        FileSync.COLLECTION -> ch.seq <= files.knownSeq(ch.uid)
+        else -> meta(ch.collection, ch.uid)?.let { ch.seq <= it.serverSeq } ?: false
     }
 
     /** Zapíše stránku změn ze serveru v jedné transakci; rodiče před dětmi, odkazy dopočítá druhým průchodem. */
