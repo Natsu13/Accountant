@@ -119,8 +119,12 @@ object Routes {
 }
 
 @Composable
-fun AppRoot() {
+fun AppRoot(openRoute: String? = null, onRouteOpened: () -> Unit = {}) {
     val nav = rememberNavController()
+    // obrazovka z oznámení (např. „Upravit“ u platby z banky)
+    androidx.compose.runtime.LaunchedEffect(openRoute) {
+        if (openRoute != null) { nav.navigate(openRoute); onRouteOpened() }
+    }
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     // Lišta je na každé sekci (i té otevřené z „Více“), ne na detailech a formulářích

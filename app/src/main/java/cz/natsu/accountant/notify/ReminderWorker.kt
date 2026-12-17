@@ -82,7 +82,7 @@ class ReminderWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
             val cur = fin.accountById[o.planned.accountId]?.currency ?: "CZK"
             val amount = o.amount?.let { " · " + Money.format(it, cur, s.decimalComma) } ?: ""
             val kind = if (o.planned.isTransfer) "Převod" else if (o.planned.kind == TxKind.INCOME) "Příjem" else "Platba"
-            notify(key.hashCode(), "$kind: ${o.planned.title}", "$whenText (${o.date.dayOfMonth}. ${o.date.monthValue}.)$amount")
+            notify(key.hashCode(), "$kind: ${o.planned.title}", "$whenText (${o.date.dayOfMonth}. ${o.date.monthValue}.)$amount", o)
             notified += key
         }
         // Rozpočty: upozornit jednou za měsíc při 80 % a při překročení
@@ -161,7 +161,7 @@ class ReminderWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
     }
 
     @Suppress("MissingPermission")
-    private fun notify(id: Int, title: String, text: String) {
+    private fun notify(id: Int, title: String, text: String, occurrence: cz.natsu.accountant.data.Occurrence? = null) {
         val intent = PendingIntent.getActivity(
             applicationContext, 0, Intent(applicationContext, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -172,6 +172,7 @@ class ReminderWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
             .setContentText(text)
             .setContentIntent(intent)
             .setAutoCancel(true)
+            .also { b -> occurrence?.let { QuickConfirm.addActions(applicationContext, b, it, id, CHANNEL) } }
             .build()
         NotificationManagerCompat.from(applicationContext).notify(id, n)
     }

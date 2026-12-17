@@ -7,7 +7,7 @@ které můžou tiše ztratit nebo zkreslit data, dole nové funkce.
 1. ~~Vazba pohyb ↔ termín~~ (hotovo `6097d99`): zrušit potvrzení, spárovat s existujícím pohybem, štítky v editoru (plán, kód banky, oznámení).
 2. ~~Automatické sloučení úplně stejných dvojitých potvrzení~~ (hotovo `95a0d4a`).
 3. ~~Historie syncu – důvody chyb~~ (hotovo).
-4. Rychlé potvrzení z oznámení (splatnost i zachycená platba, mizí po 30 min).
+4. ~~Rychlé potvrzení z oznámení~~ (hotovo): zachycená platba – Zapsat/Upravit/Zahodit, zmizí po 30 min; připomínka termínu – Zaplaceno / Jiná částka (psaní přímo v oznámení).
 5. Přehled předplatného + podíly lidí na předplatném.
 6. Rozpočítání účtenky (podržení položky: osoba, část, jednotka, počet).
 7. Vývoj majetku.

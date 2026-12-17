@@ -33,6 +33,8 @@ class MainActivity : FragmentActivity() {
     /** Zamčeno – při spuštění a po návratu z pozadí po víc než [LOCK_AFTER_MS]. */
     private var locked by mutableStateOf(false)
     private var stoppedAt = 0L
+    /** Obrazovka, kterou otevřít (z tlačítka v oznámení, např. „Upravit“). */
+    private var openRoute by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -45,17 +47,23 @@ class MainActivity : FragmentActivity() {
         }
         val container = (application as AccountantApp).container
         locked = savedInstanceState?.getBoolean("locked") ?: container.settings.settings.value.appLock
+        if (savedInstanceState == null) openRoute = intent?.getStringExtra(EXTRA_ROUTE)
         setContent {
             AccountantTheme {
                 CompositionLocalProvider(LocalContainer provides container) {
                     // AppRoot zůstává pod zámkem, aby se po odemčení neztratila rozdělaná obrazovka
                     androidx.compose.foundation.layout.Box {
-                        AppRoot()
+                        AppRoot(openRoute) { openRoute = null }
                         if (locked) LockScreen { locked = false }
                     }
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        intent.getStringExtra(EXTRA_ROUTE)?.let { openRoute = it }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -77,6 +85,7 @@ class MainActivity : FragmentActivity() {
 
     companion object {
         const val LOCK_AFTER_MS = 30_000L
+        const val EXTRA_ROUTE = "route"
     }
 }
 

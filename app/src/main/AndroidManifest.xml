@@ -171,6 +171,7 @@
             </intent-filter>
         </service>
         <receiver android:name=".notify.BankNoticeReceiver" android:exported="false" />
+        <receiver android:name=".notify.QuickConfirmReceiver" android:exported="false" />
         <receiver
             android:name=".widget.BalanceWidgetReceiver"
             android:exported="true"

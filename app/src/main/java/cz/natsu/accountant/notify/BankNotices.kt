@@ -58,6 +58,9 @@ class BankNotificationListener : NotificationListenerService() {
 
 object BankNoticeFlow {
     private const val CHANNEL = "bank_notices"
+    /** Oznámení se zachycenou platbou zmizí po 30 minutách. */
+    const val NOTICE_TIMEOUT_MS = 30 * 60_000L
+    const val CHANNEL_ID = CHANNEL
     const val ACTION_RECORD = "cz.natsu.accountant.BANK_NOTICE_RECORD"
     const val ACTION_DISMISS = "cz.natsu.accountant.BANK_NOTICE_DISMISS"
     const val EXTRA_ID = "id"
@@ -85,7 +88,7 @@ object BankNoticeFlow {
         if (!c.bankNotices.add(p)) return
         c.scope.launch {
             val fin = c.finance.state.first { it.loaded }
-            showNotification(ctx, p, describe(c, fin, p))
+            showNotification(ctx, p, describe(c, fin, p), fin.accountById[c.bankNotices.accountOf(p)]?.name)
         }
     }
 
@@ -169,7 +172,7 @@ object BankNoticeFlow {
     }
 
     @Suppress("MissingPermission")
-    private fun showNotification(ctx: Context, p: PendingNotice, what: String) {
+    private fun showNotification(ctx: Context, p: PendingNotice, what: String, account: String?) {
         if (Build.VERSION.SDK_INT >= 26) ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, "Platby z oznámení banky", NotificationManager.IMPORTANCE_DEFAULT),
         )
@@ -178,14 +181,27 @@ object BankNoticeFlow {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        // „Upravit“ otevře editor pohybu předvyplněný z oznámení
+        val edit = PendingIntent.getActivity(ctx, p.id.hashCode() * 2 + 2,
+            Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra(MainActivity.EXTRA_ROUTE, cz.natsu.accountant.ui.Routes.txEdit(notice = p.id)),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val dc = container(ctx).settings.settings.value.decimalComma
+        val time = java.time.Instant.ofEpochMilli(p.ts).atZone(ZoneId.systemDefault()).toLocalTime().toString().take(5)
+        val details = listOfNotNull(
+            what, account?.let { "Účet: $it" }, listOf(p.bank, time).filter { it.isNotBlank() }.joinToString(" · "),
+        ).joinToString("\n")
         val n = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("${if (p.income) "+" else "−"}${Money.format(p.amount, p.currency, dc)} · ${title(p)}")
-            .setContentText(what)
+            .setContentText(what + (account?.let { " · $it" } ?: ""))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(details))
             .setContentIntent(open)
             .setAutoCancel(true)
+            // ať tam nestraší: po 30 minutách zmizí (návrh zůstává v aplikaci na Přehledu)
+            .setTimeoutAfter(NOTICE_TIMEOUT_MS)
             .addAction(0, "Zapsat", action(ACTION_RECORD, 0))
+            .addAction(0, "Upravit", edit)
             .addAction(0, "Zahodit", action(ACTION_DISMISS, 1))
             .build()
         NotificationManagerCompat.from(ctx).notify(p.id.hashCode(), n)
@@ -201,7 +217,8 @@ class BankNoticeReceiver : BroadcastReceiver() {
         c.scope.launch {
             try {
                 when (intent.action) {
-                    BankNoticeFlow.ACTION_RECORD -> BankNoticeFlow.record(c, id)
+                    BankNoticeFlow.ACTION_RECORD -> QuickConfirm.showResult(context, id.hashCode(), BankNoticeFlow.CHANNEL_ID,
+                        runCatching { BankNoticeFlow.record(c, id) }.getOrNull() ?: "Nejde zapsat automaticky – otevři aplikaci")
                     BankNoticeFlow.ACTION_DISMISS -> BankNoticeFlow.dismiss(c, id)
                 }
             } finally { done.finish() }
