@@ -29,6 +29,8 @@ class RecordCodec(private val db: SupportSQLiteDatabase, private val receiptsDir
     companion object {
         /** Tabulky s unikátním sloupcem alias (ID pro výpočty). */
         val UNIQUE_ALIAS = setOf("accounts", "transactions", "planned", "persons")
+        /** Tabulky s unikátním klíčem z více sloupců: kolize se sloučí ([mergeUnique]). */
+        val UNIQUE_KEYS = mapOf("planned_exceptions" to listOf("plannedId", "occurrenceDate"))
     }
 
     // ---------- uid ↔ lokální id ----------
@@ -154,6 +156,10 @@ class RecordCodec(private val db: SupportSQLiteDatabase, private val receiptsDir
         }
         val existing = localIdOf(r.table, r.uid)
         if (r.table in UNIQUE_ALIAS) resolveAlias(r, cv, existing)
+        if (existing == null) mergeUnique(r, cv)?.let { id ->
+            if (missing) unresolved += r to id
+            return id
+        }
         val id = try {
             if (existing != null) {
                 db.update(r.table, SQLiteDatabase.CONFLICT_ABORT, cv, "id = ?", arrayOf(existing))
@@ -195,6 +201,41 @@ class RecordCodec(private val db: SupportSQLiteDatabase, private val receiptsDir
             // přejmenuje se lokální záznam; trigger ho označí k odeslání
             db.execSQL("UPDATE ${r.table} SET alias = ? WHERE id = ?", arrayOf<Any>(free, holder))
         }
+    }
+
+    /**
+     * Stejný unikátní klíč ze dvou zařízení (např. výjimka téhož termínu): sloučí se do jednoho řádku.
+     * Na všech zařízeních stejně: zůstane uid menší, hodnoty novější verze; druhé uid se smaže i na serveru.
+     * Vrací lokální id sloučeného řádku, nebo null, když ke kolizi nedošlo.
+     */
+    private fun mergeUnique(r: Record, cv: ContentValues): Long? {
+        val keys = UNIQUE_KEYS[r.table] ?: return null
+        if (keys.any { cv.get(it) == null }) return null
+        val holder = db.query("SELECT id FROM ${r.table} WHERE " + keys.joinToString(" AND ") { "$it = ?" },
+            keys.map { cv.get(it) }.toTypedArray()).use { if (it.moveToFirst()) it.getLong(0) else null } ?: return null
+        class Meta(val uid: String, val updatedAt: Long, val serverSeq: Long)
+        val m = db.query("SELECT uid, updatedAt, serverSeq FROM sync_meta WHERE tbl = ? AND localId = ?", arrayOf<Any>(r.table, holder))
+            .use { if (it.moveToFirst()) Meta(it.getString(0), it.getLong(1), it.getLong(2)) else null } ?: return null
+        val remoteNewer = r.time > m.updatedAt
+        if (remoteNewer) db.update(r.table, SQLiteDatabase.CONFLICT_ABORT, cv, "id = ?", arrayOf(holder))
+        fun tombstone(uid: String, serverSeq: Long) {
+            val fake = db.query("SELECT MIN(0, IFNULL(MIN(localId), 0)) - 1 FROM sync_meta WHERE tbl = ?", arrayOf(r.table))
+                .use { it.moveToFirst(); it.getLong(0) }
+            db.execSQL("INSERT INTO sync_meta (tbl, localId, uid, updatedAt, deletedAt, dirty, serverSeq) VALUES (?, ?, ?, ?, ?, 1, ?)",
+                arrayOf<Any>(r.table, fake, uid, System.currentTimeMillis(), System.currentTimeMillis(), serverSeq))
+        }
+        db.delete("sync_meta", "uid = ? AND deletedAt IS NOT NULL", arrayOf(r.uid))
+        if (m.uid < r.uid) {
+            // zůstává lokální uid; stažené se smaže i na serveru (serverSeq doplní clean, renamed ho znovu označí k odeslání)
+            tombstone(r.uid, 0)
+        } else {
+            // zůstává stažené uid: řádek ho převezme, lokální uid se na serveru smaže
+            db.execSQL("UPDATE sync_meta SET uid = ? WHERE tbl = ? AND localId = ?", arrayOf<Any>(r.uid, r.table, holder))
+            if (m.serverSeq > 0) tombstone(m.uid, m.serverSeq)
+            if (remoteNewer) return holder
+        }
+        renamed += r.uid
+        return holder
     }
 
     /** Druhý průchod: doplní odkazy na řádky, které přišly později ve stejné dávce. */

@@ -19,7 +19,7 @@ Když dvě zařízení potvrdí stejný termín (nebo zapíšou pohyb se stejný
 ID (`kickstarter_20261217`). Sloupec `alias` je unikátní, takže stažený záznam se při zápisu
 (`RecordCodec.write`, `CONFLICT_ABORT`) nezapíše. V historii syncu je jen „1 chyb“ a pohyb v tom zařízení chybí.
 **Opraveno:** při stažení se záznam s větším uid přejmenuje (`_2`) na všech zařízeních stejně (E2E test
-`sameAliasOnTwoDevices`). Zbývá stejný problém u výjimek termínu (unikátní plán + datum termínu).
+`sameAliasOnTwoDevices`). Výjimky termínu (unikátní plán + datum) se při kolizi sloučí: zůstane menší uid, hodnoty novější verze (E2E `exceptionCollisionMerged`).
 
 ### Stejný termín potvrzený dvakrát
 Potvrzení z telefonu i webu (nebo automatické potvrzení na dvou zařízeních) vytvoří dva pohyby ke stejnému termínu.

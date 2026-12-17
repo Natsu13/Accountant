@@ -248,10 +248,7 @@ class SyncE2ETest {
         }
     }
 
-    /** Chyba zápisu má v historii důvod a název (kolize výjimky termínu – zatím neřešená, viz napady.md). */
-    @Test fun errorReasonRecorded() = runBlocking {
-        val email = "e2e-err-${UUID.randomUUID()}@test.cz"
-        val password = "heslo-err-123"
+    private suspend fun setupPlan(email: String, password: String) {
         a.auth.register(server!!, email, password, "A")
         val type = a.insert("account_types", "name" to "Běžný", "icon" to "bank", "fields" to "[]", "sortOrder" to 0)
         val acc = a.insert("accounts", "alias" to "bezny", "name" to "Běžný účet", "typeId" to type, "currency" to "CZK",
@@ -263,14 +260,40 @@ class SyncE2ETest {
         a.sync()
         b.auth.login(server, email, password, "B")
         b.sync()
-        for (d in listOf(a, b)) d.insert("planned_exceptions", "plannedId" to d.long("SELECT id FROM planned"),
-            "occurrenceDate" to 20830L, "skip" to 1)
+    }
+
+    /** Stejný termín zrušený/posunutý na dvou zařízeních → jedna výjimka, novější hodnota, nic nevisí. */
+    @Test fun exceptionCollisionMerged() = runBlocking {
+        setupPlan("e2e-exc-${UUID.randomUUID()}@test.cz", "heslo-exc-123")
+        a.insert("planned_exceptions", "plannedId" to a.long("SELECT id FROM planned"), "occurrenceDate" to 20830L, "skip" to 1)
+        Thread.sleep(20)
+        b.insert("planned_exceptions", "plannedId" to b.long("SELECT id FROM planned"), "occurrenceDate" to 20830L,
+            "skip" to 0, "movedTo" to 20832L)
+        repeat(3) { assertEquals(0, a.sync().errors); assertEquals(0, b.sync().errors) }
+        for (d in listOf(a, b)) {
+            assertEquals(1L, d.long("SELECT COUNT(*) FROM planned_exceptions"))
+            assertEquals(20832L, d.long("SELECT movedTo FROM planned_exceptions"))   // B je novější
+            assertEquals(0L, d.long("SELECT COUNT(*) FROM sync_meta WHERE dirty = 1"))
+        }
+        assertEquals(a.str("SELECT uid FROM sync_meta WHERE tbl = 'planned_exceptions' AND deletedAt IS NULL"),
+            b.str("SELECT uid FROM sync_meta WHERE tbl = 'planned_exceptions' AND deletedAt IS NULL"))
+    }
+
+    /** Chyba zápisu má v historii důvod a název: položka účtenky k pohybu, který tady mezitím smazali. */
+    @Test fun errorReasonRecorded() = runBlocking {
+        setupPlan("e2e-err-${UUID.randomUUID()}@test.cz", "heslo-err-123")
+        val tx = a.insert("transactions", "alias" to "obed", "kind" to "EXPENSE", "accountId" to a.long("SELECT id FROM accounts"),
+            "amount" to 15000L, "timestamp" to 1_765_000_000_000L, "title" to "Oběd", "note" to "", "expression" to "",
+            "attachments" to "", "tags" to "")
+        a.sync(); b.sync()
+        a.insert("transaction_items", "transactionId" to tx, "name" to "Polévka", "amount" to 5000L, "expression" to "", "sortOrder" to 0)
         a.sync()
+        b.sql.execSQL("DELETE FROM transactions")
         val r = b.sync()
         assertTrue(r.errors >= 1)
-        val e = r.errorItems.first()
-        assertEquals("planned_exceptions", e.collection)
-        assertTrue(e.reason, e.reason.startsWith("záznam se stejným klíčem už v telefonu je"))
+        val e = r.errorItems.first { it.collection == "transaction_items" }
+        assertEquals("Polévka", e.title)
+        assertTrue(e.reason, e.reason.startsWith("chybí nadřazený záznam"))
     }
 
     @Test fun filesUploadDownloadChangeDelete() = runBlocking {
