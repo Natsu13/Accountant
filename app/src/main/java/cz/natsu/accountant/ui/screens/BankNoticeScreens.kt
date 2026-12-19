@@ -33,6 +33,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material3.InputChip
@@ -546,14 +549,25 @@ private fun InfoLine(label: String, value: String) {
     }
 }
 
-/** Popup s náhledem zachyceného oznámení. */
+/** Náhled zachyceného oznámení: spodní panel vysunutý celý (výška podle obsahu, nejvýš obrazovka). */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun NoticePreviewDialog(title: String, text: String, ts: Long, pkg: String, bank: String, nav: NavController, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Náhled oznámení") },
-        text = { Column(Modifier.verticalScroll(rememberScrollState())) { NoticePreview(title, text, ts, pkg, bank, Modifier.fillMaxWidth()) } },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Zavřít") } },
-        dismissButton = { TextButton(onClick = { onDismiss(); nav.navigate(Routes.BANK_NOTICE_WORDS) }) { Text("Upravit slova") } },
-    )
+    val state = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 16.dp)
+            .navigationBarsPadding()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Náhled oznámení", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                TextButton(onClick = {
+                    scope.launch { state.hide() }.invokeOnCompletion { onDismiss(); nav.navigate(Routes.BANK_NOTICE_WORDS) }
+                }) {
+                    Icon(Icons.Default.Edit, null, Modifier.size(18.dp)); Text(" Upravit slova")
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            NoticePreview(title, text, ts, pkg, bank, Modifier.fillMaxWidth())
+        }
+    }
 }
