@@ -11,6 +11,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material.icons.filled.Search
@@ -160,70 +165,96 @@ fun OccurrenceRow(o: Occurrence, fin: FinanceState, decimalComma: Boolean, onOpe
     var pair by remember { mutableStateOf(false) }
     var unconfirm by remember { mutableStateOf(false) }
 
-    cz.natsu.accountant.ui.CenteredListItem(
-        modifier = if (onOpen != null) Modifier.clickable(onClick = onOpen) else Modifier,
-        leadingContent = {
-            ColorDot(planColor(o.planned, fin))
-        },
-        headlineContent = { Text(o.planned.title) },
-        supportingContent = {
-            Text(
-                listOfNotNull(
-                    occurrenceWhen(o), fin.accountById[o.planned.accountId]?.name?.let { a ->
-                        if (o.planned.isTransfer) "$a → ${fin.accountById[o.planned.toAccountId!!]?.name ?: "?"}" else a }, status.label,
-                    o.amountError?.let { "chyba vzorce: $it" },
-                ).joinToString(" · "),
-                color = if (status == OccStatus.OVERDUE) MaterialTheme.colorScheme.error else Color.Unspecified,
+    val supporting: @Composable () -> Unit = {
+        Text(
+            listOfNotNull(
+                occurrenceWhen(o), fin.accountById[o.planned.accountId]?.name?.let { a ->
+                    if (o.planned.isTransfer) "$a → ${fin.accountById[o.planned.toAccountId!!]?.name ?: "?"}" else a }, status.label,
+                o.amountError?.let { "chyba vzorce: $it" },
+            ).joinToString(" · "),
+            color = if (status == OccStatus.OVERDUE) MaterialTheme.colorScheme.error else Color.Unspecified,
+        )
+    }
+    val amountBlock: @Composable () -> Unit = {
+        val live = o.planned.followsRate && o.confirmedTx == null && o.exception?.amount == null
+        o.amount?.let {
+            MoneyText(it, cur, decimalComma,
+                prefix = (if (live) "≈ " else "") + if (o.planned.isTransfer) "" else if (o.planned.kind == TxKind.INCOME) "+" else "−",
+                color = if (o.planned.isTransfer) MaterialTheme.colorScheme.primary
+                    else if (o.planned.kind == TxKind.INCOME) IncomeColor else MaterialTheme.colorScheme.error)
+        }
+        // Původní zadání v cizí měně – částka se mění s kurzem až do potvrzení
+        if (live) Text(o.planned.expression + " · podle kurzu", style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    val canConfirm = showActions && status != OccStatus.CONFIRMED && status != OccStatus.SKIPPED
+    val action: @Composable (Boolean) -> Unit = { compact ->
+        if (canConfirm) {
+            TextButton(onClick = { confirm = true },
+                contentPadding = if (compact) androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp)
+                    else androidx.compose.material3.ButtonDefaults.TextButtonContentPadding) {
+                Text(if (o.planned.isTransfer) "Převedeno" else if (o.planned.kind == TxKind.INCOME) "Přišlo" else "Zaplaceno",
+                    maxLines = 1, softWrap = false)
+            }
+        }
+    }
+    val menuButton: @Composable () -> Unit = {
+        IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Možnosti") }
+        if (o.confirmedTx != null) DropdownMenu(menu, { menu = false }) {
+            DropdownMenuItem(text = { Text("Zrušit potvrzení – smazat pohyb") }, onClick = { menu = false; unconfirm = true })
+            DropdownMenuItem(
+                text = { Text("Zrušit potvrzení – pohyb ponechat") },
+                onClick = { menu = false; scope.launch { container.finance.unlinkTransaction(o.confirmedTx!!) } },
             )
-        },
-        trailingContent = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(horizontalAlignment = Alignment.End) {
-                    val live = o.planned.followsRate && o.confirmedTx == null && o.exception?.amount == null
-                    o.amount?.let {
-                        MoneyText(it, cur, decimalComma,
-                            prefix = (if (live) "≈ " else "") + if (o.planned.isTransfer) "" else if (o.planned.kind == TxKind.INCOME) "+" else "−",
-                            color = if (o.planned.isTransfer) MaterialTheme.colorScheme.primary
-                                else if (o.planned.kind == TxKind.INCOME) IncomeColor else MaterialTheme.colorScheme.error)
-                    }
-                    // Původní zadání v cizí měně – částka se mění s kurzem až do potvrzení
-                    if (live) Text(o.planned.expression + " · podle kurzu", style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (showActions && status != OccStatus.CONFIRMED && status != OccStatus.SKIPPED) {
-                        TextButton(onClick = { confirm = true }) {
-                            Text(if (o.planned.isTransfer) "Převedeno" else if (o.planned.kind == TxKind.INCOME) "Přišlo" else "Zaplaceno")
-                        }
-                    }
+        } else DropdownMenu(menu, { menu = false }) {
+            if (!o.skipped) DropdownMenuItem(text = { Text("Spárovat s pohybem…") }, onClick = { menu = false; pair = true })
+            val ex = o.exception ?: PlannedException(plannedId = o.planned.id, occurrenceDate = o.original.toEpochDay())
+            DropdownMenuItem(
+                text = { Text(if (o.skipped) "Obnovit" else "Zrušit tento termín") },
+                onClick = { menu = false; scope.launch { container.finance.setException(ex.copy(skip = !o.skipped)) } },
+            )
+            DropdownMenuItem(text = { Text("Posunout datum") }, onClick = { menu = false; move = true })
+            DropdownMenuItem(text = { Text("Jiná částka pro tento termín") }, onClick = { menu = false; changeAmount = true })
+            if (o.exception != null) DropdownMenuItem(
+                text = { Text("Vrátit podle pravidla") },
+                onClick = {
+                    menu = false
+                    scope.launch { container.finance.setException(ex.copy(skip = false, movedTo = null, amount = null)) }
+                },
+            )
+        }
+    }
+    val click = if (onOpen != null) Modifier.clickable(onClick = onOpen) else Modifier
+    androidx.compose.foundation.layout.BoxWithConstraints {
+        // Úzká dlaždice (např. 2 sloupce na přehledu): částka a tlačítka vedle názvu by ho stlačily na pár písmen,
+        // proto název na celou šířku a částka s tlačítky pod ním.
+        if (maxWidth < 300.dp) Row(click.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp)) {
+            Box(Modifier.padding(top = 6.dp)) { ColorDot(planColor(o.planned, fin)) }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(o.planned.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
+                    ProvideTextStyle(MaterialTheme.typography.bodySmall) { supporting() }
                 }
-                if (showActions) Column {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Možnosti") }
-                    if (o.confirmedTx != null) DropdownMenu(menu, { menu = false }) {
-                        DropdownMenuItem(text = { Text("Zrušit potvrzení – smazat pohyb") }, onClick = { menu = false; unconfirm = true })
-                        DropdownMenuItem(
-                            text = { Text("Zrušit potvrzení – pohyb ponechat") },
-                            onClick = { menu = false; scope.launch { container.finance.unlinkTransaction(o.confirmedTx!!) } },
-                        )
-                    } else DropdownMenu(menu, { menu = false }) {
-                        if (!o.skipped) DropdownMenuItem(text = { Text("Spárovat s pohybem…") }, onClick = { menu = false; pair = true })
-                        val ex = o.exception ?: PlannedException(plannedId = o.planned.id, occurrenceDate = o.original.toEpochDay())
-                        DropdownMenuItem(
-                            text = { Text(if (o.skipped) "Obnovit" else "Zrušit tento termín") },
-                            onClick = { menu = false; scope.launch { container.finance.setException(ex.copy(skip = !o.skipped)) } },
-                        )
-                        DropdownMenuItem(text = { Text("Posunout datum") }, onClick = { menu = false; move = true })
-                        DropdownMenuItem(text = { Text("Jiná částka pro tento termín") }, onClick = { menu = false; changeAmount = true })
-                        if (o.exception != null) DropdownMenuItem(
-                            text = { Text("Vrátit podle pravidla") },
-                            onClick = {
-                                menu = false
-                                scope.launch { container.finance.setException(ex.copy(skip = false, movedTo = null, amount = null)) }
-                            },
-                        )
-                    }
+                amountBlock()
+                if (showActions) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { action(true) }
+                    Column { menuButton() }
                 }
             }
-        },
-    )
+        } else cz.natsu.accountant.ui.CenteredListItem(
+            modifier = click,
+            leadingContent = { ColorDot(planColor(o.planned, fin)) },
+            headlineContent = { Text(o.planned.title) },
+            supportingContent = supporting,
+            trailingContent = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(horizontalAlignment = Alignment.End) { amountBlock(); action(false) }
+                    if (showActions) Column { menuButton() }
+                }
+            },
+        )
+    }
 
     if (confirm) ConfirmOccurrenceDialog(o, cur) { confirm = false }
     if (move) MoveDialog(o) { move = false }

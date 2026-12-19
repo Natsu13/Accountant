@@ -105,7 +105,7 @@ object BankNotices {
     private val CUR = mapOf("kč" to "CZK", "kc" to "CZK", "czk" to "CZK", "eur" to "EUR", "€" to "EUR", "usd" to "USD",
         "$" to "USD", "gbp" to "GBP", "£" to "GBP", "pln" to "PLN", "zł" to "PLN", "chf" to "CHF", "huf" to "HUF")
     private const val CURS = """kč|kc|czk|eur|€|usd|\$|gbp|£|pln|zł|chf|huf"""
-    private const val NUM = """[-+−]?\d{1,3}(?:[  .,]\d{3})*(?:[,.]\d{1,2})?|[-+−]?\d+(?:[,.]\d{1,2})?"""
+    private const val NUM = """[-+−]?\d{1,3}(?:[ \u00A0\u202F\u2009.,]\d{3})*(?:[,.]\d{1,2})?|[-+−]?\d+(?:[,.]\d{1,2})?"""
     private const val LETTER = "a-zA-Zá-žÁ-Ž"
     private val AMOUNT = Regex("""(?i)($NUM)\s*($CURS)(?![$LETTER])|(?:^|[^$LETTER])($CURS)\s*($NUM)""")
 
@@ -212,7 +212,7 @@ object BankNotices {
     }
 
     private fun toMinor(s: String): Long? {
-        var t = s.replace("−", "-").replace("+", "").replace(" ", "").replace(" ", "")
+        var t = s.replace("−", "-").replace("+", "").replace(Regex("[\\s\u00A0\u202F\u2009]"), "")
         val neg = t.startsWith("-")
         t = t.trimStart('-')
         // „1.234,50“ / „1 234,50“ / „1,234.50“ / „12.50“: poslední oddělovač s 1–2 číslicemi za ním je desetinný

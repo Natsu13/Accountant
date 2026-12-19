@@ -28,6 +28,11 @@ class BankNoticeTest {
         assertEquals(BankNotice(1250, "EUR", false, "SPAR"), p("Platba kartou", "€12.50 v SPAR 4021 Zagreb"))
     }
 
+    @Test fun thousandsWithNonBreakingSpace() {
+        for (sp in listOf(" ", " ", " ", " "))
+            assertEquals(103870L, p("Platba kartou", "Platba 1${sp}038,70 Kč u ALBERT")?.amount, "mezera U+${sp[0].code.toString(16)}")
+    }
+
     @Test fun income() {
         assertEquals(BankNotice(2_000_000, "CZK", true, "Jan Novák"),
             p("Příchozí platba", "Na účet vám přišlo 20 000,00 Kč od Jan Novák"))

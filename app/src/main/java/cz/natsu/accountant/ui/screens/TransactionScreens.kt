@@ -295,7 +295,8 @@ private fun ItemOptionsDialog(f: ItemForm, fin: FinanceState, currency: String, 
         confirmButton = {
             TextButton(enabled = countOk && (whole || personId <= 0 || (partEval?.minor ?: 0) > 0), onClick = {
                 val c = count.trim().replace('.', ',')
-                f.qty = if (c.isBlank()) "" else if (unit == "ks") c else "$c $unit"
+                // Prázdný počet = 1 (placeholder); jiná jednotka než ks se musí uložit i bez změny počtu.
+                f.qty = if (unit == "ks") c else "${c.ifBlank { "1" }} $unit"
                 f.personId = personId
                 f.part = if (personId > 0 && !whole) part else ""
                 onDismiss()
@@ -490,9 +491,17 @@ private fun TransactionEditor(
             OutlinedTextField(title, { title = it }, label = { Text("Název") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             AccountDropdown(if (kind == TxKind.TRANSFER) "Z účtu" else "Účet", fin.accounts, account,
                 { accountId = it.id }, Modifier.fillMaxWidth())
+            // U převodu malý zůstatek pod výběrem účtu (z účtu i na účet).
+            @Composable fun BalanceHint(a: Account?) {
+                if (a != null) Text("Zůstatek: " + Money.format(fin.balance(a.id), a.currency, s.decimalComma),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 16.dp))
+            }
             if (kind == TxKind.TRANSFER) {
+                BalanceHint(account)
                 AccountDropdown("Na účet", fin.accounts.filter { it.id != accountId }, toAccount,
                     { toAccountId = it.id }, Modifier.fillMaxWidth())
+                BalanceHint(toAccount)
             }
             AmountField(amount, { amount = it }, currency, "Částka", allowNegative = kind == TxKind.ADJUSTMENT)
             if (crossCurrency) {
