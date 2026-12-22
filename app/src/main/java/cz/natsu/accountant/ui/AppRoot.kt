@@ -88,6 +88,7 @@ object Routes {
     const val NET_WORTH = "networth"
     const val MONTH_CLOSE = "month-close"
     const val REPORT = "report"
+    const val YEAR_REPORT = "yearreport"
     const val FLOW = "flow"
     const val PRICES = "prices"
     fun priceDetail(q: String, exact: Boolean) = "prices/detail?q=${android.net.Uri.encode(q)}&exact=$exact"
@@ -233,6 +234,7 @@ fun AppRoot(openRoute: String? = null, onRouteOpened: () -> Unit = {}) {
             composable("report?month={month}", listOf(navArgument("month") { type = NavType.StringType; defaultValue = "" })) {
                 cz.natsu.accountant.ui.screens.ReportScreen(nav, it.arguments!!.getString("month").orEmpty())
             }
+            composable(Routes.YEAR_REPORT) { cz.natsu.accountant.ui.screens.YearReportScreen(nav) }
             composable(Routes.FLOW) { cz.natsu.accountant.ui.screens.FlowScreen(nav) }
             composable(Routes.RECURRING) { cz.natsu.accountant.ui.screens.RecurringScreen(nav) }
             composable(Routes.SUBSCRIPTIONS) { cz.natsu.accountant.ui.screens.SubscriptionsScreen(nav) }

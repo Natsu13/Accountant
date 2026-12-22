@@ -587,6 +587,10 @@ class WebModel(recordsJson: String) {
             m.all<Goal>("goals"), occ, todayDate()))
     }
 
+    /** Roční přehled jako samostatné HTML (stejný jako v aplikaci). */
+    fun yearlyReport(year: Int, startDay: Int, ctx: JsCalcContext, currency: String, decimalComma: Boolean): String =
+        YearlyReport.render(YearlyReport.Input(fin, year, startDay, ctx.toCtx().rates, currency, decimalComma))
+
     fun monthName(year: Int, month: Int) = MonthlyReport.monthName(yearMonth(year, month))
 
     /** Tok peněz za rozpočtový měsíc, rozložený do plochy [width] × [height]. */

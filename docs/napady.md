@@ -84,8 +84,7 @@ API jiných bank až na konci.
   nad průměrem.
 - **Rychlé zadání:** dlaždice v rychlém nastavení Androidu – napíšeš „oběd 150“ a zapíše se výdaj se
   správnou kategorií.
-- **Roční přehled:** stránka na konci roku (největší výdaje, top obchody, vývoj majetku, ušetřeno) –
-  rozšíření měsíčního přehledu.
+- **Roční přehled:** hotovo (`YearlyReport.kt`, Více → Roční přehled, na webu Statistiky → Roční přehled).
 - **Vývoj majetku:** graf součtu všech účtů v čase (čisté jmění) včetně dluhů od lidí. **Rozhodnuto: ano.**
 - **Záruky a doklady:** u položky účtenky datum konce záruky a upozornění před koncem; hledání „kde mám účtenku
   od pračky“.

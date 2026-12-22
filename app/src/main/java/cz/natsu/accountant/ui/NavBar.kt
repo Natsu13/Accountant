@@ -50,6 +50,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EventRepeat
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.ImportExport
+import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.People
@@ -122,6 +123,7 @@ enum class NavSection(
     NET_WORTH("networth", "Vývoj majetku", "Majetek", Icons.AutoMirrored.Filled.TrendingUp, Routes.NET_WORTH, "Přehledy"),
     FLOW("flow", "Tok peněz", "Tok", Icons.Default.AccountTree, Routes.FLOW, "Přehledy"),
     REPORT("report", "Měsíční přehled", "Report", Icons.Default.Assessment, Routes.REPORT, "Přehledy"),
+    YEAR_REPORT("year_report", "Roční přehled", "Rok", Icons.Default.Insights, Routes.YEAR_REPORT, "Přehledy"),
     MONTH_CLOSE("month_close", "Měsíční uzávěrka", "Uzávěrka", Icons.Default.TaskAlt, Routes.MONTH_CLOSE, "Přehledy"),
     PRICES("prices", "Ceny z účtenek", "Ceny", Icons.Default.ShoppingCart, Routes.PRICES, "Přehledy"),
     SEARCH("search", "Hledat", "Hledat", Icons.Default.Search, Routes.SEARCH, "Nástroje"),

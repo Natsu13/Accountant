@@ -46,6 +46,7 @@ object SearchPlaces {
         NavSection.NET_WORTH to "čisté jmění graf",
         NavSection.FLOW to "graf sankey",
         NavSection.REPORT to "statistiky html",
+        NavSection.YEAR_REPORT to "statistiky html souhrn roku největší výdaje obchody ušetřeno",
         NavSection.MONTH_CLOSE to "kontrola",
         NavSection.PRICES to "zboží obchody porovnání",
         NavSection.NOTES to "výpočty kalkulačka",

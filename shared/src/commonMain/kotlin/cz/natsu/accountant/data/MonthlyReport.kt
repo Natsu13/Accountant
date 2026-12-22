@@ -12,10 +12,10 @@ import kotlin.math.roundToInt
 
 /** Měsíční přehled jako samostatná HTML stránka (bez skriptů a externích zdrojů). */
 /** Jako String.format(Locale.ROOT, "%.1f", v): HALF_UP na nejkratším desetinném zápisu. */
-private fun fmt1(v: Double): String = decimal(v.toString()).dSetScale(1, Rounding.HALF_UP).dPlain()
+internal fun fmt1(v: Double): String = decimal(v.toString()).dSetScale(1, Rounding.HALF_UP).dPlain()
 
 object MonthlyReport {
-    private val MONTHS = listOf("leden", "únor", "březen", "duben", "květen", "červen", "červenec", "srpen", "září",
+    internal val MONTHS = listOf("leden", "únor", "březen", "duben", "květen", "červen", "červenec", "srpen", "září",
         "říjen", "listopad", "prosinec")
 
     fun monthName(m: YearMonth) = "${MONTHS[m.monthValue - 1]} ${m.year}"
@@ -66,10 +66,61 @@ object MonthlyReport {
         return Totals(inc.values.sum(), exp.values.sum(), exp, inc)
     }
 
-    private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
-    private fun hex(color: Int) = "#" + (color and 0xFFFFFF).toString(16).uppercase().padStart(6, '0')
-    private fun d(date: LocalDate) = "${date.dayOfMonth}. ${date.monthValue}."
-    private fun dy(date: LocalDate) = "${date.dayOfMonth}. ${date.monthValue}. ${date.year}"
+    internal fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+    internal fun hex(color: Int) = "#" + (color and 0xFFFFFF).toString(16).uppercase().padStart(6, '0')
+    internal fun d(date: LocalDate) = "${date.dayOfMonth}. ${date.monthValue}."
+    internal fun dy(date: LocalDate) = "${date.dayOfMonth}. ${date.monthValue}. ${date.year}"
+
+    internal const val STYLE = """:root{color-scheme:light dark;--bg:#f7f7fb;--card:#fff;--fg:#1c1b1f;--mut:#6b6b76;--line:#e4e4ec;--pos:#2e7d32;--neg:#c62828;--acc:#3f51b5}
+@media (prefers-color-scheme:dark){:root{--bg:#141418;--card:#1f1f25;--fg:#e8e8ee;--mut:#a0a0ab;--line:#33333c;--pos:#66bb6a;--neg:#ef5350;--acc:#9fa8da}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:860px;margin:0 auto;padding:20px 14px 40px}h1{font-size:26px;margin:0}h2{font-size:17px;margin:0 0 12px}
+.sub{color:var(--mut);font-size:13px}.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:14px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:14px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}.kpi .v{font-size:20px;font-weight:600}
+.pos{color:var(--pos)}.neg{color:var(--neg)}table{width:100%;border-collapse:collapse}td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{font-size:12px;color:var(--mut);font-weight:500}td.n,th.n{text-align:right;white-space:nowrap}tr:last-child td{border-bottom:0}
+.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;min-width:60px}.bar i{display:block;height:100%;border-radius:4px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+svg text{fill:var(--mut);font-size:10px}td:first-child{white-space:nowrap}td .sub{white-space:normal}@media (max-width:560px){.bc{display:none}td,th{padding:6px 3px;font-size:14px}.kpi .v{font-size:18px}}footer{color:var(--mut);font-size:12px;margin-top:20px;text-align:center}
+@media (min-width:1000px){main{max-width:1600px;columns:2;column-gap:14px;padding:20px 20px 40px}h1,h1+.sub,.kpis,footer{column-span:all}
+.kpis{margin-bottom:14px}.card{margin:0 0 14px;break-inside:avoid}}
+"""
+
+    /** Karta s tokem peněz (Sankey) jako SVG; [period] = „z měsíce“ / „z roku“. */
+    internal fun flowCard(flow: FlowGraph, period: String, m: (Long) -> String): String {
+        val sb = StringBuilder()
+        fun f(v: Float) = fmt1(v.toDouble())
+        val fw = 480f
+        val fh = maxOf(220f, flow.nodes.groupBy { it.column }.values.maxOf { it.size } * 36f)
+        val lay = MoneyFlow.layout(flow, fw, fh, 8f, 8f)
+        sb.append("<div class=\"card\"><h2>Tok peněz</h2><div class=\"sub\">Příjmy → účet, kam přišly → převody → účet, ze kterého se platilo → výdaje. " +
+            "„Z úspor“ = utraceno víc, než přišlo; „Zůstalo“ = co $period zbylo.</div>" +
+            "<svg viewBox=\"0 0 ${f(fw)} ${f(fh)}\" width=\"100%\" style=\"max-width:640px;margin-top:8px\" role=\"img\" aria-label=\"Tok peněz\">")
+        for (bd in lay.bands) {
+            val mx = (bd.x0 + bd.x1) / 2
+            sb.append("<path d=\"M${f(bd.x0)} ${f(bd.y0)}C${f(mx)} ${f(bd.y0)} ${f(mx)} ${f(bd.y1)} ${f(bd.x1)} ${f(bd.y1)}" +
+                "L${f(bd.x1)} ${f(bd.y1 + bd.w)}C${f(mx)} ${f(bd.y1 + bd.w)} ${f(mx)} ${f(bd.y0 + bd.w)} ${f(bd.x0)} ${f(bd.y0 + bd.w)}Z\" " +
+                "fill=\"${hex(bd.link.color)}\" fill-opacity=\"0.35\"><title>${esc(flow.node(bd.link.from).label)} → " +
+                "${esc(flow.node(bd.link.to).label)}: ${m(bd.link.value)}</title></path>")
+        }
+        val labelBottom = HashMap<Int, Float>()
+        for (n in flow.nodes) {
+            val bx = lay.boxes[n.id]!!
+            sb.append("<rect x=\"${f(bx.x)}\" y=\"${f(bx.y)}\" width=\"${f(bx.w)}\" height=\"${f(bx.h)}\" fill=\"${hex(n.color)}\">" +
+                "<title>${esc(n.label)}: ${m(n.value)}</title></rect>")
+            // dva řádky popisku (~26 px), nepřekrývat
+            val ty = maxOf(bx.cy - 13f, labelBottom[n.column] ?: 0f, 0f)
+            if (ty + 26f <= fh + 2f) {
+                labelBottom[n.column] = ty + 28f
+                val name = if (n.label.length > 16) n.label.take(15) + "…" else n.label
+                sb.append("<text x=\"${f(bx.right + 3f)}\" y=\"${f(ty + 11f)}\" style=\"font-size:11px;fill:var(--fg)\">${esc(name)}" +
+                    "<tspan x=\"${f(bx.right + 3f)}\" dy=\"13\" style=\"fill:var(--mut)\">${m(n.value)}</tspan></text>")
+            }
+        }
+        sb.append("</svg></div>")
+        return sb.toString()
+    }
 
     fun render(inp: Input): String {
         val fin = inp.fin
@@ -88,19 +139,7 @@ object MonthlyReport {
         val sb = StringBuilder()
         sb.append("""<!DOCTYPE html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Přehled – ${esc(monthName(inp.month))}</title><style>
-:root{--bg:#f7f7fb;--card:#fff;--fg:#1c1b1f;--mut:#6b6b76;--line:#e4e4ec;--pos:#2e7d32;--neg:#c62828;--acc:#3f51b5}
-@media (prefers-color-scheme:dark){:root{--bg:#141418;--card:#1f1f25;--fg:#e8e8ee;--mut:#a0a0ab;--line:#33333c;--pos:#66bb6a;--neg:#ef5350;--acc:#9fa8da}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-main{max-width:860px;margin:0 auto;padding:20px 14px 40px}h1{font-size:26px;margin:0}h2{font-size:17px;margin:0 0 12px}
-.sub{color:var(--mut);font-size:13px}.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:14px}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:14px}
-.kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}.kpi .v{font-size:20px;font-weight:600}
-.pos{color:var(--pos)}.neg{color:var(--neg)}table{width:100%;border-collapse:collapse}td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
-th{font-size:12px;color:var(--mut);font-weight:500}td.n,th.n{text-align:right;white-space:nowrap}tr:last-child td{border-bottom:0}
-.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;min-width:60px}.bar i{display:block;height:100%;border-radius:4px}
-.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
-svg text{fill:var(--mut);font-size:10px}td:first-child{white-space:nowrap}td .sub{white-space:normal}@media (max-width:560px){.bc{display:none}td,th{padding:6px 3px;font-size:14px}.kpi .v{font-size:18px}}footer{color:var(--mut);font-size:12px;margin-top:20px;text-align:center}
-</style></head><body><main>""")
+$STYLE</style></head><body><main>""")
         sb.append("<h1>Přehled – ${esc(monthName(inp.month))}</h1>")
         sb.append("<div class=\"sub\">${dy(range.start)} – ${dy(range.endInclusive)}" +
             (if (running) " · běží, data do ${dy(inp.today)}" else "") + " · účty v přehledu, částky v $cur</div>")
@@ -146,37 +185,7 @@ svg text{fill:var(--mut);font-size:10px}td:first-child{white-space:nowrap}td .su
 
         // --- Tok peněz (Sankey) ---
         val flow = MoneyFlow.build(fin, range, inp.rates, cur, FlowMode.ACCOUNTS)
-        if (flow.links.isNotEmpty()) {
-            fun f(v: Float) = fmt1(v.toDouble())
-            val fw = 480f
-            val fh = maxOf(220f, flow.nodes.groupBy { it.column }.values.maxOf { it.size } * 36f)
-            val lay = MoneyFlow.layout(flow, fw, fh, 8f, 8f)
-            sb.append("<div class=\"card\"><h2>Tok peněz</h2><div class=\"sub\">Příjmy → účet, kam přišly → převody → účet, ze kterého se platilo → výdaje. " +
-                "„Z úspor“ = utraceno víc, než přišlo; „Zůstalo“ = co z měsíce zbylo.</div>" +
-                "<svg viewBox=\"0 0 ${f(fw)} ${f(fh)}\" width=\"100%\" style=\"max-width:640px;margin-top:8px\" role=\"img\" aria-label=\"Tok peněz\">")
-            for (bd in lay.bands) {
-                val mx = (bd.x0 + bd.x1) / 2
-                sb.append("<path d=\"M${f(bd.x0)} ${f(bd.y0)}C${f(mx)} ${f(bd.y0)} ${f(mx)} ${f(bd.y1)} ${f(bd.x1)} ${f(bd.y1)}" +
-                    "L${f(bd.x1)} ${f(bd.y1 + bd.w)}C${f(mx)} ${f(bd.y1 + bd.w)} ${f(mx)} ${f(bd.y0 + bd.w)} ${f(bd.x0)} ${f(bd.y0 + bd.w)}Z\" " +
-                    "fill=\"${hex(bd.link.color)}\" fill-opacity=\"0.35\"><title>${esc(flow.node(bd.link.from).label)} → " +
-                    "${esc(flow.node(bd.link.to).label)}: ${m(bd.link.value)}</title></path>")
-            }
-            val labelBottom = HashMap<Int, Float>()
-            for (n in flow.nodes) {
-                val bx = lay.boxes[n.id]!!
-                sb.append("<rect x=\"${f(bx.x)}\" y=\"${f(bx.y)}\" width=\"${f(bx.w)}\" height=\"${f(bx.h)}\" fill=\"${hex(n.color)}\">" +
-                    "<title>${esc(n.label)}: ${m(n.value)}</title></rect>")
-                // dva řádky popisku (~26 px), nepřekrývat
-                val ty = maxOf(bx.cy - 13f, labelBottom[n.column] ?: 0f, 0f)
-                if (ty + 26f <= fh + 2f) {
-                    labelBottom[n.column] = ty + 28f
-                    val name = if (n.label.length > 16) n.label.take(15) + "…" else n.label
-                    sb.append("<text x=\"${f(bx.right + 3f)}\" y=\"${f(ty + 11f)}\" style=\"font-size:11px;fill:var(--fg)\">${esc(name)}" +
-                        "<tspan x=\"${f(bx.right + 3f)}\" dy=\"13\" style=\"fill:var(--mut)\">${m(n.value)}</tspan></text>")
-                }
-            }
-            sb.append("</svg></div>")
-        }
+        if (flow.links.isNotEmpty()) sb.append(flowCard(flow, "z měsíce") { m(it) })
 
         // --- Kategorie ---
         fun categoryTable(title: String, now: Map<Long?, Long>, before: Map<Long?, Long>, total: Long, goodUp: Boolean) {

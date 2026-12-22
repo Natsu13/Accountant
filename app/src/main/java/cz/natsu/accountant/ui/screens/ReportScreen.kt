@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -38,6 +39,7 @@ import androidx.navigation.NavController
 import cz.natsu.accountant.calc.NoRates
 import cz.natsu.accountant.data.Budgets
 import cz.natsu.accountant.data.MonthlyReport
+import cz.natsu.accountant.data.YearlyReport
 import cz.natsu.accountant.ui.AppScaffold
 import cz.natsu.accountant.ui.Loading
 import cz.natsu.accountant.ui.rememberFinance
@@ -57,20 +59,50 @@ fun ReportScreen(nav: NavController, startMonth: String = "") {
     val s = rememberSettings()
     val rates = rememberRates() ?: NoRates
     val goals = rememberGoals()
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val today = remember { LocalDate.now() }
     val current = remember(s.budgetStartDay) { Budgets.monthOf(today, s.budgetStartDay) }
     var monthText by rememberSaveable { mutableStateOf(startMonth.ifBlank { current.toString() }) }
     val month = YearMonth.parse(monthText)
-    var message by remember { mutableStateOf<String?>(null) }
     val next = Budgets.period(month.plusMonths(1), s.budgetStartDay)
     val occ = rememberOccurrences(next.start.minusDays(7), next.endInclusive)
     val html = remember(fin, s, rates, goals, occ, month) {
         if (!fin.loaded) "" else MonthlyReport.render(MonthlyReport.Input(fin, month, s.budgetStartDay, rates, s.defaultCurrency,
             s.decimalComma, goals, occ, today))
     }
-    val fileName = "prehled-$month.html"
+    HtmlReportScreen(nav, "Měsíční přehled", html, "prehled-$month.html", "Přehled – ${MonthlyReport.monthName(month)}",
+        label = MonthlyReport.monthName(month).replaceFirstChar { it.uppercase() }, prevLabel = "Předchozí měsíc", nextLabel = "Další měsíc",
+        canNext = month < current, loaded = fin.loaded) { monthText = month.plusMonths(it.toLong()).toString() }
+}
+
+/** Roční přehled; počítá se mimo hlavní vlákno, prochází celý rok a kus minulého. */
+@Composable
+fun YearReportScreen(nav: NavController) {
+    val fin = rememberFinance()
+    val s = rememberSettings()
+    val rates = rememberRates() ?: NoRates
+    val today = remember { LocalDate.now() }
+    val current = YearlyReport.yearOf(today, s.budgetStartDay)
+    var year by rememberSaveable { mutableStateOf(current) }
+    // Číslo roku u hotové stránky, aby se pod novým rokem neuložila stránka předchozího
+    val page by produceState<Pair<Int, String>?>(null, fin, s, rates, year) {
+        if (fin.loaded) value = withContext(Dispatchers.Default) {
+            year to YearlyReport.render(YearlyReport.Input(fin, year, s.budgetStartDay, rates, s.defaultCurrency, s.decimalComma, today))
+        }
+    }
+    HtmlReportScreen(nav, "Roční přehled", page?.takeIf { it.first == year }?.second.orEmpty(), "prehled-$year.html", "Rok $year",
+        label = "$year", prevLabel = "Předchozí rok", nextLabel = "Další rok",
+        canNext = year < current, loaded = page != null) { year += it }
+}
+
+/** Náhled HTML stránky s přepínáním období, uložením, sdílením a otevřením v prohlížeči. */
+@Composable
+private fun HtmlReportScreen(
+    nav: NavController, title: String, html: String, fileName: String, subject: String,
+    label: String, prevLabel: String, nextLabel: String, canNext: Boolean, loaded: Boolean, onMove: (Int) -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var message by remember { mutableStateOf<String?>(null) }
 
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/html")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -89,23 +121,23 @@ fun ReportScreen(nav: NavController, startMonth: String = "") {
     }
 
     AppScaffold(
-        title = "Měsíční přehled", onBack = { nav.popBackStack() },
+        title = title, onBack = { nav.popBackStack() },
         actions = {
-            IconButton(onClick = { save.launch(fileName) }) { Icon(Icons.Default.Save, "Uložit do souboru") }
-            IconButton(onClick = {
+            IconButton(enabled = html.isNotEmpty(), onClick = { save.launch(fileName) }) { Icon(Icons.Default.Save, "Uložit do souboru") }
+            IconButton(enabled = html.isNotEmpty(), onClick = {
                 scope.launch {
                     val uri = cached()
                     val send = Intent(Intent.ACTION_SEND).apply {
                         type = "text/html"
                         putExtra(Intent.EXTRA_STREAM, uri)
-                        putExtra(Intent.EXTRA_SUBJECT, "Přehled – ${MonthlyReport.monthName(month)}")
+                        putExtra(Intent.EXTRA_SUBJECT, subject)
                         clipData = android.content.ClipData.newRawUri(fileName, uri)
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
                     context.startActivity(Intent.createChooser(send, "Sdílet přehled"))
                 }
             }) { Icon(Icons.Default.Share, "Sdílet") }
-            IconButton(onClick = {
+            IconButton(enabled = html.isNotEmpty(), onClick = {
                 scope.launch {
                     val uri = cached()
                     val view = Intent(Intent.ACTION_VIEW).apply {
@@ -118,16 +150,16 @@ fun ReportScreen(nav: NavController, startMonth: String = "") {
             }) { Icon(Icons.Default.OpenInBrowser, "Otevřít v prohlížeči") }
         },
     ) { padding ->
-        if (!fin.loaded) { Loading(); return@AppScaffold }
+        if (!loaded) { Loading(); return@AppScaffold }
         Column(Modifier.padding(padding).fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { monthText = month.minusMonths(1).toString() }) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Předchozí měsíc")
+                IconButton(onClick = { message = null; onMove(-1) }) {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, prevLabel)
                 }
-                Text(MonthlyReport.monthName(month).replaceFirstChar { it.uppercase() }, Modifier.weight(1f),
+                Text(label, Modifier.weight(1f),
                     textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium)
-                IconButton(enabled = month < current, onClick = { monthText = month.plusMonths(1).toString() }) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Další měsíc")
+                IconButton(enabled = canNext, onClick = { message = null; onMove(1) }) {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, nextLabel)
                 }
             }
             message?.let { Text(it, Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.primary) }

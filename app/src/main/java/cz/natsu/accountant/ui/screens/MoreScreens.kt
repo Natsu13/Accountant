@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.EventRepeat
+import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.ImportExport
 import androidx.compose.material3.Switch
 import androidx.compose.material3.OutlinedTextField
@@ -132,6 +133,7 @@ fun MoreScreen(nav: NavController) {
             MoreItem("Vývoj majetku", "Čisté jmění v čase – všechny účty a dluhy lidí", Icons.AutoMirrored.Filled.TrendingUp) { nav.navigate(Routes.NET_WORTH) }
             MoreItem("Tok peněz", "Odkud peníze přišly, přes které účty a kam odešly (graf)", Icons.Default.AccountTree) { nav.navigate(Routes.FLOW) }
             MoreItem("Měsíční přehled", "Report za měsíc jako HTML – náhled, uložení, sdílení", Icons.Default.Assessment) { nav.navigate(Routes.REPORT) }
+            MoreItem("Roční přehled", "Rok v číslech – měsíce, majetek, největší výdaje a obchody", Icons.Default.Insights) { nav.navigate(Routes.YEAR_REPORT) }
             MoreItem("Měsíční uzávěrka", "Kategorie, nepotvrzené termíny, rozpočty a kontrola zůstatků", Icons.Default.TaskAlt) { nav.navigate(Routes.MONTH_CLOSE) }
             MoreItem("Ceny z účtenek", "Najdi položku a porovnej ceny mezi obchody a v čase", Icons.Default.ShoppingCart) { nav.navigate(Routes.PRICES) }
 
