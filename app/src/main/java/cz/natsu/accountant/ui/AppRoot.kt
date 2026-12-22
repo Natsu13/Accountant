@@ -72,6 +72,7 @@ object Routes {
     const val CATEGORIES = "categories"
     const val BUDGETS = "budgets"
     const val GOALS = "goals"
+    const val TRIPS = "trips"
     const val INVOICES = "invoices"
     fun invoice(id: Long) = "invoice/$id"
     fun invoiceEdit(id: Long = 0, clientId: Long = 0) = "invoice/edit/$id?client=$clientId"
@@ -95,6 +96,8 @@ object Routes {
     const val WARRANTIES = "warranties"
     fun priceDetail(q: String, exact: Boolean) = "prices/detail?q=${android.net.Uri.encode(q)}&exact=$exact"
     fun goalEdit(id: Long = 0) = "goal/edit/$id"
+    fun trip(id: Long) = "trip/$id"
+    fun tripEdit(id: Long = 0) = "trip/edit/$id"
     fun forecast(scope: String = "overview", days: Int = 90, spend: String = "NONE") = "forecast?scope=$scope&days=$days&spend=$spend"
     fun bankImport(accountId: Long = 0) = "bank/import?account=$accountId"
     const val RATES = "rates"
@@ -124,13 +127,14 @@ object Routes {
     fun person(id: Long) = "person/$id"
     fun personImport(id: Long) = "person/$id/import"
     fun personImports(id: Long) = "person/$id/imports"
-    fun debtExport(personId: Long = 0) = "debts/export?person=$personId"
+    fun debtExport(personId: Long = 0, tripId: Long = 0) = "debts/export?person=$personId&trip=$tripId"
+    fun tripSettle(id: Long, personId: Long = 0) = "trip/$id/settle?person=$personId"
     fun personEdit(id: Long = 0) = "person/edit/$id"
     fun debt(id: Long) = "debt/$id"
     fun debtEdit(
         id: Long = 0, personId: Long = 0, direction: DebtDirection = DebtDirection.OWED_TO_ME,
-        repayment: Boolean = false, relatedId: Long = 0,
-    ) = "debt/edit/$id?person=$personId&dir=${direction.name}&repay=$repayment&related=$relatedId"
+        repayment: Boolean = false, relatedId: Long = 0, tripId: Long = 0,
+    ) = "debt/edit/$id?person=$personId&dir=${direction.name}&repay=$repayment&related=$relatedId&trip=$tripId"
     fun history(personId: Long = 0, itemId: Long = 0) = "history?person=$personId&item=$itemId"
     fun categoryEdit(id: Long = 0, income: Boolean = false) = "category/edit/$id?income=$income"
 }
@@ -185,8 +189,9 @@ fun AppRoot(openRoute: String? = null, onRouteOpened: () -> Unit = {}) {
             composable("person/{id}", listOf(navArgument("id") { type = NavType.LongType })) {
                 PersonScreen(nav, it.arguments!!.getLong("id"))
             }
-            composable("debts/export?person={person}", listOf(navArgument("person") { type = NavType.LongType; defaultValue = 0L })) {
-                cz.natsu.accountant.ui.screens.DebtExportScreen(nav, it.arguments!!.getLong("person"))
+            composable("debts/export?person={person}&trip={trip}", listOf(navArgument("person") { type = NavType.LongType; defaultValue = 0L },
+                navArgument("trip") { type = NavType.LongType; defaultValue = 0L })) {
+                cz.natsu.accountant.ui.screens.DebtExportScreen(nav, it.arguments!!.getLong("person"), it.arguments!!.getLong("trip"))
             }
             composable("person/{id}/import", listOf(navArgument("id") { type = NavType.LongType })) {
                 cz.natsu.accountant.ui.screens.DebtImportScreen(nav, it.arguments!!.getLong("id"))
@@ -201,19 +206,20 @@ fun AppRoot(openRoute: String? = null, onRouteOpened: () -> Unit = {}) {
                 DebtItemScreen(nav, it.arguments!!.getLong("id"))
             }
             composable(
-                "debt/edit/{id}?person={person}&dir={dir}&repay={repay}&related={related}",
+                "debt/edit/{id}?person={person}&dir={dir}&repay={repay}&related={related}&trip={trip}",
                 listOf(
                     navArgument("id") { type = NavType.LongType },
                     navArgument("person") { type = NavType.LongType; defaultValue = 0L },
                     navArgument("dir") { type = NavType.StringType; defaultValue = DebtDirection.OWED_TO_ME.name },
                     navArgument("repay") { type = NavType.BoolType; defaultValue = false },
                     navArgument("related") { type = NavType.LongType; defaultValue = 0L },
+                    navArgument("trip") { type = NavType.LongType; defaultValue = 0L },
                 ),
             ) {
                 val a = it.arguments!!
                 DebtItemEditScreen(
                     nav, a.getLong("id"), a.getLong("person"), DebtDirection.valueOf(a.getString("dir")!!),
-                    a.getBoolean("repay"), a.getLong("related"),
+                    a.getBoolean("repay"), a.getLong("related"), a.getLong("trip"),
                 )
             }
             composable(
@@ -244,6 +250,7 @@ fun AppRoot(openRoute: String? = null, onRouteOpened: () -> Unit = {}) {
             composable(Routes.MONTH_CLOSE) { cz.natsu.accountant.ui.screens.MonthCloseScreen(nav) }
             composable(Routes.WARRANTIES) { cz.natsu.accountant.ui.screens.WarrantiesScreen(nav) }
             composable(Routes.UNUSUAL) { cz.natsu.accountant.ui.screens.UnusualScreen(nav) }
+            composable(Routes.TRIPS) { cz.natsu.accountant.ui.screens.TripsScreen(nav) }
             composable(Routes.GOALS) { cz.natsu.accountant.ui.screens.GoalsScreen(nav) }
             composable(Routes.INVOICES) { cz.natsu.accountant.ui.screens.InvoicesScreen(nav) }
             composable("invoice/{id}", listOf(navArgument("id") { type = NavType.LongType })) {
@@ -266,6 +273,16 @@ fun AppRoot(openRoute: String? = null, onRouteOpened: () -> Unit = {}) {
             }
             composable("invoices/client/edit/{id}", listOf(navArgument("id") { type = NavType.LongType })) {
                 cz.natsu.accountant.ui.screens.InvoiceClientEditScreen(nav, it.arguments!!.getLong("id"))
+            }
+            composable("trip/{id}", listOf(navArgument("id") { type = NavType.LongType })) {
+                cz.natsu.accountant.ui.screens.TripScreen(nav, it.arguments!!.getLong("id"))
+            }
+            composable("trip/{id}/settle?person={person}", listOf(navArgument("id") { type = NavType.LongType },
+                navArgument("person") { type = NavType.LongType; defaultValue = 0L })) {
+                cz.natsu.accountant.ui.screens.TripSettleScreen(nav, it.arguments!!.getLong("id"), it.arguments!!.getLong("person"))
+            }
+            composable("trip/edit/{id}", listOf(navArgument("id") { type = NavType.LongType })) {
+                cz.natsu.accountant.ui.screens.TripEditScreen(nav, it.arguments!!.getLong("id"))
             }
             composable("goal/edit/{id}", listOf(navArgument("id") { type = NavType.LongType })) {
                 cz.natsu.accountant.ui.screens.GoalEditScreen(nav, it.arguments!!.getLong("id"))

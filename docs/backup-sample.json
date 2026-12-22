@@ -150,7 +150,8 @@
             "unit": null,
             "personId": null,
             "personAmount": null,
-            "personExpression": ""
+            "personExpression": "",
+            "warrantyMonths": null
         }
     ],
     "persons": [
@@ -273,6 +274,7 @@
             "createdAt": 1790000000000
         }
     ],
+    "trips": [],
     "invoiceSuppliers": [],
     "invoiceSeries": [],
     "invoiceClients": [],

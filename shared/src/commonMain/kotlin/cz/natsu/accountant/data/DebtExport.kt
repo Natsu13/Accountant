@@ -35,6 +35,8 @@ object DebtExport {
         val decimalComma: Boolean = true,
         /** Vlastní sloupce CSV; null = výchozí sada (podle [includeNotes] a [includeSubItems]). */
         val csvColumns: List<CsvColumn>? = null,
+        /** Jen dluhy výletu: jeho název a položky ([TripDebts.members]); null = všechny. */
+        val trip: Pair<String, Set<Long>>? = null,
     )
 
     /** Sloupec CSV: nadpis a šablona s poli ve složených závorkách, např. „{datum} {nazev}“. */
@@ -100,7 +102,7 @@ object DebtExport {
         val ps = persons.filter { (o.personId == null || it.id == o.personId) && (o.includeArchived || !it.archived || it.id == o.personId) }
         val items = ps.associate { p ->
             p.id to all.filter { d ->
-                d.personId == p.id && d.direction in o.directions &&
+                d.personId == p.id && d.direction in o.directions && (o.trip == null || d.id in o.trip.second) &&
                     (o.includeRepayments || !d.isRepayment) && (o.includePaid || !d.paid) &&
                     dateOf(d.timestamp).let { (o.from == null || !it.isBefore(o.from)) && (o.to == null || !it.isAfter(o.to)) }
             }.sortedWith(compareBy({ it.direction }, { it.timestamp }, { it.id }))
@@ -110,7 +112,8 @@ object DebtExport {
 
     fun suggestedName(d: Data, f: Format): String {
         val who = d.options.personId?.let { id -> d.persons.firstOrNull { it.id == id }?.alias } ?: "vsichni"
-        return "dluhy-$who-${d.today}.${f.ext}"
+        val trip = d.options.trip?.let { stripDiacritics(it.first).lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-') }?.takeIf { it.isNotEmpty() }?.let { "$it-" }.orEmpty()
+        return "dluhy-$trip$who-${d.today}.${f.ext}"
     }
 
     fun render(d: Data, f: Format): String = when (f) {
@@ -271,7 +274,7 @@ footer{color:var(--muted);font-size:12px;margin-top:28px;text-align:center}
 </style></head><body><main>
 """)
         val who = o.personId?.let { id -> d.persons.firstOrNull { it.id == id }?.name }
-        sb.append("<h1>Dluhy").append(who?.let { " – " + esc(it) } ?: "").append("</h1>\n")
+        sb.append("<h1>Dluhy").append(listOfNotNull(o.trip?.first, who).joinToString("") { " – " + esc(it) }).append("</h1>\n")
         sb.append("<div class=\"sub\">Přehled k ${d.today.cz()} · $period · ${d.count} položek</div>\n")
         if (d.persons.isEmpty()) sb.append("<div class=\"card\">Žádné položky podle zvoleného filtru.</div>\n")
         else {

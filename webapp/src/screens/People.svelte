@@ -155,7 +155,7 @@
     <section class="editor card">
       {#key itemSel}
         <DebtEditor personUid={person.uid} itemUid={itemSel === 'novy' || itemSel === 'splatka' ? null : itemSel} startDirection={dir}
-          startRepayment={itemSel === 'splatka'} startRelated={sessionStorage.getItem('debt.related')} />
+          startRepayment={itemSel === 'splatka'} startRelated={sessionStorage.getItem('debt.related')} startTrip={parts[5] ?? null} />
       {/key}
     </section>
   {:else if mode === 'history' && person}

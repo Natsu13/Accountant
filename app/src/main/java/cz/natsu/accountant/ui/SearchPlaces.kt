@@ -39,6 +39,7 @@ object SearchPlaces {
         NavSection.PLANNED to "trvalé příkazy opakované jednorázové termíny",
         NavSection.BUDGETS to "limity",
         NavSection.GOALS to "spoření úspory",
+        NavSection.TRIPS to "dovolená cesta rekonstrukce štítek rozpočet",
         NavSection.RECURRING to "pravidelné",
         NavSection.INVOICES to "fakturace dobropis záloha",
         NavSection.CLIENTS to "klienti zákazníci ares ič",

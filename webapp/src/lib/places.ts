@@ -9,7 +9,7 @@ export interface Place { label: string; path: string; words: string; setting: bo
 const SECTION_WORDS: Record<string, string> = {
   '/': 'domů widgety dlaždice', '/pohyby': 'transakce platby výdaje příjmy převody historie', '/ucty': 'peněženka banka zůstatek',
   '/kalendar': 'dny termíny', '/plany': 'plánované pohyby trvalé příkazy opakované', '/faktury': 'fakturace dobropis záloha',
-  '/rozpocty': 'limity', '/majetek': 'vývoj čisté jmění graf', '/uzaverka': 'měsíční kontrola', '/neobvykle': 'upozornění zdražení dvakrát duplicitní platba nad průměrem', '/zaruky': 'reklamace doklady účtenky', '/cile': 'spořicí spoření úspory',
+  '/rozpocty': 'limity', '/majetek': 'vývoj čisté jmění graf', '/uzaverka': 'měsíční kontrola', '/neobvykle': 'upozornění zdražení dvakrát duplicitní platba nad průměrem', '/vylety': 'projekty dovolená cesta rekonstrukce štítek rozpočet', '/zaruky': 'reklamace doklady účtenky', '/cile': 'spořicí spoření úspory',
   '/statistiky': 'grafy tok peněz ceny z účtenek', '/poznamky': 'výpočty kalkulačka', '/kategorie': 'podkategorie barvy', '/lide': 'dluhy půjčky osoby',
 }
 const section = (label: string, path: string, icon: IconName, words: string): Place => ({ label, path, icon, words, setting: false })

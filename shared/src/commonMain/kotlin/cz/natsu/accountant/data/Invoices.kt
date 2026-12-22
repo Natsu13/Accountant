@@ -195,7 +195,10 @@ data class InvoiceItem(
  * SWIFT se vezme z pole, jehož název obsahuje „SWIFT“ nebo „BIC“.
  */
 object PaymentAccounts {
-    data class Info(val accountNumber: String, val iban: String, val swift: String)
+    data class Info(val accountNumber: String, val iban: String, val swift: String) {
+        /** „19-2000145399/0800 · CZ65 0800 …“ */
+        val text: String get() = listOf(accountNumber, iban.chunked(4).joinToString(" ")).filter(String::isNotBlank).joinToString(" · ")
+    }
 
     fun of(a: Account, type: AccountType?): Info? {
         if (type == null) return null

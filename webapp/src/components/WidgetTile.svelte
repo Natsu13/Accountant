@@ -26,8 +26,20 @@
     ['INV_MONTHLY', 'Fakturace po měsících', 'Sloupce: vyfakturováno a uhrazeno po měsících', 4, 3],
     ['INV_CLIENTS', 'Odběratelé', 'Koláč nebo sloupce: komu jsi kolik vyfakturoval', 4, 3],
     ['INV_TURNOVER', 'Obrat a limit', 'Letošní obrat podle DUZP proti limitu (DPH, paušál)', 4, 1],
-    ['INV_RECENT', 'Poslední faktury', 'Nejnovější faktury se stavem', 4, 3]
+    ['INV_RECENT', 'Poslední faktury', 'Nejnovější faktury se stavem', 4, 3],
+    ['TRIP_LEFT', 'Zbývá z výletu', 'Zbytek rozpočtu v obou měnách a kolik je utraceno', 4, 2],
+    ['TRIP_TODAY', 'Dnes můžeš utratit', 'Denní částka bez toho, co už dnes padlo', 2, 2],
+    ['TRIP_COUNTDOWN', 'Odpočet výletu', 'Za kolik dní začíná, kolikátý je den, po návratu souhrn', 2, 2],
+    ['TRIP_CONVERT', 'Rychlý převod', 'Cena v místní měně hned v korunách a kolik je to z denní částky', 4, 2],
+    ['TRIP_RATE', 'Kurz měny', 'Kurz ČNB, změna za týden a graf', 4, 2],
+    ['TRIP_SPENDING', 'Výdaje výletu', 'Poslední pohyby výletu v obou měnách', 4, 3],
+    ['TRIP_CATEGORIES', 'Za co výlet', 'Útrata výletu podle kategorií', 4, 3],
+    ['TRIP_DAYS', 'Útrata po dnech', 'Sloupec za každý den výletu a denní limit', 4, 3],
+    ['TRIP_DEBTS', 'Dluhy z výletu', 'Kdo ti za výlet dluží a kolik zbývá', 4, 2]
   ]
+  /** Výchozí rozložení bez uložených dlaždic (DashboardDao.seedIfEmpty); zapíše se až při první úpravě. */
+  export const DEFAULT_WIDGETS: [string, number, number][] = [['TOTAL', 4, 1], ['PENDING', 4, 2], ['PIE_CATEGORIES', 4, 3], ['FORECAST', 4, 2], ['ACCOUNTS', 4, 3], ['RECENT', 4, 3]]
+  export const BOARD_KEY = 'accountant.board'
   /** Výchozí dlaždice nového přehledu fakturace (WidgetType.INVOICE_PRESET). */
   export const INVOICE_PRESET = ['INV_OPEN', 'INV_BILLED', 'INV_TURNOVER', 'INV_DUE', 'INV_MONTHLY', 'INV_CLIENTS', 'INV_RECENT']
   export const DEFAULT_BOARD = 'Přehled'
@@ -39,6 +51,7 @@
     PENDING: 'repeat', NEXT_PAYMENT: 'event', DEBTS_DUE: 'alarm', BUDGETS: 'payments', GOALS: 'flag', NOTE: 'calculate', NOTE_TEXT: 'calculate',
     NOTE_VALUE: 'calculate', DEBTS: 'people', RECENT: 'history', MONTHLY: 'barChart',
     INV_OPEN: 'payments', INV_DUE: 'alarm', INV_BILLED: 'payments', INV_MONTHLY: 'barChart', INV_CLIENTS: 'people', INV_TURNOVER: 'chart', INV_RECENT: 'file',
+    TRIP_LEFT: 'payments', TRIP_TODAY: 'today', TRIP_COUNTDOWN: 'event', TRIP_CONVERT: 'swap', TRIP_RATE: 'showChart', TRIP_SPENDING: 'history', TRIP_CATEGORIES: 'pie', TRIP_DAYS: 'barChart', TRIP_DEBTS: 'people',
   }
 </script>
 
@@ -57,11 +70,13 @@
   import Donut from './Donut.svelte'
   import Columns from './Columns.svelte'
   import TxRow from './TxRow.svelte'
+  import TripTile from './TripTile.svelte'
 
   const TX_TILES = new Set(['PIE_CATEGORIES', 'PIE_INCOME_EXPENSE', 'MONTHLY', 'RECENT'])
   const NO_HEADER = new Set(['TOTAL', 'ACCOUNT', 'NOTE_VALUE', 'INV_BILLED', 'INV_TURNOVER'])
 
   let { w, preview = false }: { w: Widget; preview?: boolean } = $props()
+  let isTrip = $derived(w.type.startsWith('TRIP_'))
   let fin = $derived(app.fin!)
   let sc = $derived(scope(w))
   let ids = $derived(new Set(sc.list.map((a) => a.uid)))
@@ -196,7 +211,8 @@
 </script>
 
 <div class="tile" class:hero class:preview>
-  {#if !NO_HEADER.has(w.type)}
+  {#if isTrip}<TripTile {w} icon={TYPE_ICON[w.type] ?? 'dashboard'} label={LABEL[w.type] ?? w.type} />{/if}
+  {#if !isTrip && !NO_HEADER.has(w.type)}
     <div class="head">
       <Icon name={TYPE_ICON[w.type] ?? 'dashboard'} size={16} />
       <span class="grow ell">{w.config.title || LABEL[w.type] || w.type}</span>
@@ -204,7 +220,7 @@
       {#if w.type === 'FORECAST'}<span class="badge">{w.config.days || 30} dní</span>{/if}
     </div>
   {/if}
-  <div class="body">
+  {#if !isTrip}<div class="body">
     {#if w.type === 'TOTAL'}
       {@const t = fin.total(sc.list, cur, rates)}
       <div class="small">{w.config.title || (sc.kind === 'overview' ? 'Celkem v přehledu' : `Celkem · ${sc.label}`)}</div>
@@ -215,7 +231,9 @@
       {#if !a}<span class="small">Vyber účet v nastavení dlaždice</span>
       {:else}
         <div class="row"><i class="dot" style:background={css(a.color)}></i><span class="small muted ell">{w.config.title || a.name}</span></div>
-        <div class="big num" class:err={fin.balance(a.uid) < 0}>{formatMoney(fin.balance(a.uid), a.currency, dc)}</div>
+        {@const other = a.currency === cur ? null : toCur(fin.balance(a.uid), a.currency)}
+        <div class="big num" class:err={fin.balance(a.uid) < 0}>{formatMoney(fin.balance(a.uid), a.currency, dc)}
+          {#if other != null}<span class="muted" style="font-size:.9rem;font-weight:400">≈ {fmt(other)}</span>{/if}</div>
       {/if}
     {:else if w.type === 'ACCOUNTS'}
       <div class="scroll">
@@ -397,7 +415,7 @@
     {:else}
       <span class="small muted">Neznámá dlaždice {w.type}</span>
     {/if}
-  </div>
+  </div>{/if}
 </div>
 
 <style>

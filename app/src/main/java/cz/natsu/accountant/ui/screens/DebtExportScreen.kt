@@ -75,7 +75,7 @@ private enum class ExportPeriod(val label: String) { ALL("Vše"), THIS_YEAR("Let
 
 /** Export dluhů: formát (HTML / CSV / JSON), koho, co a za jaké období; uložit, sdílet nebo otevřít. */
 @Composable
-fun DebtExportScreen(nav: NavController, presetPerson: Long) {
+fun DebtExportScreen(nav: NavController, presetPerson: Long, presetTrip: Long = 0) {
     val context = LocalContext.current
     val fin = rememberFinance()
     val s = rememberSettings()
@@ -85,6 +85,9 @@ fun DebtExportScreen(nav: NavController, presetPerson: Long) {
 
     var format by remember { mutableStateOf(DebtExport.Format.HTML) }
     var personId by remember { mutableStateOf(presetPerson.takeIf { it > 0 }) }
+    var tripId by remember { mutableStateOf(presetTrip) }
+    val trips = rememberTrips()
+    val trip = trips.firstOrNull { it.id == tripId }
     var direction by remember { mutableStateOf<DebtDirection?>(null) } // null = oba
     var period by remember { mutableStateOf(ExportPeriod.ALL) }
     var from by remember { mutableStateOf(today.minusMonths(1)) }
@@ -123,6 +126,7 @@ fun DebtExportScreen(nav: NavController, presetPerson: Long) {
         includeRepayments = repayments, includePaid = paid, includeSubItems = subItems, includeNotes = notes,
         includeArchived = archived, csvDelimiter = if (semicolon) ';' else ',', decimalComma = decimalComma,
         csvColumns = if (customCols) columns.toList() else null,
+        trip = remember(trip, fin.debtItems, fin.transactions) { trip?.let { t -> t.name to cz.natsu.accountant.data.TripDebts.members(t, fin).mapTo(HashSet()) { it.id } } },
     )
     val data = remember(fin.persons, fin.debtItems, sub, options) { DebtExport.prepare(fin.persons, fin.debtItems, sub, options, today) }
     val fileName = DebtExport.suggestedName(data, format)
@@ -168,6 +172,8 @@ fun DebtExportScreen(nav: NavController, presetPerson: Long) {
             SectionTitle("Co exportovat", Modifier.padding(0.dp))
             Dropdown("Osoba", listOf<Long?>(null) + fin.persons.map { it.id }, personId,
                 { id -> if (id == null) "Všichni" else fin.personById[id]?.name ?: "?" }, { personId = it }, Modifier.fillMaxWidth())
+            if (trips.isNotEmpty()) Dropdown("Výlet", listOf(0L) + trips.map { it.id }, tripId,
+                { id -> trips.firstOrNull { it.id == id }?.name ?: "Všechny dluhy" }, { tripId = it }, Modifier.fillMaxWidth())
             Dropdown("Směr", listOf<DebtDirection?>(null) + DebtDirection.entries, direction,
                 { it?.label ?: "Oba (dluží mi i dlužím)" }, { direction = it }, Modifier.fillMaxWidth())
             Dropdown("Období", ExportPeriod.entries, period, { it.label }, { period = it }, Modifier.fillMaxWidth())

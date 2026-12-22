@@ -14,6 +14,7 @@
   import Plans from './screens/Plans.svelte'
   import Budgets from './screens/Budgets.svelte'
   import Goals from './screens/Goals.svelte'
+  import Trips from './screens/Trips.svelte'
   import Calendar from './screens/Calendar.svelte'
   import Forecast from './screens/Forecast.svelte'
   import MonthClose from './screens/MonthClose.svelte'
@@ -117,6 +118,8 @@
           <Budgets />
         {:else if page === 'cile'}
           <Goals />
+        {:else if page === 'vylety'}
+          <Trips />
         {:else if page === 'kalendar'}
           <Calendar />
         {:else if page === 'vyhled'}

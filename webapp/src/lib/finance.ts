@@ -115,7 +115,7 @@ export class Finance {
 
     // Výpočty ze sdíleného modulu (FinanceState jako v aplikaci)
     const tables = ['account_types', 'accounts', 'categories', 'persons', 'notes', 'planned', 'transactions', 'transaction_items',
-      'debt_imports', 'debt_items', 'debt_sub_items', 'debt_history', 'planned_sub_items', 'planned_exceptions', 'planned_price_changes', 'goals', 'dashboard_widgets',
+      'debt_imports', 'debt_items', 'debt_sub_items', 'debt_history', 'planned_sub_items', 'planned_exceptions', 'planned_price_changes', 'goals', 'trips', 'dashboard_widgets',
       'invoice_suppliers', 'invoice_series', 'invoice_clients', 'invoices', 'invoice_items']
     this.model = new WebModel(JSON.stringify(tables.flatMap((c) => all(c).map((r) => ({ c, u: r.uid, f: r.fields })))))
     for (const a of this.accounts) this.balances.set(a.uid, this.model.balance(a.uid))

@@ -153,6 +153,7 @@ class RecordModel {
             "planned_exceptions" to PlannedException.serializer(),
             "planned_price_changes" to PlannedPriceChange.serializer(),
             "goals" to Goal.serializer(),
+            "trips" to Trip.serializer(),
             "dashboard_widgets" to DashboardWidget.serializer(),
             "invoice_suppliers" to InvoiceSupplier.serializer(),
             "invoice_series" to InvoiceSeries.serializer(),

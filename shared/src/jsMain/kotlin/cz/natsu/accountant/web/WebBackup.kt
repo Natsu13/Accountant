@@ -17,11 +17,11 @@ internal object WebBackup {
         "notes" to "notes", "planned" to "planned", "transactions" to "transactions", "transaction_items" to "transactionItems",
         "debt_imports" to "debtImports", "debt_items" to "debtItems", "debt_sub_items" to "debtSubItems", "debt_history" to "debtHistory",
         "planned_sub_items" to "plannedSubItems", "planned_exceptions" to "plannedExceptions", "planned_price_changes" to "priceChanges",
-        "goals" to "goals", "dashboard_widgets" to "dashboard",
+        "goals" to "goals", "trips" to "trips", "dashboard_widgets" to "dashboard",
         "invoice_suppliers" to "invoiceSuppliers", "invoice_series" to "invoiceSeries",
         "invoice_clients" to "invoiceClients", "invoices" to "invoices", "invoice_items" to "invoiceItems",
     )
-    private val WIDGET_REFS = mapOf("accountId" to "accounts", "noteId" to "notes", "personId" to "persons")
+    private val WIDGET_REFS = mapOf("accountId" to "accounts", "noteId" to "notes", "personId" to "persons", "tripId" to "trips")
     private val JSON = Json { encodeDefaults = true }
 
     @Suppress("UNCHECKED_CAST")

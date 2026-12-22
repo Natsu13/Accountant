@@ -114,10 +114,10 @@ class WarrantyMigration : androidx.room.migration.AutoMigrationSpec {
     entities = [
         AccountType::class, Account::class, Transaction::class, TransactionItem::class, Category::class,
         Person::class, DebtItem::class, DebtSubItem::class, DebtHistory::class, DebtImport::class,
-        PlannedPayment::class, PlannedSubItem::class, PlannedException::class, PlannedPriceChange::class, cz.natsu.accountant.rates.RatePoint::class, Note::class, DashboardWidget::class, Goal::class,
+        PlannedPayment::class, PlannedSubItem::class, PlannedException::class, PlannedPriceChange::class, cz.natsu.accountant.rates.RatePoint::class, Note::class, DashboardWidget::class, Goal::class, Trip::class,
         InvoiceSupplier::class, InvoiceSeries::class, InvoiceClient::class, Invoice::class, InvoiceItem::class,
     ],
-    version = 34,
+    version = 35,
     autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5),
         AutoMigration(from = 5, to = 6),
@@ -148,6 +148,7 @@ class WarrantyMigration : androidx.room.migration.AutoMigrationSpec {
         AutoMigration(from = 31, to = 32), // TransactionItem.personId/personAmount (rozpočítání účtenky)
         AutoMigration(from = 32, to = 33), // TransactionItem.personExpression (část z ceny položky)
         AutoMigration(from = 33, to = 34, spec = WarrantyMigration::class), // TransactionItem.warrantyMonths (záruky)
+        AutoMigration(from = 34, to = 35), // výlety a projekty
     ],
 )
 @TypeConverters(Converters::class)
@@ -163,6 +164,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun notes(): NoteDao
     abstract fun dashboard(): DashboardDao
     abstract fun goals(): GoalDao
+    abstract fun trips(): TripDao
     abstract fun invoices(): InvoiceDao
 
     companion object {

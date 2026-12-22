@@ -10,7 +10,7 @@ export const BACKUP_TABLES: [string, string][] = [
   ['accountTypes', 'account_types'], ['accounts', 'accounts'], ['categories', 'categories'], ['persons', 'persons'], ['notes', 'notes'],
   ['planned', 'planned'], ['transactions', 'transactions'], ['transactionItems', 'transaction_items'], ['debtImports', 'debt_imports'],
   ['debtItems', 'debt_items'], ['debtSubItems', 'debt_sub_items'], ['debtHistory', 'debt_history'], ['plannedSubItems', 'planned_sub_items'],
-  ['plannedExceptions', 'planned_exceptions'], ['priceChanges', 'planned_price_changes'], ['goals', 'goals'], ['dashboard', 'dashboard_widgets'],
+  ['plannedExceptions', 'planned_exceptions'], ['priceChanges', 'planned_price_changes'], ['goals', 'goals'], ['trips', 'trips'], ['dashboard', 'dashboard_widgets'],
   ['invoiceSuppliers', 'invoice_suppliers'], ['invoiceSeries', 'invoice_series'],
   ['invoiceClients', 'invoice_clients'], ['invoices', 'invoices'], ['invoiceItems', 'invoice_items'],
 ]
@@ -39,7 +39,7 @@ const REFS: Record<string, Record<string, string>> = {
   },
   invoice_items: { invoiceId: 'invoices' },
 }
-const WIDGET_CONFIG_REFS: Record<string, string> = { accountId: 'accounts', noteId: 'notes', personId: 'persons' }
+const WIDGET_CONFIG_REFS: Record<string, string> = { accountId: 'accounts', noteId: 'notes', personId: 'persons', tripId: 'trips' }
 const FILE_COLUMNS: Record<string, string[]> = { transactions: ['receiptImage'], debt_items: ['receiptImage'], debt_imports: ['storedPath'] }
 const FILE_LIST_COLUMNS: Record<string, string[]> = { transactions: ['attachments'] }
 /** SharedSync.SHARED_KEYS */

@@ -46,7 +46,7 @@
 
   // --- import zálohy z aplikace
   const NAMES: Record<string, string> = { accounts: 'účtů', transactions: 'pohybů', categories: 'kategorií', persons: 'lidí', debt_items: 'položek dluhů',
-    planned: 'plánů', notes: 'poznámek', goals: 'cílů', dashboard_widgets: 'dlaždic' }
+    planned: 'plánů', notes: 'poznámek', goals: 'cílů', trips: 'výletů', dashboard_widgets: 'dlaždic' }
   let backup = $state<ParsedBackup | null>(null), fileName = $state(''), sure = $state(false)
   let importing = $state<string | null>(null), importErr = $state<string | null>(null), imported = $state<string | null>(null)
   async function pick(f: File | undefined) {

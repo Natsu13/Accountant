@@ -11,8 +11,8 @@
   import AmountField from '../components/AmountField.svelte'
   import Pick from '../components/Pick.svelte'
 
-  let { personUid, itemUid, startDirection, startRepayment, startRelated }:
-    { personUid: string; itemUid: string | null; startDirection: Direction; startRepayment: boolean; startRelated: string | null } = $props()
+  let { personUid, itemUid, startDirection, startRepayment, startRelated, startTrip = null }:
+    { personUid: string; itemUid: string | null; startDirection: Direction; startRepayment: boolean; startRelated: string | null; startTrip?: string | null } = $props()
   let fin = $derived(app.fin!)
   let s = $derived(app.settings!)
   const comma = untrack(() => app.settings!.decimalComma)
@@ -26,7 +26,15 @@
   const ts0 = ex ? num(ex, 'timestamp') ?? Date.now() : Date.now()
   let date = $state(isoDay(dayOfMs(ts0)))
   let note = $state(ex ? str(ex, 'note') ?? '' : '')
-  let tags = $state(ex ? str(ex, 'tags') ?? '' : '')
+  let tags = $state(ex ? str(ex, 'tags') ?? '' : untrack(() => (startTrip ? app.fin!.model.tagsWithTrip('', startTrip) : '')))
+  // Nový dluh během výletu dostane jeho štítek sám (podle data), dokud ho uživatel nezmění
+  let tagsTouched = $state(!!ex || !!untrack(() => startTrip))
+  $effect(() => {
+    const d = parseDay(date), rep = repayment
+    untrack(() => { if (!tagsTouched) tags = rep || !d ? '' : app.fin!.model.autoTags(new Date(d.y, d.m - 1, d.d, 12).getTime(), '') })
+  })
+  let tripUid = $derived(app.fin!.model.tripOfTags(tags) ?? null)
+  let trips = $derived(app.fin ? app.vault!.all('trips').filter((t) => !Number(t.fields.archived ?? 0) || t.uid === tripUid) : [])
   let paid = $state(ex ? Boolean(Number(ex.paid ?? 0)) : false)
   let due = $state(ex?.dueDate != null ? isoDay(fromEpochDay(Number(ex.dueDate))) : '')
   let relatedId = $state<string | null>(ex ? str(ex, 'relatedItemId') : untrack(() => startRelated))
@@ -44,7 +52,7 @@
   let related = $derived(fin.debts.filter((d) => d.personId === personUid && d.direction === direction && d.amount >= 0 && d.uid !== itemUid))
   let currencies = $derived([...new Set([...COMMON, ...ALL_CURRENCIES])])
   let person = $derived(fin.personById.get(personUid))
-  const back = () => go(`/lide/${personUid}`)
+  const back = () => go(startTrip ? `/vylety/${startTrip}` : `/lide/${personUid}`)
 
   function save() {
     const minor = amountEval.minor
@@ -90,7 +98,11 @@
   {/if}
   <label class="field"><span>Datum</span><input class="input" type="date" bind:value={date} /></label>
   <label class="field"><span>Poznámka</span><textarea class="input" rows="2" bind:value={note}></textarea></label>
-  <label class="field"><span>Štítky (oddělené čárkou)</span><input class="input" bind:value={tags} /></label>
+  {#if trips.length && !(repayment && relatedId)}
+    <Pick label="Výlet" value={tripUid} onchange={(v) => { tagsTouched = true; tags = fin.model.tagsWithTrip(tags, v) }}
+      options={[{ value: null as string | null, label: 'Žádný' }, ...trips.map((t) => ({ value: t.uid as string | null, label: String(t.fields.name), color: Number(t.fields.color) }))]} />
+  {/if}
+  <label class="field"><span>Štítky (oddělené čárkou)</span><input class="input" bind:value={tags} oninput={() => (tagsTouched = true)} /></label>
   {#if !repayment}
     <label class="field"><span>Očekávaná splátka (splatnost)</span><input class="input" type="date" bind:value={due} />
       <span class="hint">Prázdné = bez splatnosti</span></label>

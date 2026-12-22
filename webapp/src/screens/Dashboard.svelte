@@ -2,15 +2,13 @@
   // Přehled: dlaždice z dashboard_widgets (mřížka 4 sloupce, stejné jako v telefonu).
   // Režim úprav: přesun tažením za úchyt (nebo šipkami), velikost tažením rohu, nastavení, smazání, přidání.
   import Icon from '../components/Icon.svelte'
-  import WidgetTile, { DEFAULT_BOARD, INVOICE_PRESET, LABEL, TYPE_ICON, WIDGET_TYPES, boardOf } from '../components/WidgetTile.svelte'
+  import WidgetTile, { BOARD_KEY, DEFAULT_BOARD, DEFAULT_WIDGETS as DEFAULTS, INVOICE_PRESET, LABEL, TYPE_ICON, WIDGET_TYPES, boardOf } from '../components/WidgetTile.svelte'
   import WidgetConfig from '../components/WidgetConfig.svelte'
   import { app, go } from '../lib/state.svelte'
   import { del, fieldsOf, put } from '../lib/records'
   import type { Widget } from '../lib/finance'
 
   const ROW = 64, GAP = 10
-  // Bez uložených dlaždic: výchozí rozložení jako DashboardDao.seedIfEmpty (zapíše se až při první úpravě)
-  const DEFAULTS: [string, number, number][] = [['TOTAL', 4, 1], ['PENDING', 4, 2], ['PIE_CATEGORIES', 4, 3], ['FORECAST', 4, 2], ['ACCOUNTS', 4, 3], ['RECENT', 4, 3]]
   const NEEDS_CONFIG = new Set(['ACCOUNT', 'NOTE', 'NOTE_TEXT', 'NOTE_VALUE'])
 
   let fin = $derived(app.fin!)
@@ -18,7 +16,6 @@
   let all = $derived<Widget[]>(stored.length ? stored : DEFAULTS.map(([type, width, height], i) => ({ uid: 'default-' + i, type, width, height, sortOrder: i, config: {} })))
 
   // Více přehledů (záložek): název v config.board. Nový prázdný přehled žije jen v pendingBoard, dokud nemá dlaždici.
-  const BOARD_KEY = 'accountant.board'
   let selected = $state<string | null>(localStorage.getItem(BOARD_KEY))
   let pendingBoard = $state<string | null>(null)
   let boards = $derived.by(() => {
@@ -35,7 +32,7 @@
   const withBoard = (c: Record<string, string>, name: string) => { const x = { ...c }; if (name === DEFAULT_BOARD) delete x.board; else x.board = name; return x }
   let boardDialog = $state<{ old: string; name: string; preset: string } | null>(null)
   let confirmBoardDel = $state(false)
-  const SECTIONS: [string, typeof WIDGET_TYPES][] = [['Peníze', WIDGET_TYPES.filter((t) => !t[0].startsWith('INV_'))], ['Fakturace', WIDGET_TYPES.filter((t) => t[0].startsWith('INV_'))]]
+  const SECTIONS: [string, typeof WIDGET_TYPES][] = [['Peníze', WIDGET_TYPES.filter((t) => !/^(INV|TRIP)_/.test(t[0]))], ['Výlety', WIDGET_TYPES.filter((t) => t[0].startsWith('TRIP_'))], ['Fakturace', WIDGET_TYPES.filter((t) => t[0].startsWith('INV_'))]]
   const PRESETS: [string, string, string[]][] = [
     ['invoice', 'Fakturace', INVOICE_PRESET], ['money', 'Výdaje a účty', ['TOTAL', 'PIE_CATEGORIES', 'MONTHLY', 'BUDGETS', 'RECENT']], ['empty', 'Prázdný', []],
   ]

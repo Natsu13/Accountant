@@ -18,6 +18,7 @@ const PAGES: Page[] = [
   { path: '/neobvykle', label: 'Neobvyklé', icon: 'M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2m6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4a1.5 1.5 0 0 0-3 0v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1zm-5 0h-2v-2h2zm0-4h-2V8h2z' },
   { path: '/zaruky', label: 'Záruky', icon: 'M12 1 3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5zm-2 16-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9z' },
   { path: '/cile', label: 'Cíle', icon: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20m0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16m0-14a6 6 0 1 0 0 12 6 6 0 0 0 0-12m0 10a4 4 0 1 1 0-8 4 4 0 0 1 0 8m0-6a2 2 0 1 0 0 4 2 2 0 0 0 0-4' },
+  { path: '/vylety', label: 'Výlety', icon: 'M17 6h-2V3a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v3H7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2 1 1 0 0 0 2 0h6a1 1 0 0 0 2 0 2 2 0 0 0 2-2V8a2 2 0 0 0-2-2M9.5 18H8V9h1.5zm3.25 0h-1.5V9h1.5zM13.5 6h-3V3.5h3zM16 18h-1.5V9H16z' },
   { path: '/statistiky', label: 'Statistiky', icon: 'M3 13h4v8H3zm7-6h4v14h-4zm7 3h4v11h-4zM3 3h18v2H3z' },
   { path: '/poznamky', label: 'Poznámky', icon: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zm2 16H8v-2h8zm0-4H8v-2h8zm-3-5V3.5L18.5 9z' },
   { path: '/kategorie', label: 'Kategorie', icon: 'M12 2 6.5 11h11zm5.5 11a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9M3 13.5h8v8H3z' },

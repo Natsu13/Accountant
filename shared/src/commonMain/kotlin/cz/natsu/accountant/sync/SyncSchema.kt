@@ -11,7 +11,7 @@ object SyncSchema {
         "transactions", "transaction_items",
         "debt_imports", "debt_items", "debt_sub_items", "debt_history",
         "planned_sub_items", "planned_exceptions", "planned_price_changes",
-        "goals", "dashboard_widgets",
+        "goals", "trips", "dashboard_widgets",
         "invoice_suppliers", "invoice_series", "invoice_clients", "invoices", "invoice_items",
     ) // shodu s SyncMeta.TABLES (triggery v aplikaci) hlídá SyncEngine
 
@@ -48,7 +48,7 @@ object SyncSchema {
     )
 
     /** Klíče v JSON sloupci `dashboard_widgets.config`, které odkazují na řádky. */
-    val WIDGET_CONFIG_REFS = mapOf("accountId" to "accounts", "noteId" to "notes", "personId" to "persons")
+    val WIDGET_CONFIG_REFS = mapOf("accountId" to "accounts", "noteId" to "notes", "personId" to "persons", "tripId" to "trips")
 
     /** Sloupce s cestou k souboru: jedna cesta, nebo seznam cest po řádcích. */
     val FILE_COLUMNS: Map<String, Set<String>> = mapOf(

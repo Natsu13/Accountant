@@ -48,6 +48,7 @@ private val SYNC_GROUPS: List<Pair<String, List<String>>> = listOf(
     "účty" to listOf("account_types", "accounts"),
     "kategorie" to listOf("categories"),
     "cíle" to listOf("goals"),
+    "výlety" to listOf("trips"),
     "poznámky" to listOf("notes"),
     "přehled" to listOf("dashboard_widgets"),
     "soubory" to listOf("files"),

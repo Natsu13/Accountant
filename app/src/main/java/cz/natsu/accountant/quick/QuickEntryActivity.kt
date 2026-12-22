@@ -155,6 +155,7 @@ private fun QuickEntryPanel(onClose: () -> Unit) {
                         alias = container.finance.suggestAlias(finalTitle + "_" + LocalDate.now().toString().replace("-", "")),
                         kind = kind, accountId = account!!.id, amount = amount, categoryId = category?.id,
                         timestamp = System.currentTimeMillis(), title = finalTitle, expression = expression.orEmpty(),
+                        tags = if (kind == TxKind.EXPENSE) cz.natsu.accountant.data.Trips.autoTags(container.db.trips().all(), System.currentTimeMillis()) else "",
                     ),
                     emptyList(),
                 )

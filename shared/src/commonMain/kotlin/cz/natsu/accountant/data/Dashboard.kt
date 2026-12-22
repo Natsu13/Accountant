@@ -31,9 +31,19 @@ enum class WidgetType(val label: String, val description: String, val defaultWid
     INV_CLIENTS("Odběratelé", "Koláč nebo sloupce: komu jsi kolik vyfakturoval", 4, 3),
     INV_TURNOVER("Obrat a limit", "Letošní obrat podle DUZP proti limitu (DPH, paušál)", 4, 1),
     INV_RECENT("Poslední faktury", "Nejnovější faktury se stavem", 4, 3),
+    TRIP_LEFT("Zbývá z výletu", "Zbytek rozpočtu v obou měnách a kolik je utraceno", 4, 2),
+    TRIP_TODAY("Dnes můžeš utratit", "Denní částka bez toho, co už dnes padlo", 2, 2),
+    TRIP_COUNTDOWN("Odpočet výletu", "Za kolik dní začíná, kolikátý je den, po návratu souhrn", 2, 2),
+    TRIP_CONVERT("Rychlý převod", "Cena v místní měně hned v korunách a kolik je to z denní částky", 4, 2),
+    TRIP_RATE("Kurz měny", "Kurz ČNB, změna za týden a graf", 4, 2),
+    TRIP_SPENDING("Výdaje výletu", "Poslední pohyby výletu v obou měnách", 4, 3),
+    TRIP_CATEGORIES("Za co výlet", "Útrata výletu podle kategorií", 4, 3),
+    TRIP_DAYS("Útrata po dnech", "Sloupec za každý den výletu a denní limit", 4, 3),
+    TRIP_DEBTS("Dluhy z výletu", "Kdo ti za výlet dluží a kolik zbývá", 4, 2),
     ;
 
     val invoice: Boolean get() = name.startsWith("INV_")
+    val trip: Boolean get() = name.startsWith("TRIP_")
 
     companion object {
         /** Výchozí dlaždice nového přehledu fakturace. */
@@ -71,6 +81,7 @@ data class DashboardWidget(
     val period: Period get() = config["period"]?.let { runCatching { Period.valueOf(it) }.getOrNull() } ?: Period.THIS_MONTH
     val accountId: Long? get() = config["accountId"]?.toLongOrNull()
     val noteId: Long? get() = config["noteId"]?.toLongOrNull()
+    val tripId: Long? get() = config["tripId"]?.toLongOrNull()
     val days: Int get() = config["days"]?.toIntOrNull() ?: 30
     val title: String? get() = config["title"]?.takeIf { it.isNotBlank() }
     /** Zobrazení grafu: koláč nebo sloupce. */

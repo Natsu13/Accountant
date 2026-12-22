@@ -8,6 +8,8 @@
   import { DIRECTION_LABEL } from '../lib/debts'
 
   let { personUid }: { personUid: string | null } = $props()
+  let trip = $state<string | null>(null)
+  let trips = $derived(app.fin ? app.vault!.all('trips') : [])
 
   type Col = { header: string; template: string }
   const FORMATS: [string, string, string][] = [['HTML', 'HTML přehled', 'text/html'], ['CSV', 'CSV tabulka', 'text/csv'], ['JSON', 'JSON data', 'application/json']]
@@ -36,7 +38,7 @@
     return [null, null]
   })
   let result = $derived(fin.model.debtExport(JSON.stringify({
-    personUid: person, direction, from: range[0], to: range[1], includeRepayments: repayments, includePaid: paid, includeSubItems: subItems,
+    personUid: person, tripUid: trip, direction, from: range[0], to: range[1], includeRepayments: repayments, includePaid: paid, includeSubItems: subItems,
     includeNotes: notes, includeArchived: archived, delimiter: semicolon ? ';' : ',', decimalComma, columns: customCols ? columns : null,
   }), format) as string[])
   let count = $derived(Number(result[2]))
@@ -66,6 +68,8 @@
     <div class="col">
       <Pick label="Osoba" value={person} onchange={(v) => (person = v)}
         options={[{ value: null as string | null, label: 'Všichni' }, ...fin.persons.map((p) => ({ value: p.uid as string | null, label: p.name, color: p.color }))]} />
+      {#if trips.length}<Pick label="Výlet" value={trip} onchange={(v) => (trip = v)}
+        options={[{ value: null as string | null, label: 'Všechny dluhy' }, ...trips.map((t) => ({ value: t.uid as string | null, label: String(t.fields.name), color: Number(t.fields.color) }))]} />{/if}
       <Pick label="Směr" value={direction} onchange={(v) => (direction = v)}
         options={[{ value: null as string | null, label: 'Obojí' }, { value: 'OWED_TO_ME', label: DIRECTION_LABEL.OWED_TO_ME }, { value: 'I_OWE', label: DIRECTION_LABEL.I_OWE }]} />
       <Pick label="Období" value={period} onchange={(v) => (period = v)} options={PERIODS.map(([value, label]) => ({ value, label }))} />

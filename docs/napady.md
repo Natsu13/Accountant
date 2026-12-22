@@ -80,8 +80,10 @@ API jiných bank až na konci.
   nepotvrzené termíny, kontrola zůstatků, rozpočty, shrnutí a uzavření měsíce; připomínka prvních 7 dní období.
   Uzavření se synchronizuje mezi telefonem a webem (rozdělaná kontrola zůstatků ne) a nic nezamyká.
 - **Osobní inflace:** z cen na účtenkách spočítat meziroční zdražení vlastního košíku a porovnat s inflací ČSÚ.
-- **Výlety a projekty:** štítek s rozpočtem a měnou (např. „Chorvatsko 2027“); během cesty kolik zbývá,
-  na konci přehled za co.
+- ~~**Výlety a projekty**~~ – hotovo (`Trips.kt`, Více → Výlety a projekty, web: Výlety): štítek s rozpočtem, měnou a termínem; kolik zbývá
+  a kolik vychází na den, útrata podle kategorií, výdaje v termínu bez štítku jde přidat, nové výdaje v termínu dostanou štítek samy.
+- ~~**Výlet v cizí měně a jeho dlaždice**~~ – hotovo: částky i v měně cílové země, vlastní kurz, osm dlaždic a tlačítko „Vytvořit přehled“
+- ~~**Dluhy z výletu a vyúčtování**~~ – hotovo: pole Výlet u dluhu, kdo kolik dluží, vyúčtování pro jednoho člověka (PDF/stránka s QR platbou), filtr v exportu a dlaždice
 - ~~**Upozornění na neobvyklé**~~ – hotovo (`Unusual.kt`, Více → Neobvyklé platby, web: Neobvyklé): zdražení pravidelné platby
   (i bez plánu, když byla třikrát stejná), stejná platba dvakrát ve stejný nebo další den, útrata v kategorii aspoň o polovinu nad průměrem
   šesti období. Telefon každou věc oznámí jednou, web ukazuje počet v menu; skrytí tlačítkem „V pořádku“ se synchronizuje.

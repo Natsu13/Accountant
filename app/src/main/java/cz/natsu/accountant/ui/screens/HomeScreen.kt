@@ -59,6 +59,9 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Today
+import androidx.compose.material.icons.filled.Luggage
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material.icons.filled.CurrencyExchange
 import cz.natsu.accountant.ui.AccountScope
@@ -156,6 +159,9 @@ private val GAP = 10.dp
 private fun tileHeight(rows: Int): Dp = ROW * rows + GAP * (rows - 1)
 
 /** Přehled = poskládatelný dashboard z dlaždic (mřížka 4 sloupce). */
+/** Přehled k otevření při příchodu na domovskou obrazovku. */
+internal val requestedBoard = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
 @Composable
 fun HomeScreen(nav: NavController) {
     val container = LocalContainer.current
@@ -170,6 +176,9 @@ fun HomeScreen(nav: NavController) {
         DashboardWidget.boards(stored).let { b -> if (pendingBoard != null && pendingBoard !in b) b + pendingBoard!! else b }
     }
     val board = selectedBoard?.takeIf { it in boards } ?: boards.first()
+    // Přehled, který chce ukázat jiná obrazovka (výlet)
+    val requested by requestedBoard.collectAsStateWithLifecycle()
+    LaunchedEffect(requested) { requested?.let { selectedBoard = it; requestedBoard.value = null } }
     var list by remember { mutableStateOf<List<DashboardWidget>>(emptyList()) }
     LaunchedEffect(stored, board) { list = stored.filter { it.board == board } }
     var editing by remember { mutableStateOf(false) }
@@ -533,6 +542,15 @@ private fun WidgetType.icon() = when (this) {
     WidgetType.INV_CLIENTS -> Icons.Default.Groups
     WidgetType.INV_TURNOVER -> Icons.Default.Speed
     WidgetType.INV_RECENT -> Icons.Default.Description
+    WidgetType.TRIP_LEFT -> Icons.Default.Luggage
+    WidgetType.TRIP_TODAY -> Icons.Default.Today
+    WidgetType.TRIP_COUNTDOWN -> Icons.Default.Event
+    WidgetType.TRIP_CONVERT -> Icons.Default.CurrencyExchange
+    WidgetType.TRIP_RATE -> Icons.AutoMirrored.Filled.ShowChart
+    WidgetType.TRIP_SPENDING -> Icons.AutoMirrored.Filled.ReceiptLong
+    WidgetType.TRIP_CATEGORIES -> Icons.Default.PieChart
+    WidgetType.TRIP_DAYS -> Icons.Default.BarChart
+    WidgetType.TRIP_DEBTS -> Icons.Default.Group
 }
 
 @Composable
@@ -542,7 +560,7 @@ private fun AddWidgetDialog(onDismiss: () -> Unit, onPick: (WidgetType) -> Unit)
         title = { Text("Přidat dlaždici") },
         text = {
             LazyColumn {
-                listOf("Peníze" to WidgetType.entries.filter { !it.invoice }, "Fakturace" to WidgetType.entries.filter { it.invoice })
+                listOf("Peníze" to WidgetType.entries.filter { !it.invoice && !it.trip }, "Výlety" to WidgetType.entries.filter { it.trip }, "Fakturace" to WidgetType.entries.filter { it.invoice })
                     .forEach { (section, types) ->
                         item { Text(section, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp)) }
@@ -582,6 +600,10 @@ private fun ConfigDialog(w: DashboardWidget, boards: List<String>, onDismiss: ()
     var spend by remember { mutableStateOf(w.config["spend"] ?: cz.natsu.accountant.data.SpendingMode.NONE.name) }
     var board by remember { mutableStateOf(w.board) }
     var limit by remember { mutableStateOf(w.config["limit"]?.toLongOrNull() ?: cz.natsu.accountant.data.InvoiceStats.DEFAULT_LIMIT) }
+    var tripId by remember { mutableStateOf(w.tripId) }
+    val trips = rememberTrips()
+    var currency by remember { mutableStateOf(w.config["currency"]) }
+    val rateCodes = (rememberRates()?.rates?.keys?.sorted() ?: cz.natsu.accountant.calc.Currencies.common.filter { it != "CZK" })
     val calcCtx = rememberCalcContext()
     val noteOptions = remember(noteId, notes, calcCtx) {
         notes.firstOrNull { it.id == noteId }?.let { noteValueOptions(it.content, calcCtx) } ?: emptyList()
@@ -595,7 +617,11 @@ private fun ConfigDialog(w: DashboardWidget, boards: List<String>, onDismiss: ()
                     modifier = Modifier.fillMaxWidth())
                 if (boards.size > 1) Dropdown("Přehled", boards, board, { it }, { board = it }, Modifier.fillMaxWidth())
                 if (w.type in BALANCE_TILES || w.type in TX_TILES) AccountScopePicker(scope, { scope = it }, Modifier.fillMaxWidth())
+                if (w.type.trip && w.type != WidgetType.TRIP_RATE) Dropdown("Výlet", listOf(-1L) + trips.map { it.id }, tripId ?: -1L,
+                    { id -> trips.firstOrNull { it.id == id }?.name ?: "Právě probíhající nebo nejbližší" }, { id -> tripId = id.takeIf { it > 0 } }, Modifier.fillMaxWidth())
                 when (w.type) {
+                    WidgetType.TRIP_RATE -> Dropdown("Měna", listOf("") + rateCodes, currency ?: "", { it.ifEmpty { "Podle výletu" } }, { c -> currency = c.ifEmpty { null } }, Modifier.fillMaxWidth())
+                    WidgetType.TRIP_CATEGORIES -> Dropdown("Zobrazení", listOf(false, true), bars, { if (it) "Sloupce" else "Koláč" }, { bars = it }, Modifier.fillMaxWidth())
                     WidgetType.ACCOUNT -> AccountDropdown("Účet", fin.accounts, fin.accountById[accountId],
                         { accountId = it.id }, Modifier.fillMaxWidth())
                     WidgetType.NOTE, WidgetType.NOTE_TEXT -> if (notes.isEmpty()) Text("Nejdřív vytvoř poznámku (Více → Poznámky).")
@@ -663,6 +689,10 @@ private fun ConfigDialog(w: DashboardWidget, boards: List<String>, onDismiss: ()
                 accountId?.let { c["accountId"] = it.toString() }
                 noteId?.let { c["noteId"] = it.toString() }
                 if (w.type == WidgetType.NOTE_VALUE) (valueKey ?: noteOptions.firstOrNull()?.key)?.let { c["value"] = it }
+                if (w.type.trip) {
+                    tripId.let { if (it == null) c.remove("tripId") else c["tripId"] = it.toString() }
+                    currency.let { if (it == null) c.remove("currency") else c["currency"] = it }
+                }
                 c["period"] = period.name
                 c["days"] = days.toString()
                 if (w.type == WidgetType.NEXT_PAYMENT || w.type == WidgetType.DEBTS_DUE) c["count"] = count.toString()
@@ -708,6 +738,8 @@ private fun WidgetTile(w: DashboardWidget, nav: NavController) {
         WidgetType.FORECAST -> "${w.days} dní" + when (w.config["spend"]) { "AVERAGE" -> " + útrata"; "BUDGET" -> " + rozpočty"; else -> "" }
         else -> null
     }
+    val trip = if (w.type.trip) rememberTripTile(w) else null
+    val tripTitle = trip?.title(w.type)
     val cs = MaterialTheme.colorScheme
     // Hlavní součet je zvýrazněný (barva motivu), ostatní dlaždice jsou ploché s jemným okrajem.
     val hero = w.type == WidgetType.TOTAL
@@ -723,7 +755,7 @@ private fun WidgetTile(w: DashboardWidget, nav: NavController) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(w.type.icon(), null, Modifier.size(16.dp), tint = cs.primary)
                     Spacer(Modifier.width(8.dp))
-                    Text(w.title ?: w.type.label, style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant,
+                    Text(w.title ?: tripTitle ?: w.type.label, style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     subtitle?.let {
                         Text(it, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant,
@@ -766,8 +798,15 @@ private fun WidgetTile(w: DashboardWidget, nav: NavController) {
                         Column {
                             Text(w.title ?: a.name, style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            MoneyText(fin.balance(a.id), a.currency, dc,
-                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold))
+                            // Účet v cizí měně i ve výchozí: v nízké dlaždici vedle zůstatku, ve vyšší pod ním
+                            val other = if (a.currency == cur) null else toCurrency(fin.balance(a.id), a.currency, cur, rates)?.let { "≈ " + fmt(it.toDouble()) }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                MoneyText(fin.balance(a.id), a.currency, dc,
+                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold))
+                                if (other != null && w.height == 1 && w.width >= 3) Text(other, Modifier.padding(start = 10.dp), style = MaterialTheme.typography.bodyMedium,
+                                    color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            if (other != null && w.height > 1) Text(other, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, maxLines = 1)
                         }
                     }
                 }
@@ -982,6 +1021,8 @@ private fun WidgetTile(w: DashboardWidget, nav: NavController) {
                 WidgetType.RECENT -> Column(content) {
                     fin.transactions.filter { it.accountId in scopedIds || it.toAccountId in scopedIds }.take(12).forEach { t -> TxRow(t, fin, dc) { nav.navigate(Routes.txEdit(t.id)) } }
                 }
+                WidgetType.TRIP_LEFT, WidgetType.TRIP_TODAY, WidgetType.TRIP_COUNTDOWN, WidgetType.TRIP_CONVERT, WidgetType.TRIP_RATE,
+                WidgetType.TRIP_SPENDING, WidgetType.TRIP_CATEGORIES, WidgetType.TRIP_DAYS, WidgetType.TRIP_DEBTS -> TripTile(w, trip!!, nav, content)
                 WidgetType.INV_OPEN, WidgetType.INV_DUE, WidgetType.INV_BILLED, WidgetType.INV_MONTHLY, WidgetType.INV_CLIENTS,
                 WidgetType.INV_TURNOVER, WidgetType.INV_RECENT -> InvoiceTile(w, nav, cur, dc, rates, content)
             }

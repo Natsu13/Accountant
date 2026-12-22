@@ -63,6 +63,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Luggage
 import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.Icon
@@ -117,6 +118,7 @@ enum class NavSection(
     PLANNED("planned", "Plánované pohyby", "Plány", Icons.Default.EventRepeat, Routes.PLANNED, "Plánování"),
     BUDGETS("budgets", "Rozpočty", "Rozpočty", Icons.Default.Savings, Routes.BUDGETS, "Plánování"),
     GOALS("goals", "Spořicí cíle", "Cíle", Icons.Default.Flag, Routes.GOALS, "Plánování"),
+    TRIPS("trips", "Výlety a projekty", "Výlety", Icons.Default.Luggage, Routes.TRIPS, "Plánování"),
     RECURRING("recurring", "Opakované platby", "Opakované", Icons.Default.Autorenew, Routes.RECURRING, "Plánování"),
     SUBSCRIPTIONS("subscriptions", "Předplatné", "Předplatné", Icons.Default.Subscriptions, Routes.SUBSCRIPTIONS, "Plánování"),
     INVOICES("invoices", "Faktury", "Faktury", Icons.Default.Description, Routes.INVOICES, "Fakturace"),

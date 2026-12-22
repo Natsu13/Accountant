@@ -644,6 +644,90 @@ class WebModel(recordsJson: String) {
             p.eta?.toEpochDay()?.toInt(), p.state.name, p.state.label)
     }.toTypedArray()
 
+    private fun figure(f: TripFigure) = buildJsonObject {
+        put("title", f.title); put("main", f.main); put("local", f.local); put("bad", f.bad); put("lines", JsonArray(f.lines.map(::JsonPrimitive)))
+    }
+
+    /**
+     * Výlety a projekty v pořadí k zobrazení: JSON pole s čísly {uid, spent, remaining, ratio, state, …} a hotovými texty
+     * {left, today, countdown} (TripTiles), days = [[epoch day, částka]].
+     */
+    fun trips(rates: (String) -> String?, comma: Boolean): String = jsRates(rates).let { r ->
+        JsonArray(Trips.sort(m.all<Trip>("trips").map { Trips.progress(it, fin, r) }).map { p ->
+            buildJsonObject {
+                put("uid", uid(p.trip.id)); put("spent", p.spent); put("remaining", p.remaining); put("ratio", p.ratio)
+                put("state", p.state.name); put("daysLeft", p.daysLeft); put("perDay", p.perDay); put("missing", p.missingRates)
+                put("dates", Trips.dates(p, todayDate()))
+                val d = TripDebts.build(p.trip, fin, r)
+                val x = TripTiles(p, r, comma, debts = d)
+                put("left", figure(x.left())); put("today", figure(x.todayLeft())); put("countdown", figure(x.countdown()))
+                put("debts", JsonArray(d.groups.map { g -> buildJsonObject {
+                    put("person", uid(g.person.id)); put("direction", g.direction.name); put("figure", figure(x.debt(g)))
+                    put("items", JsonArray(g.rows.map { JsonPrimitive(uid(it.item.id)) }))
+                } }))
+                put("debtCandidates", JsonArray(d.candidates.map { JsonPrimitive(uid(it.id)) })); put("debtMissing", d.missingRates)
+                put("debtFigure", figure(x.debts()))
+                put("spentText", x.both(p.spent)); put("dayLimit", p.dayLimit)
+                put("days", JsonArray(p.days.map { JsonArray(listOf(JsonPrimitive(it.first), JsonPrimitive(it.second))) }))
+                put("other", buildJsonObject { p.transactions.forEach { tx -> x.txOther(tx, fin)?.let { put(uid(tx.id) ?: "", it) } } })
+                put("categories", JsonArray(p.categories.map { c -> buildJsonObject { put("uid", uid(c.categoryId)); put("amount", c.amount) } }))
+                put("txs", JsonArray(p.transactions.map { JsonPrimitive(uid(it.id)) }))
+                put("candidates", JsonArray(p.candidates.map { JsonPrimitive(uid(it.id)) }))
+            }
+        }).toString()
+    }
+
+    /** Cena v místní měně → [částka v měně výletu, podíl z denní částky nebo null]; null = chybí kurz. */
+    fun tripQuick(tripUid: String, localMinor: Double, rates: (String) -> String?, comma: Boolean): Array<String?>? {
+        val t = m.all<Trip>("trips").firstOrNull { uid(it.id) == tripUid } ?: return null
+        val r = jsRates(rates)
+        return TripTiles(Trips.progress(t, fin, r), r, comma).quick(localMinor.toLong())?.let { arrayOf(it.first, it.second) }
+    }
+
+    /** Dlaždice nového přehledu výletu: JSON pole {type, width, height, config} s uid v nastavení. */
+    fun tripBoard(tripUid: String, board: String): String {
+        val t = m.all<Trip>("trips").first { uid(it.id) == tripUid }
+        return JsonArray(TripTiles.board(t, board, fin.accounts).map { w ->
+            buildJsonObject {
+                put("type", w.type.name); put("width", w.width); put("height", w.height)
+                put("config", buildJsonObject { w.config.forEach { (k, v) -> put(k, if (k == "tripId" || k == "accountId") uid(v.toLong()) else v) } })
+            }
+        }).toString()
+    }
+
+    private fun trip(tripUid: String) = m.all<Trip>("trips").firstOrNull { uid(it.id) == tripUid }
+
+    /**
+     * Vyúčtování výletu pro osobu (TripSettlement): [název souboru, HTML, text QR platby nebo null].
+     * [accountUid] = účet pro zaplacení, null = bez platby; [qrImage] = text QR → data URI obrázku.
+     */
+    fun tripSettlement(tripUid: String, personUid: String, subItems: Boolean, notes: Boolean, accountUid: String?, qrImage: (String) -> String,
+                       rates: (String) -> String?, comma: Boolean): Array<String?>? {
+        val t = trip(tripUid) ?: return null
+        val person = id("persons", personUid)?.let { fin.personById[it] } ?: return null
+        val r = jsRates(rates)
+        val d = TripDebts.build(t, fin, r)
+        val acc = accountUid?.let { id("accounts", it) }?.let { fin.accountById[it] }
+        val info = acc?.let { a -> PaymentAccounts.of(a, fin.types.firstOrNull { it.id == a.typeId }) }
+        val qr = if (acc != null && info != null) TripSettlement.qrText(t, d, person, acc, info, r) else null
+        val sub = m.all<DebtSubItem>("debt_sub_items").groupBy { it.debtItemId }.mapValues { (_, l) -> l.sortedBy { it.sortOrder } }
+        val html = TripSettlement.html(t, d, person, sub, r, TripSettlement.Options(subItems, notes, comma,
+            info?.takeIf { qr != null }?.text.orEmpty(), qr?.let(qrImage).orEmpty()))
+        return arrayOf(TripSettlement.fileName(t, person, "html"), html, qr)
+    }
+
+    /** uid výletu, ke kterému štítky patří. */
+    fun tripOfTags(tags: String): String? = TripDebts.tripOf(m.all("trips"), tags)?.let { uid(it.id) }
+    fun tagsWithTrip(tags: String, tripUid: String?): String = TripDebts.withTrip(m.all("trips"), tags, tripUid?.let(::trip))
+
+    fun parseTripRate(text: String, code: String): String? = Trips.parseRate(text, code)
+    fun tripRateInput(rate: String?, code: String, comma: Boolean): String = Trips.rateInput(rate, code, comma)
+
+    /** Štítky nového výdaje: k [tags] přidá štítky probíhajících výletů. */
+    fun autoTags(timestamp: Double, tags: String): String = Trips.autoTags(m.all("trips"), timestamp.toLong(), tags)
+
+    fun cleanTag(s: String): String = Trips.cleanTag(s)
+
     // ---------- import výpisu z banky (BankImport) a dluhů z CSV ----------
 
     /** Řádky CSV (tabulka JSON) podle nastavení → pohyby výpisu. */
@@ -693,6 +777,8 @@ class WebModel(recordsJson: String) {
             includeNotes = b("includeNotes", true), includeArchived = b("includeArchived", false),
             csvDelimiter = o["delimiter"]?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }?.firstOrNull() ?: ';',
             decimalComma = b("decimalComma", true), csvColumns = cols,
+            trip = o["tripUid"]?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull }?.let(::trip)
+                ?.let { t -> t.name to TripDebts.members(t, fin).mapTo(HashSet()) { it.id } },
         )
         val sub = m.all<DebtSubItem>("debt_sub_items").groupBy { it.debtItemId }.mapValues { (_, l) -> l.sortedBy { it.sortOrder } }
         val data = DebtExport.prepare(fin.persons, fin.debtItems, sub, opts, todayDate())

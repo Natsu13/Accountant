@@ -34,6 +34,8 @@
   let timestamp = $state(existing?.timestamp ?? Date.now())
   let note = $state(existing?.note ?? '')
   let tags = $state(existing?.tags ?? '')
+  // Nový výdaj během výletu dostane jeho štítek, dokud na štítky uživatel nesáhne
+  let tagsTouched = $state(!!existing)
   let alias = $state(existing?.alias ?? '')
   let aliasEdited = $state(!!existing)
   let receipt = $state<string | null>(existing?.receiptImage ?? null)
@@ -73,6 +75,10 @@
   let validCategory = $derived(category && category.kind === catKind ? category : undefined)
   let crossCurrency = $derived(kind === 'TRANSFER' && !!toAccount && toAccount.currency !== currency)
   let allTags = $derived(fin.allTags())
+  $effect(() => {
+    if (tagsTouched) return
+    tags = kind === 'EXPENSE' ? fin.model.autoTags(timestamp, '') : ''
+  })
   let currentTags = $derived(parseTags(tags))
   let suggestions = $derived(allTags.filter((t) => !currentTags.some((c) => c.toLowerCase() === t.toLowerCase())).slice(0, 12))
 
@@ -104,7 +110,7 @@
   const categoryOpts = $derived([{ value: null as string | null, label: 'Bez kategorie', color: 0xff9e9e9e },
     ...fin.categoryTree(catKind).map((c) => ({ value: c.uid as string | null, label: c.parentId && fin.categoryById.get(c.parentId)?.kind === catKind ? c.name : c.name, color: c.color, indent: !!c.parentId && fin.categoryById.get(c.parentId)?.kind === catKind }))])
 
-  function addTag(t: string) { tags = joinTags([tags, t]) }
+  function addTag(t: string) { tagsTouched = true; tags = joinTags([tags, t]) }
 
   function save() {
     const minor = amountEval.minor
@@ -251,7 +257,7 @@
   {/if}
   <label class="field"><span>Datum</span><input class="input" type="date" value={isoDay(dayOfMs(timestamp))} onchange={setDate} /></label>
   <label class="field"><span>Poznámka</span><textarea class="input" bind:value={note}></textarea></label>
-  <label class="field"><span>Štítky (oddělené čárkou)</span><input class="input" bind:value={tags} /></label>
+  <label class="field"><span>Štítky (oddělené čárkou)</span><input class="input" bind:value={tags} oninput={() => (tagsTouched = true)} /></label>
   {#if suggestions.length}
     <div class="chips">{#each suggestions as t}<button type="button" class="chip" onclick={() => addTag(t)}>#{t}</button>{/each}</div>
   {/if}

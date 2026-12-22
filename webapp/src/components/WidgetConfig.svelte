@@ -3,7 +3,7 @@
   import { app } from '../lib/state.svelte'
   import { PERIOD_LABEL, type Widget } from '../lib/finance'
   import { evaluateDocument } from '../lib/calc'
-  import { formatAmount } from '../lib/money'
+  import { ALL_CURRENCIES, formatAmount } from '../lib/money'
   import Icon from './Icon.svelte'
   import Pick from './Pick.svelte'
   import ScopePicker from './ScopePicker.svelte'
@@ -61,7 +61,16 @@
         {#if BALANCE.has(d.type) || TX.has(d.type)}
           <ScopePicker value={d.config.accounts ?? (TX.has(d.type) ? 'all' : 'overview')} onchange={(v) => c('accounts', v)} />
         {/if}
-        {#if d.type === 'ACCOUNT'}
+        {#if d.type === 'TRIP_RATE'}
+          <Pick label="Měna" value={d.config.currency ?? ''} onchange={(v) => c('currency', v)}
+            options={[{ value: '', label: 'Podle výletu' }, ...(app.rateTable ? Object.keys(app.rateTable.rates).sort() : ALL_CURRENCIES.filter((x) => x !== 'CZK')).map((x) => ({ value: x, label: x }))]} />
+        {:else if d.type.startsWith('TRIP_')}
+          <Pick label="Výlet" value={d.config.tripId ?? ''} onchange={(v) => c('tripId', v)}
+            options={[{ value: '', label: 'Právě probíhající nebo nejbližší' }, ...app.vault!.all('trips').map((t) => ({ value: t.uid, label: String(t.fields.name), color: Number(t.fields.color) }))]} />
+          {#if d.type === 'TRIP_CATEGORIES'}
+            <Pick label="Zobrazení" value={d.config.style === 'bars' ? 'bars' : 'pie'} onchange={(v) => c('style', v)} options={opt([['pie', 'Koláč'], ['bars', 'Sloupce']])} />
+          {/if}
+        {:else if d.type === 'ACCOUNT'}
           <Pick label="Účet" value={d.config.accountId ?? ''} onchange={(v) => c('accountId', v)} placeholder="Vyber účet"
             options={fin.accounts.filter((a) => !a.archived).map((a) => ({ value: a.uid, label: a.name, color: a.color }))} />
         {:else if d.type === 'NOTE' || d.type === 'NOTE_TEXT' || d.type === 'NOTE_VALUE'}

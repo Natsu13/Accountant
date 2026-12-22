@@ -38,6 +38,7 @@ data class Backup(
     val notes: List<Note> = emptyList(),
     val dashboard: List<DashboardWidget> = emptyList(),
     val goals: List<Goal> = emptyList(),
+    val trips: List<Trip> = emptyList(),
     val invoiceSuppliers: List<InvoiceSupplier> = emptyList(),
     val invoiceSeries: List<InvoiceSeries> = emptyList(),
     val invoiceClients: List<InvoiceClient> = emptyList(),
@@ -123,7 +124,7 @@ class BackupManager(private val db: AppDatabase, private val receiptsDir: java.i
             transactions = dao.transactions(), transactionItems = dao.transactionItems(),
             persons = dao.persons(), debtItems = dao.debtItems(), debtSubItems = dao.debtSubItems(),
             debtHistory = dao.debtHistory(), debtImports = dao.debtImports(), planned = dao.planned(), plannedSubItems = dao.plannedSubItems(),
-            plannedExceptions = dao.plannedExceptions(), priceChanges = dao.priceChanges(), notes = db.notes().all(), dashboard = db.dashboard().all(), goals = db.goals().all(),
+            plannedExceptions = dao.plannedExceptions(), priceChanges = dao.priceChanges(), notes = db.notes().all(), dashboard = db.dashboard().all(), goals = db.goals().all(), trips = db.trips().all(),
             invoiceSuppliers = inv.allSuppliers(), invoiceSeries = inv.allSeries(),
             invoiceClients = inv.allClients(), invoices = inv.allInvoices(), invoiceItems = inv.allItems(),
         )
@@ -200,6 +201,7 @@ class BackupManager(private val db: AppDatabase, private val receiptsDir: java.i
     private suspend fun restoreData(b: Backup) = db.withTransaction {
         db.notes().clear()
         db.goals().clear()
+        db.trips().clear()
         inv.clearAll()
         db.dashboard().clear()
         dao.clearPriceChanges(); dao.clearPlannedExceptions(); dao.clearPlannedSubItems(); dao.clearPlanned()
@@ -218,6 +220,7 @@ class BackupManager(private val db: AppDatabase, private val receiptsDir: java.i
         dao.insertPriceChanges(b.priceChanges)
         db.notes().insertAll(b.notes)
         db.goals().insertAll(b.goals)
+        db.trips().insertAll(b.trips)
         inv.insertSuppliers(b.invoiceSuppliers); inv.insertSeriesAll(b.invoiceSeries)
         inv.insertClients(b.invoiceClients); inv.insertInvoices(b.invoices); inv.insertItems(b.invoiceItems)
         if (b.dashboard.isEmpty()) db.dashboard().seedIfEmpty() else db.dashboard().insertAll(b.dashboard)

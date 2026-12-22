@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Luggage
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.VerifiedUser
@@ -116,6 +117,7 @@ fun MoreScreen(nav: NavController) {
             MoreItem("Rozpočty", "Měsíční limity výdajů podle kategorií", Icons.Default.Savings) { nav.navigate(Routes.BUDGETS) }
             MoreItem("Předplatné", "Kolik měsíčně a ročně stojí pravidelné platby, zdražení, podíly lidí", Icons.Default.Subscriptions) { nav.navigate(Routes.SUBSCRIPTIONS) }
             MoreItem("Spořicí cíle", "Na co šetříš, kolik měsíčně a kdy to bude", Icons.Default.Flag) { nav.navigate(Routes.GOALS) }
+            MoreItem("Výlety a projekty", "Rozpočet na dovolenou nebo rekonstrukci, kolik zbývá a za co to bylo", Icons.Default.Luggage) { nav.navigate(Routes.TRIPS) }
             MoreItem("Najít opakované platby", "Pravidelné pohyby z historie, ze kterých jde udělat plán", Icons.Default.EventRepeat) { nav.navigate(Routes.RECURRING) }
 
             SectionTitle("Fakturace")

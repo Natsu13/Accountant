@@ -259,17 +259,19 @@ data class BarGroup(val label: String, val values: List<Double>)
  * mezera 2 dp mezi sloupci, legenda od 2 řad. Klepnutím na skupinu se ukážou její hodnoty.
  */
 @Composable
-fun ColumnChart(groups: List<BarGroup>, series: List<BarSeries>, format: (Double) -> String, modifier: Modifier = Modifier) {
+fun ColumnChart(groups: List<BarGroup>, series: List<BarSeries>, format: (Double) -> String, modifier: Modifier = Modifier,
+                /** Čárkovaná hranice (např. denní limit). */
+                limit: Double? = null) {
     if (groups.isEmpty()) return
     var selected by remember(groups) { mutableStateOf<Int?>(null) }
-    val max = groups.flatMap { it.values }.maxOrNull()?.coerceAtLeast(1e-9) ?: 1.0
+    val max = maxOf(groups.flatMap { it.values }.maxOrNull() ?: 0.0, limit ?: 0.0, 1e-9)
     val grid = MaterialTheme.colorScheme.outlineVariant
     val label = MaterialTheme.colorScheme.onSurfaceVariant
     Column(modifier) {
         val sel = selected
         Text(
             if (sel != null) groups[sel].label + ": " + series.indices.joinToString(" · ") { "${series[it].name} ${format(groups[sel].values.getOrElse(it) { 0.0 })}" }
-            else "Klepni na sloupec pro hodnoty",
+            else if (limit != null) "Limit ${format(limit)} na den" else "Klepni na sloupec pro hodnoty",
             style = MaterialTheme.typography.labelSmall, color = label, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         if (series.size >= 2) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(vertical = 2.dp)) {
@@ -295,6 +297,12 @@ fun ColumnChart(groups: List<BarGroup>, series: List<BarSeries>, format: (Double
             val groupW = slot * 0.7f
             val barW = ((groupW - gap * (series.size - 1)) / series.size).coerceAtLeast(1f)
             drawLine(grid, Offset(0f, chartH), Offset(size.width, chartH), strokeWidth = 1.dp.toPx())
+            if (limit != null && limit > 0) (chartH - (limit / max * chartH).toFloat()).let { y ->
+                drawLine(label, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.5.dp.toPx(),
+                    pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())))
+            }
+            // Při mnoha sloupcích jen každý několikátý popisek, aby se nepřekrývaly
+            val labelStep = kotlin.math.ceil(30.dp.toPx() / slot).toInt().coerceAtLeast(1)
             groups.forEachIndexed { gi, g ->
                 val x0 = gi * slot + (slot - groupW) / 2
                 g.values.forEachIndexed { si, v ->
@@ -308,7 +316,7 @@ fun ColumnChart(groups: List<BarGroup>, series: List<BarSeries>, format: (Double
                     drawRoundRect(c, Offset(left, chartH - h), Size(barW, h), androidx.compose.ui.geometry.CornerRadius(r))
                     drawRect(c, Offset(left, chartH - minOf(r, h)), Size(barW, minOf(r, h)))
                 }
-                drawContext.canvas.nativeCanvas.drawText(
+                if (gi % labelStep == 0) drawContext.canvas.nativeCanvas.drawText(
                     g.label, gi * slot + slot / 2, size.height,
                     android.graphics.Paint().apply {
                         textAlign = android.graphics.Paint.Align.CENTER

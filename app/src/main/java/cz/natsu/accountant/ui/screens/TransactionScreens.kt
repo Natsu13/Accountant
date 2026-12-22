@@ -413,6 +413,9 @@ private fun TransactionEditor(
     var timestamp by remember { mutableStateOf(existing?.timestamp ?: System.currentTimeMillis()) }
     var note by remember { mutableStateOf(existing?.note ?: preset?.note ?: "") }
     var tags by remember { mutableStateOf(existing?.tags ?: preset?.tags ?: "") }
+    // Nový výdaj během výletu dostane jeho štítek, dokud na štítky uživatel nesáhne
+    var tagsTouched by remember { mutableStateOf(existing != null) }
+    val trips = rememberTrips()
     var alias by remember { mutableStateOf(existing?.alias ?: "") }
     var aliasEdited by remember { mutableStateOf(existing != null) }
     val items = remember { mutableStateListOf<ItemForm>() }
@@ -544,7 +547,10 @@ private fun TransactionEditor(
             }
             DateField(timestamp, { timestamp = it }, Modifier.fillMaxWidth())
             OutlinedTextField(note, { note = it }, label = { Text("Poznámka") }, modifier = Modifier.fillMaxWidth())
-            cz.natsu.accountant.ui.TagsField(tags, { tags = it }, remember(fin.transactions, fin.debtItems, fin.planned) {
+            LaunchedEffect(trips, timestamp, kind) {
+                if (!tagsTouched) tags = (preset?.tags ?: "").let { if (kind == TxKind.EXPENSE) cz.natsu.accountant.data.Trips.autoTags(trips, timestamp, it) else it }
+            }
+            cz.natsu.accountant.ui.TagsField(tags, { tags = it; tagsTouched = true }, remember(fin.transactions, fin.debtItems, fin.planned) {
                 cz.natsu.accountant.data.Tags.all(fin) }, Modifier.fillMaxWidth())
             OutlinedTextField(
                 alias, { alias = it.trim(); aliasEdited = true; aliasError = null },

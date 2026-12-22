@@ -124,6 +124,18 @@ Jeden mechanismus pro platby i příjmy, liší se znaménkem. Každý plánovan
 - **Výhled zůstatku** (8. 12. 2026): dlaždice i obrazovka (Více → Výhled), 30 dní–rok, výběr účtů, s běžnou útratou
   (průměr 90 dní / zbytek rozpočtů), nejnižší bod, hranice v grafu, seznam plánovaných pohybů se zůstatkem;
   upozornění, když součet v přehledu do 30 dní klesne pod hranici.
+- **Výlety a projekty** (22. 12. 2026): tabulka `trips` (DB 35), pohyby se přiřazují jen štítkem (`tag`), rozpočet a termín nepovinné; příjmy se štítkem
+  útratu snižují, převody se nepočítají, měny podle dnešního kurzu ČNB. `autoTag`: nový výdaj v termínu (editor, rychlé zadání, oznámení banky)
+  dostane štítek sám, potvrzení plánu a import výpisu ne.
+- **Měna cílové země a dlaždice výletu** (22. 12. 2026): `Trip.localCurrency` + nepovinný `localRate` (kolik měny rozpočtu stojí 1 jednotka místní měny; prázdné = ČNB). Vlastní kurz
+  platí pro převod mezi oběma měnami, ostatní měny jdou podle ČNB. Texty i čísla dlaždic počítá sdílený `TripTiles` (telefon `TripTile.kt`, web `TripTile.svelte`). Typy `TRIP_*`,
+  nastavení `tripId` (bez něj první výlet v pořadí) a `currency` u kurzu. Denní částka = zbytek na začátku dneška / zbývající dny. „Vytvořit přehled“ u výletu založí záložku s dlaždicemi
+  (`TripTiles.board`). Verze 1.21 a starší neznámý typ dlaždice neotevře: nejdřív aktualizovat všechny telefony, pak dlaždice přidávat.
+- **Dluhy výletu a vyúčtování** (23. 12. 2026): `TripDebts.kt`, bez změny databáze. K výletu patří dluhy s jeho štítkem, dluhy z rozdělených účtenek
+  označených pohybů (`source` = `items:<alias>`), splátky k nim přiřazené a nepřiřazené splátky se štítkem. Dluh označený jako zaplacený se bere jako vrácený.
+  Rozpočet počítá celý výdaj, pod ním je „Z toho ti vrátí X, tvoje útrata Y“. Vyúčtování (`TripSettlement`) obsahuje jen dluhy jednoho člověka
+  z toho výletu, poznámky jen na přání; QR platba je na částku, kterou dluží on (co dlužím já, se neodečítá a je v dokumentu zvlášť).
+  Export dluhů má filtr Výlet, dlaždice `TRIP_DEBTS`. Úprava dluhu z účtenky v telefonu zachovává `source`.
 - **Spořicí cíle** (8. 12. 2026): tabulka `goals` (DB v18), naspořeno = zůstatek účtu nebo ručně (Přidat / ubrat), volitelný termín;
   potřebná měsíční částka, tempo (účet: 90 dní, ručně: od založení), odhad splnění, stav stíhá/nestíhá; dlaždice, záloha, upozornění na splnění; z cíle jde rovnou založit účet (obálku), cíl se ukazuje v detailu účtu.
 - **Opakované platby z historie** (8. 12. 2026): `Recurring.detect` seskupí pohyby bez plánu (účet, druh, první 2 slova názvu),

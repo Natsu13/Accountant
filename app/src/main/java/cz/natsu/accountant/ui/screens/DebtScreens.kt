@@ -229,10 +229,11 @@ private class SubForm(name: String, expr: String, val box: String? = null) {
 
 @Composable
 fun DebtItemEditScreen(
-    nav: NavController, id: Long, personId: Long, direction: DebtDirection, repayment: Boolean, relatedId: Long,
+    nav: NavController, id: Long, personId: Long, direction: DebtDirection, repayment: Boolean, relatedId: Long, tripId: Long = 0,
 ) {
     val fin = rememberFinance()
-    if (!fin.loaded) {
+    val trips = loadTrips()
+    if (!fin.loaded || trips == null) {
         AppScaffold(title = "Položka", onBack = { nav.popBackStack() }) { Loading() }
         return
     }
@@ -243,6 +244,7 @@ fun DebtItemEditScreen(
         startDirection = existing?.direction ?: direction,
         startRepayment = existing?.isRepayment ?: repayment,
         startRelated = existing?.relatedItemId ?: relatedId.takeIf { it > 0 },
+        trips = trips, startTrip = trips.firstOrNull { it.id == tripId },
     )
 }
 
@@ -250,6 +252,7 @@ fun DebtItemEditScreen(
 private fun DebtItemEditor(
     nav: NavController, fin: FinanceState, existing: DebtItem?, personId: Long,
     startDirection: DebtDirection, startRepayment: Boolean, startRelated: Long?,
+    trips: List<cz.natsu.accountant.data.Trip>, startTrip: cz.natsu.accountant.data.Trip?,
 ) {
     val repo = LocalContainer.current.finance
     val scope = rememberCoroutineScope()
@@ -267,7 +270,12 @@ private fun DebtItemEditor(
     }
     var timestamp by remember { mutableStateOf(existing?.timestamp ?: System.currentTimeMillis()) }
     var note by remember { mutableStateOf(existing?.note ?: "") }
-    var tags by remember { mutableStateOf(existing?.tags ?: "") }
+    var tags by remember { mutableStateOf(existing?.tags ?: startTrip?.tag ?: "") }
+    // Nový dluh během výletu dostane jeho štítek sám (podle data), dokud ho uživatel nezmění
+    var tagsTouched by remember { mutableStateOf(existing != null || startTrip != null) }
+    LaunchedEffect(timestamp, repayment) {
+        if (!tagsTouched) tags = if (repayment) "" else cz.natsu.accountant.data.Trips.autoTags(trips, timestamp)
+    }
     var paid by remember { mutableStateOf(existing?.paid ?: false) }
     var dueDate by remember { mutableStateOf(existing?.dueDate) }
     var relatedId by remember { mutableStateOf(startRelated ?: -1L) }
@@ -345,7 +353,16 @@ private fun DebtItemEditor(
             }
             DateField(timestamp, { timestamp = it }, Modifier.fillMaxWidth())
             OutlinedTextField(note, { note = it }, label = { Text("Poznámka") }, modifier = Modifier.fillMaxWidth())
-            cz.natsu.accountant.ui.TagsField(tags, { tags = it }, remember(fin.transactions, fin.debtItems, fin.planned) {
+            // Splátka přiřazená k dluhu patří k výletu spolu s ním
+            val currentTrip = cz.natsu.accountant.data.TripDebts.tripOf(trips, tags)
+            val tripOptions = trips.filter { !it.archived || it.id == currentTrip?.id }
+            if (tripOptions.isNotEmpty() && !(repayment && related.id > 0)) Dropdown(
+                "Výlet", listOf(0L) + tripOptions.map { it.id }, currentTrip?.id ?: 0L,
+                { id -> tripOptions.firstOrNull { it.id == id }?.name ?: "Žádný" },
+                { id -> tagsTouched = true; tags = cz.natsu.accountant.data.TripDebts.withTrip(trips, tags, trips.firstOrNull { it.id == id }) },
+                Modifier.fillMaxWidth(),
+            )
+            cz.natsu.accountant.ui.TagsField(tags, { tagsTouched = true; tags = it }, remember(fin.transactions, fin.debtItems, fin.planned) {
                 cz.natsu.accountant.data.Tags.all(fin) }, Modifier.fillMaxWidth())
             if (!repayment) {
                 DueDateField(dueDate) { dueDate = it }
@@ -409,6 +426,8 @@ private fun DebtItemEditor(
                     dueDate = if (repayment) null else dueDate,
                     tags = cz.natsu.accountant.data.Tags.join(listOf(tags)),
                     importId = existing?.importId,
+                    // bez značky by se dluh z účtenky při další úpravě pohybu založil podruhé
+                    source = existing?.source,
                 )
                 val subItems = if (repayment) emptyList() else subs.mapIndexed { i, f ->
                     DebtSubItem(debtItemId = 0, name = f.name.trim(), amount = subEvals[i].minor!!, expression = f.expr,

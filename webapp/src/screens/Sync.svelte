@@ -12,7 +12,7 @@
     account_types: 'Typ účtu', accounts: 'Účet', categories: 'Kategorie', persons: 'Osoba', notes: 'Poznámka', planned: 'Plánovaný pohyb',
     transactions: 'Pohyb', transaction_items: 'Položka pohybu', debt_imports: 'Import dluhů', debt_items: 'Dluh', debt_sub_items: 'Položka dluhu',
     debt_history: 'Historie dluhu', planned_sub_items: 'Položka plánu', planned_exceptions: 'Výjimka plánu', planned_price_changes: 'Změna ceny plánu',
-    goals: 'Spořicí cíl', dashboard_widgets: 'Dlaždice přehledu', settings: 'Nastavení',
+    goals: 'Spořicí cíl', trips: 'Výlet nebo projekt', dashboard_widgets: 'Dlaždice přehledu', settings: 'Nastavení',
   }
   const bytes = (n: number) => n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${(n / 1024).toFixed(1)} kB` : n < 1024 ** 3 ? `${(n / 1024 ** 2).toFixed(1)} MB` : `${(n / 1024 ** 3).toFixed(2)} GB`
 

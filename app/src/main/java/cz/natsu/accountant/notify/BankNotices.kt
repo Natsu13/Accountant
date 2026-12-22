@@ -179,6 +179,7 @@ object BankNoticeFlow {
                     kind = kind, accountId = accId, amount = amount, categoryId = categoryFor(fin, kind, title),
                     timestamp = p.ts, title = title, expression = Money.toInput(amount, acc.currency, dc), note = note,
                     source = source,
+                    tags = if (kind == TxKind.EXPENSE) cz.natsu.accountant.data.Trips.autoTags(c.db.trips().all(), p.ts) else "",
                 ),
                 emptyList(),
             )
