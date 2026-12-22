@@ -67,6 +67,8 @@ import cz.natsu.accountant.data.FinanceState
 import cz.natsu.accountant.data.Transaction
 import cz.natsu.accountant.data.TransactionItem
 import cz.natsu.accountant.data.TxKind
+import cz.natsu.accountant.data.Warranties
+import androidx.compose.material.icons.filled.VerifiedUser
 import cz.natsu.accountant.money.Money
 import cz.natsu.accountant.ui.AmountField
 import cz.natsu.accountant.ui.AppScaffold
@@ -229,7 +231,7 @@ fun TransactionEditScreen(
         onSaved = { if (fromNotice != null) cz.natsu.accountant.notify.BankNoticeFlow.dismiss(container, fromNotice.id) })
 }
 
-private class ItemForm(name: String, expr: String, val box: String? = null, qty: String = "", personId: Long = -1, part: String = "") {
+private class ItemForm(name: String, expr: String, val box: String? = null, qty: String = "", personId: Long = -1, part: String = "", warranty: Int? = null) {
     var name by mutableStateOf(name)
     var expr by mutableStateOf(expr)
     /** Množství: „2“, „0,931 kg“; prázdné = 1 kus. */
@@ -238,19 +240,26 @@ private class ItemForm(name: String, expr: String, val box: String? = null, qty:
     var personId by mutableStateOf(personId)
     /** Kolik z ceny platí osoba (výraz); prázdné = celá položka. */
     var part by mutableStateOf(part)
+    /** Záruka v měsících; null = nehlídá se. */
+    var warranty by mutableStateOf(warranty)
 }
 
 private val UNITS = listOf("ks", "kg", "g", "l", "ml", "bal", "m")
 
-/** Nabídka položky (klepnutí nebo podržení na množství): počet a jednotka, komu položka patří a kolik z ní. */
+/** Nabídka položky (klepnutí nebo podržení na množství): počet a jednotka, záruka, komu položka patří a kolik z ní. */
 @Composable
-private fun ItemOptionsDialog(f: ItemForm, fin: FinanceState, currency: String, onDismiss: () -> Unit) {
+private fun ItemOptionsDialog(f: ItemForm, fin: FinanceState, currency: String, timestamp: Long, onDismiss: () -> Unit) {
     val q0 = cz.natsu.accountant.data.ItemNames.parseQty(f.qty)
     var count by remember { mutableStateOf(q0?.first?.let { cz.natsu.accountant.data.ItemNames.formatQty(it, null) } ?: "") }
     var unit by remember { mutableStateOf(q0?.second ?: "ks") }
     var personId by remember { mutableStateOf(f.personId) }
     var whole by remember { mutableStateOf(f.part.isBlank()) }
     var part by remember { mutableStateOf(f.part) }
+    // Záruka: „“ = nehlídat, jinak měsíce; vlastní délka se píše do pole
+    var warranty by remember { mutableStateOf(f.warranty?.toString() ?: "") }
+    var ownWarranty by remember { mutableStateOf(f.warranty != null && f.warranty !in Warranties.PRESETS) }
+    val warrantyMonths = warranty.trim().toIntOrNull()?.takeIf { it in 1..Warranties.MAX_MONTHS }
+    val warrantyOk = warrantyMonths != null || warranty.isBlank() && !ownWarranty
     val ctx = cz.natsu.accountant.ui.rememberCalcContext()
     val partEval = if (whole) null else cz.natsu.accountant.ui.evaluateAmount(
         cz.natsu.accountant.data.Repayments.partExpr(part, f.expr), currency, ctx)
@@ -276,6 +285,17 @@ private fun ItemOptionsDialog(f: ItemForm, fin: FinanceState, currency: String, 
                     androidx.compose.material3.FilledTonalIconButton(onClick = { step(1) }) { Icon(Icons.Default.Add, "Více") }
                 }
                 cz.natsu.accountant.ui.ChoiceChips(UNITS, unit, { it }, { unit = it })
+                Text("Záruka", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // 0 = nehlídat, −1 = vlastní délka
+                cz.natsu.accountant.ui.ChoiceChips(listOf(0) + Warranties.PRESETS + -1, if (ownWarranty) -1 else warrantyMonths ?: 0,
+                    { when (it) { 0 -> "Nehlídat"; -1 -> "Jiná"; else -> Warranties.length(it) } },
+                    { ownWarranty = it == -1; if (it >= 0) warranty = if (it == 0) "" else "$it" })
+                if (ownWarranty) OutlinedTextField(warranty, { warranty = it }, label = { Text("Délka záruky") }, singleLine = true,
+                    isError = warranty.isNotBlank() && warrantyMonths == null, suffix = { Text("měsíců") },
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth())
+                if (warrantyMonths != null) Text("Platí do ${cz.natsu.accountant.ui.formatDate(Warranties.until(timestamp, warrantyMonths))}. Měsíc předem přijde upozornění.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (fin.persons.any { !it.archived } || personId > 0) {
                     val none = remember { cz.natsu.accountant.data.Person(id = -1, alias = "", name = "Já – neplatí nikdo jiný", color = 0xFF9E9E9E.toInt()) }
                     val persons = listOf(none) + fin.persons.filter { !it.archived || it.id == personId }
@@ -294,12 +314,13 @@ private fun ItemOptionsDialog(f: ItemForm, fin: FinanceState, currency: String, 
             }
         },
         confirmButton = {
-            TextButton(enabled = countOk && (whole || personId <= 0 || (partEval?.minor ?: 0) > 0), onClick = {
+            TextButton(enabled = countOk && warrantyOk && (whole || personId <= 0 || (partEval?.minor ?: 0) > 0), onClick = {
                 val c = count.trim().replace('.', ',')
                 // Prázdný počet = 1 (placeholder); jiná jednotka než ks se musí uložit i bez změny počtu.
                 f.qty = if (unit == "ks") c else "${c.ifBlank { "1" }} $unit"
                 f.personId = personId
                 f.part = if (personId > 0 && !whole) part else ""
+                f.warranty = warrantyMonths
                 onDismiss()
             }) { Text("Hotovo") }
         },
@@ -411,7 +432,7 @@ private fun TransactionEditor(
             repo.items(existing.id).forEach {
                 items.add(ItemForm(it.name, it.expression.ifBlank { Money.toInput(it.amount, startCurrency, s.decimalComma) }, it.receiptBox,
                     cz.natsu.accountant.data.ItemNames.formatQty(it.quantity, it.unit, s.decimalComma), it.personId ?: -1,
-                    it.personExpression.ifBlank { it.personAmount?.let { a -> Money.toInput(a, startCurrency, s.decimalComma) } ?: "" }))
+                    it.personExpression.ifBlank { it.personAmount?.let { a -> Money.toInput(a, startCurrency, s.decimalComma) } ?: "" }, it.warrantyMonths))
             }
         }
     }
@@ -552,7 +573,7 @@ private fun TransactionEditor(
                     Text(if (showItems) "Skrýt položky" else "Zobrazit položky (${items.size})")
                 }
                 if (receiptImage == null || showItems) {
-                optionsFor?.let { f -> ItemOptionsDialog(f, fin, currency) { optionsFor = null } }
+                optionsFor?.let { f -> ItemOptionsDialog(f, fin, currency, timestamp) { optionsFor = null } }
                 items.forEachIndexed { i, it ->
                     Column {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -580,7 +601,8 @@ private fun TransactionEditor(
                                             style = MaterialTheme.typography.bodySmall, maxLines = 1,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
-                                    Icon(Icons.Default.ExpandMore, "Množství a kdo platí", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    if (it.warranty != null) Icon(Icons.Default.VerifiedUser, "Záruka", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                                    Icon(Icons.Default.ExpandMore, "Množství, záruka a kdo platí", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                             AmountField(it.expr, { v -> it.expr = v }, currency, "Cena", Modifier.weight(1f), hint = "", allowNegative = true)
@@ -656,7 +678,7 @@ private fun TransactionEditor(
                         personId = f.personId.takeIf { it > 0 && fin.personById[it] != null },
                         personAmount = if (f.personId > 0 && f.part.isNotBlank())
                             evaluateAmount(cz.natsu.accountant.data.Repayments.partExpr(f.part, f.expr), currency, ctx).minor else null,
-                        personExpression = if (f.personId > 0) f.part.trim() else "")
+                        personExpression = if (f.personId > 0) f.part.trim() else "", warrantyMonths = f.warranty)
                 } else emptyList()
                 scope.launch {
                     try {

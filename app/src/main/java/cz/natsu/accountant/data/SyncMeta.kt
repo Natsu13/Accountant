@@ -2,6 +2,10 @@ package cz.natsu.accountant.data
 
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 
 /**
  * Metadata pro synchronizaci (docs/sync-design.md, etapa D).
@@ -82,6 +86,28 @@ object SyncMeta {
                     SELECT '$t', id, $UUID, $NOW, NULL, 1 FROM $t"""
             )
         }
+    }
+
+    /**
+     * Nový číselný sloupec doplní z posledních stažených verzí záznamů: starší verze aplikace ho ze serveru uložila jen do
+     * `base`. Bez toho by se prázdná hodnota při další úpravě poslala jako změna a smazala ho všude.
+     */
+    fun fillFromBase(db: SupportSQLiteDatabase, table: String, column: String) {
+        val cols = db.query("PRAGMA table_info(sync_meta)").use { c -> buildSet { while (c.moveToNext()) add(c.getString(1)) } }
+        if ("base" !in cols) return
+        val values = db.query("SELECT localId, base FROM sync_meta WHERE tbl = ? AND deletedAt IS NULL AND base LIKE ?",
+            arrayOf<Any>(table, "%\"$column\":%")).use { c ->
+            buildList {
+                while (c.moveToNext()) runCatching {
+                    Json.parseToJsonElement(c.getString(1)).jsonObject["f"]?.jsonObject?.get(column)?.jsonPrimitive?.longOrNull
+                }.getOrNull()?.let { add(c.getLong(0) to it) }
+            }
+        }
+        // trigger by řádek označil za změněný tady; vypne se jen po dobu doplnění (install ho založí znovu)
+        if (values.isEmpty()) return
+        db.execSQL("DROP TRIGGER IF EXISTS sync_upd_$table")
+        for ((id, v) in values) db.execSQL("UPDATE $table SET $column = ? WHERE id = ?", arrayOf<Any>(v, id))
+        install(db)
     }
 
     val MIGRATION_20_21 = object : Migration(20, 21) {

@@ -118,6 +118,15 @@ class ReminderWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
             notify(key.hashCode(), a.title, a.text, route = cz.natsu.accountant.ui.Routes.UNUSUAL)
             notified += key
         }
+        // Záruky: jednou oznámit, že brzy skončí
+        for (w in cz.natsu.accountant.data.Warranties.list(container.db.transactions().observeAllItems().first(), fin.transactions, today)) {
+            if (!w.soon || w.key in notified) continue
+            val u = w.until
+            notify(w.key.hashCode(), "Končí záruka: ${w.item.name.ifBlank { w.tx.title }}",
+                "Platí do ${u.dayOfMonth}. ${u.monthValue}. ${u.year} (${cz.natsu.accountant.data.Warranties.left(w, today)}) · ${w.tx.title}",
+                route = cz.natsu.accountant.ui.Routes.WARRANTIES)
+            notified += w.key
+        }
         // Výhled: součet účtů v přehledu klesne do 30 dní pod hranici (jen když dnes ještě nad ní je)
         s.totalRed?.let { red ->
             val accs = fin.accounts.filter { it.inOverview && !it.archived }

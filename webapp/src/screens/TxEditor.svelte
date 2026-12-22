@@ -38,7 +38,7 @@
   let aliasEdited = $state(!!existing)
   let receipt = $state<string | null>(existing?.receiptImage ?? null)
   let attachments = $state<string[]>(existing?.attachments ?? [])
-  interface ItemForm { name: string; expr: string; qty: string; box: string | null; personId: string | null; part: string; f: Record<string, unknown> }
+  interface ItemForm { name: string; expr: string; qty: string; box: string | null; personId: string | null; part: string; warranty: number | null; f: Record<string, unknown> }
   // Příjem od osoby = splátka jejího dluhu
   let personId = $state<string | null>((existing?.f.personId as string) ?? null)
   let personTouched = $state(!!existing)
@@ -57,7 +57,8 @@
   }
   let items = $state<ItemForm[]>((existing ? fin.itemsByTx.get(existing.uid) ?? [] : []).map((i) => ({
     name: i.name, expr: i.expression.trim() || toInput(i.amount, startCur, comma), qty: fmtQty(i.quantity, i.unit), box: i.receiptBox,
-    personId: (i.f.personId as string) ?? null, part: String(i.f.personExpression ?? '').trim() || (i.f.personAmount != null ? toInput(Number(i.f.personAmount), startCur, comma) : ''), f: i.f,
+    personId: (i.f.personId as string) ?? null, part: String(i.f.personExpression ?? '').trim() || (i.f.personAmount != null ? toInput(Number(i.f.personAmount), startCur, comma) : ''),
+    warranty: i.f.warrantyMonths != null ? Number(i.f.warrantyMonths) : null, f: i.f,
   })))
   let showItems = $state(!existing?.receiptImage)
   let error = $state<string | null>(null)
@@ -153,7 +154,7 @@
         receiptBox: it.box, quantity: q[0], unit: q[1], sortOrder: idx, categoryId: (it.f.categoryId as string) ?? null,
         personId: it.personId && fin.personById.get(it.personId) ? it.personId : null,
         personAmount: it.personId && it.part.trim() ? partEval(it, it.part).minor : null,
-        personExpression: it.personId ? it.part.trim() : '',
+        personExpression: it.personId ? it.part.trim() : '', warrantyMonths: it.warranty,
       })
     })
     afterTxSaved(id, existing?.alias ?? null)
@@ -175,11 +176,16 @@
   /** Kolik z položky platí osoba: „/ 5“, „50 %“, „cena / 2“ se počítá z ceny položky. */
   const partEval = (it: ItemForm, part: string) => evaluateAmount(fin.model.partExpr(part, it.expr), currency, ctx)
 
-  // Nabídka položky: množství, jednotka, kdo platí
-  let opt = $state<{ it: ItemForm; count: string; unit: string; personId: string | null; whole: boolean; part: string } | null>(null)
+  // Nabídka položky: množství, jednotka, záruka, kdo platí
+  const WARRANTIES = [12, 24, 36, 60]
+  /** Měsíce záruky; null = nevyplněno nebo nesmysl. */
+  const warrantyMonths = (w: string) => { const n = Number(w); return /^\d+$/.test(w.trim()) && n >= 1 && n <= 600 ? n : null }
+  const untilDay = (m: number) => { const d = new Date(fin.model.warrantyUntil(timestamp, m) * 86_400_000); return `${d.getUTCDate()}. ${d.getUTCMonth() + 1}. ${d.getUTCFullYear()}` }
+  let opt = $state<{ it: ItemForm; count: string; unit: string; personId: string | null; whole: boolean; part: string; warranty: string; ownWarranty: boolean } | null>(null)
   function openOptions(it: ItemForm) {
     const q = parseQty(it.qty)
-    opt = { it, count: q?.[0] != null ? fmtQty(q[0], null) : '', unit: q?.[1] ?? 'ks', personId: it.personId, whole: !it.part.trim(), part: it.part }
+    opt = { it, count: q?.[0] != null ? fmtQty(q[0], null) : '', unit: q?.[1] ?? 'ks', personId: it.personId, whole: !it.part.trim(), part: it.part,
+      warranty: it.warranty != null ? String(it.warranty) : '', ownWarranty: it.warranty != null && !WARRANTIES.includes(it.warranty) }
   }
   function step(d: number) {
     const c = Number((opt!.count || '1').replace(',', '.')) + d
@@ -192,6 +198,7 @@
     o.it.qty = !c ? '' : o.unit === 'ks' ? c : `${c} ${o.unit}`
     o.it.personId = o.personId
     o.it.part = o.personId && !o.whole ? o.part : ''
+    o.it.warranty = warrantyMonths(o.warranty)
     opt = null
   }
 
@@ -266,9 +273,10 @@
             <button type="button" class="icon-btn" aria-label="Odebrat položku" onclick={() => items.splice(i, 1)}><Icon name="close" /></button></div>
           <div class="row" style="align-items:flex-start;padding-right:42px">
             <div class="field qf"><span>Množství</span>
-            <button type="button" class="qty" class:bad={parseQty(it.qty) == null} title="Množství a kdo platí" onclick={() => openOptions(it)}
+            <button type="button" class="qty" class:bad={parseQty(it.qty) == null} title="Množství, záruka a kdo platí" onclick={() => openOptions(it)}
               style={who ? `background:color-mix(in srgb, ${css(who.color)} 18%, transparent)` : ''}>
               <span class="grow"><b>{it.qty.trim() || '1 ks'}</b><small>{who ? who.name + (it.part.trim() ? ' · část' : '') : 'jen já'}</small></span>
+              {#if it.warranty}<span class="sh" title="Záruka"><Icon name="shield" size={18} /></span>{/if}
               <Icon name="expand" />
             </button></div>
             <div class="grow"><AmountField bind:value={it.expr} {currency} label="Cena" allowNegative hint="" /></div>
@@ -276,7 +284,7 @@
         </div>
       {/each}
       <div class="row wrap">
-        <button type="button" class="btn" onclick={() => items.push({ name: '', expr: '', qty: '', box: null, personId: null, part: '', f: {} })}><Icon name="add" />Přidat položku</button>
+        <button type="button" class="btn" onclick={() => items.push({ name: '', expr: '', qty: '', box: null, personId: null, part: '', warranty: null, f: {} })}><Icon name="add" />Přidat položku</button>
         {#if items.length}<button type="button" class="btn text" onclick={() => (amount = toInput(itemsSum, currency, comma))}><Icon name="check" />Částka = součet ({formatMoney(itemsSum, currency, comma)})</button>{/if}
       </div>
     {/if}
@@ -290,6 +298,7 @@
 </form>
 
 {#if opt}
+  {@const wm = warrantyMonths(opt.warranty)}
   {@const pe = opt.personId && !opt.whole ? partEval(opt.it, opt.part) : null}
   <dialog open class="opt">
     <h2>{opt.it.name.trim() || 'Položka'}</h2>
@@ -301,6 +310,14 @@
         <button type="button" class="icon-btn tonal" aria-label="Více" onclick={() => step(1)}><Icon name="add" /></button>
       </div>
       <div class="chips">{#each UNITS as u}<button type="button" class="chip" class:on={opt.unit === u} onclick={() => (opt!.unit = u)}>{u}</button>{/each}</div>
+      <span class="muted">Záruka</span>
+      <div class="chips">
+        <button type="button" class="chip" class:on={!opt.ownWarranty && !opt.warranty} onclick={() => { opt!.ownWarranty = false; opt!.warranty = '' }}>Nehlídat</button>
+        {#each WARRANTIES as m}<button type="button" class="chip" class:on={!opt.ownWarranty && opt.warranty === String(m)} onclick={() => { opt!.ownWarranty = false; opt!.warranty = String(m) }}>{fin.model.warrantyLength(m)}</button>{/each}
+        <button type="button" class="chip" class:on={opt.ownWarranty} onclick={() => (opt!.ownWarranty = true)}>Jiná</button>
+      </div>
+      {#if opt.ownWarranty}<label class="field"><span>Délka záruky v měsících</span><input class="input" class:bad={!!opt.warranty.trim() && wm == null} inputmode="numeric" bind:value={opt.warranty} /></label>{/if}
+      {#if wm != null}<p class="hint">Platí do {untilDay(wm)}. Měsíc předem přijde upozornění do telefonu.</p>{/if}
       {#if activePersons.length || opt.personId}
         <Pick label="Platí" options={personOpts('Já – neplatí nikdo jiný', opt.personId)} value={opt.personId} onchange={(v) => (opt!.personId = v)} />
         {#if opt.personId}
@@ -318,7 +335,7 @@
     </div>
     <div class="row" style="justify-content:flex-end">
       <button type="button" class="btn" onclick={() => (opt = null)}><Icon name="close" />Zrušit</button>
-      <button type="button" class="btn primary" disabled={!countOk(opt.count) || (!!opt.personId && !opt.whole && !((pe?.minor ?? 0) > 0))}
+      <button type="button" class="btn primary" disabled={!countOk(opt.count) || (opt.ownWarranty && wm == null) || (!!opt.personId && !opt.whole && !((pe?.minor ?? 0) > 0))}
         onclick={applyOptions}><Icon name="check" />Hotovo</button>
     </div>
   </dialog>
@@ -340,6 +357,7 @@
   .qty { display: flex; align-items: center; gap: 4px; height: 40px; padding: 0 8px 0 12px; border: 0; line-height: 1.15;
     border-radius: 8px; background: var(--surface-2); color: inherit; text-align: left; cursor: pointer; font: inherit; }
   .qty span { display: flex; flex-direction: column; min-width: 0; }
+  .qty .sh { color: var(--primary); }
   .qty b { font-size: .92rem; }
   .qty small { font-size: .74rem; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .qty.bad b { color: var(--error); }

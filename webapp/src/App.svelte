@@ -18,6 +18,7 @@
   import Forecast from './screens/Forecast.svelte'
   import MonthClose from './screens/MonthClose.svelte'
   import Unusual from './screens/Unusual.svelte'
+  import Warranties from './screens/Warranties.svelte'
   import NetWorth from './screens/NetWorth.svelte'
   import Subscriptions from './screens/Subscriptions.svelte'
   import Notes from './screens/Notes.svelte'
@@ -126,6 +127,8 @@
           <MonthClose />
         {:else if page === 'neobvykle'}
           <Unusual />
+        {:else if page === 'zaruky'}
+          <Warranties />
         {:else if page === 'predplatne'}
           <Subscriptions />
         {:else if page === 'poznamky'}

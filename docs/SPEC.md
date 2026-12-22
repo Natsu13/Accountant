@@ -105,6 +105,9 @@ Jeden mechanismus pro platby i příjmy, liší se znaménkem. Každý plánovan
   nepotvrzený očekávaný příjem,
   pokles projektovaného zůstatku pod hranici.
 - **Widget na plochu** (Glance): celková částka a nejbližší platby.
+- **Záruky** (22. 12. 2026): `TransactionItem.warrantyMonths` (DB 34), konec = datum pohybu + měsíce, takže se posune s datem.
+  Nový sloupec se při aktualizaci doplní ze `sync_meta.base` (`SyncMeta.fillFromBase`): starší aplikace ho ze serveru uložila jen tam
+  a bez doplnění by ho další úprava smazala všude. Stejně postupovat u dalších nových sloupců.
 - **Widget „čeká na potvrzení“** (22. 12. 2026): platby z oznámení banky + termíny k potvrzení, ✓ zapíše. Oba widgety sledují data
   přímo v obsahu (`widgetChanges`), protože `update` během běžící relace Glance data znovu nenačte.
 - **Automatické potvrzování oznámení** (22. 12. 2026): `NoticeConfig.auto` + `AccountRule.auto` (null = podle společného). Značka

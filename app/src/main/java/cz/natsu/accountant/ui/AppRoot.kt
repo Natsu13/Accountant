@@ -92,6 +92,7 @@ object Routes {
     const val YEAR_REPORT = "yearreport"
     const val FLOW = "flow"
     const val PRICES = "prices"
+    const val WARRANTIES = "warranties"
     fun priceDetail(q: String, exact: Boolean) = "prices/detail?q=${android.net.Uri.encode(q)}&exact=$exact"
     fun goalEdit(id: Long = 0) = "goal/edit/$id"
     fun forecast(scope: String = "overview", days: Int = 90, spend: String = "NONE") = "forecast?scope=$scope&days=$days&spend=$spend"
@@ -241,6 +242,7 @@ fun AppRoot(openRoute: String? = null, onRouteOpened: () -> Unit = {}) {
             composable(Routes.SUBSCRIPTIONS) { cz.natsu.accountant.ui.screens.SubscriptionsScreen(nav) }
             composable(Routes.NET_WORTH) { cz.natsu.accountant.ui.screens.NetWorthScreen(nav) }
             composable(Routes.MONTH_CLOSE) { cz.natsu.accountant.ui.screens.MonthCloseScreen(nav) }
+            composable(Routes.WARRANTIES) { cz.natsu.accountant.ui.screens.WarrantiesScreen(nav) }
             composable(Routes.UNUSUAL) { cz.natsu.accountant.ui.screens.UnusualScreen(nav) }
             composable(Routes.GOALS) { cz.natsu.accountant.ui.screens.GoalsScreen(nav) }
             composable(Routes.INVOICES) { cz.natsu.accountant.ui.screens.InvoicesScreen(nav) }

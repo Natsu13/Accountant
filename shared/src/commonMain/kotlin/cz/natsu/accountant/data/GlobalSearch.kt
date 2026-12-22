@@ -70,7 +70,8 @@ class GlobalSearch(
         for (i in items) {
             val t = txById[i.transactionId] ?: continue
             if (i.name.isBlank()) continue
-            add(Doc(SearchHit(SearchGroup.ITEM, t.id, i.name, line(t.title, dates[t.id]), i.amount, fin.currencyOf(t)),
+            add(Doc(SearchHit(SearchGroup.ITEM, t.id, i.name, line(t.title, dates[t.id],
+                i.warrantyMonths?.takeIf { it > 0 }?.let { "záruka do " + date(Warranties.until(t.timestamp, it)) }), i.amount, fin.currencyOf(t)),
                 t.timestamp, "", listOf(i.personId?.let { fin.personById[it]?.name }.orEmpty())))
         }
         for (p in fin.planned) add(Doc(

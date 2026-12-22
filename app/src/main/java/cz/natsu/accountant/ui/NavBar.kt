@@ -61,6 +61,7 @@ import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material.icons.filled.UploadFile
@@ -128,6 +129,7 @@ enum class NavSection(
     MONTH_CLOSE("month_close", "Měsíční uzávěrka", "Uzávěrka", Icons.Default.TaskAlt, Routes.MONTH_CLOSE, "Přehledy"),
     UNUSUAL("unusual", "Neobvyklé platby", "Neobvyklé", Icons.Default.NotificationImportant, Routes.UNUSUAL, "Přehledy"),
     PRICES("prices", "Ceny z účtenek", "Ceny", Icons.Default.ShoppingCart, Routes.PRICES, "Přehledy"),
+    WARRANTIES("warranties", "Záruky", "Záruky", Icons.Default.VerifiedUser, Routes.WARRANTIES, "Přehledy"),
     SEARCH("search", "Hledat", "Hledat", Icons.Default.Search, Routes.SEARCH, "Nástroje"),
     NOTES("notes", "Poznámky", "Poznámky", Icons.Default.Calculate, Routes.NOTES, "Nástroje"),
     BANK_IMPORT("bank_import", "Import výpisu", "Import", Icons.Default.UploadFile, Routes.bankImport(), "Nástroje"),

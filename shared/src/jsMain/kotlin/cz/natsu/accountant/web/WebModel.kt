@@ -824,6 +824,21 @@ class WebModel(recordsJson: String) {
     /** Nová hodnota nastavení dismissedAlerts po skrytí / vrácení upozornění. */
     fun unusualDismiss(saved: String, key: String, on: Boolean): String = Unusual.setDismissed(saved, key, on)
 
+    /** Záruky: JSON pole {name, tx, amount, until (epoch day), left, state: soon|active|expired}. */
+    fun warranties(): String = todayDate().let { today ->
+        JsonArray(Warranties.list(m.all("transaction_items"), fin.transactions, today).map { w ->
+            buildJsonObject {
+                put("name", w.item.name); put("tx", uid(w.tx.id)); put("amount", w.item.amount)
+                put("until", w.until.toEpochDay()); put("left", Warranties.left(w, today))
+                put("state", if (w.soon) "soon" else if (w.active) "active" else "expired")
+            }
+        }).toString()
+    }
+
+    fun warrantyUntil(timestamp: Double, months: Int): Int = Warranties.until(timestamp.toLong(), months).toEpochDay().toInt()
+
+    fun warrantyLength(months: Int): String = Warranties.length(months)
+
     /** Komu patřil poslední příjem se stejným názvem (uid osoby). */
     fun guessPayer(title: String, accountUid: String): String? =
         uid(Repayments.guessPayer(title, id("accounts", accountUid) ?: -1, fin.transactions)?.takeIf { fin.personById[it] != null })

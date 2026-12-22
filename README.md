@@ -30,7 +30,7 @@ mezi telefony a webem, a to šifrovaně (end-to-end): server obsah nikdy nevidí
 - **Tok peněz** – Sankey graf: odkud peníze přišly, přes které účty a kam odešly; přiblížení dvěma prsty.
 - **Měsíční přehled** – samostatná HTML stránka (uložit, sdílet, otevřít v prohlížeči).
 - **Rychlé zadání** – dlaždice v rychlém nastavení telefonu: napíšeš „oběd 150“ a zapíše se výdaj i s kategorií.
-- **Další** – lidé a dluhy, poznámky s výpočty, QR platby, widgety na plochu (zůstatek, čeká na potvrzení), rychlé akce, zámek, denní záloha, export/import JSON.
+- **Další** – lidé a dluhy, poznámky s výpočty, QR platby, widgety na plochu (zůstatek, čeká na potvrzení), záruky věcí z účtenek, rychlé akce, zámek, denní záloha, export/import JSON.
 
 ## Obrazovky
 

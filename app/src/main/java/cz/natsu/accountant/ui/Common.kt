@@ -119,6 +119,7 @@ private val DAY_FMT = DateTimeFormatter.ofPattern("EEEE d. MMMM yyyy", CS)
 
 fun Long.toLocalDate(): LocalDate = Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault()).toLocalDate()
 fun formatDate(millis: Long): String = millis.toLocalDate().format(DATE_FMT)
+fun formatDate(date: LocalDate): String = date.format(DATE_FMT)
 fun formatDay(date: LocalDate): String = date.format(DAY_FMT).replaceFirstChar { it.uppercase() }
 
 // ---- Ikony ----

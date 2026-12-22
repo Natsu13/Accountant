@@ -89,8 +89,8 @@ API jiných bank až na konci.
   otevře okénko, napíšeš „oběd 150“ a zapíše se výdaj; kategorie a účet podle minula, jdou změnit. Umí i výpočet, měnu a příjem s plusem.
 - **Roční přehled:** hotovo (`YearlyReport.kt`, Více → Roční přehled, na webu Statistiky → Roční přehled).
 - **Vývoj majetku:** graf součtu všech účtů v čase (čisté jmění) včetně dluhů od lidí. **Rozhodnuto: ano.**
-- **Záruky a doklady:** u položky účtenky datum konce záruky a upozornění před koncem; hledání „kde mám účtenku
-  od pračky“.
+- ~~**Záruky a doklady**~~ – hotovo (`Warranties.kt`, Více → Záruky, web: Záruky): délka záruky v nabídce položky účtenky, přehled
+  podle konce, upozornění 30 dní předem, hledání položky ukáže i „záruka do“.
 - **Fakturace – DPH a daně:** přehled DPH za období a podklad pro daňové přiznání OSVČ (příjmy za rok, paušál).
   Pokud jsi plátce, export kontrolního hlášení.
 - **Sdílený rozpočet domácnosti:** sdílení vybraných účtů a plánů s dalším uživatelem na stejném serveru

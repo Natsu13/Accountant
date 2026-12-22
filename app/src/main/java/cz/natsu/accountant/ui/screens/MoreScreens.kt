@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
@@ -139,6 +140,7 @@ fun MoreScreen(nav: NavController) {
             MoreItem("Měsíční uzávěrka", "Kategorie, nepotvrzené termíny, rozpočty a kontrola zůstatků", Icons.Default.TaskAlt) { nav.navigate(Routes.MONTH_CLOSE) }
             MoreItem("Neobvyklé platby", "Zdražení, stejná platba dvakrát, útrata nad průměrem", Icons.Default.NotificationImportant) { nav.navigate(Routes.UNUSUAL) }
             MoreItem("Ceny z účtenek", "Najdi položku a porovnej ceny mezi obchody a v čase", Icons.Default.ShoppingCart) { nav.navigate(Routes.PRICES) }
+            MoreItem("Záruky", "Do kdy platí záruka na věci z účtenek", Icons.Default.VerifiedUser) { nav.navigate(Routes.WARRANTIES) }
 
             SectionTitle("Nástroje")
             MoreItem("Poznámky", "Poznámky s výpočty, proměnnými a převody měn", Icons.Default.Calculate) {
