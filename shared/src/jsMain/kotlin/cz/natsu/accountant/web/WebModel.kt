@@ -677,6 +677,27 @@ class WebModel(recordsJson: String) {
         }).toString()
     }
 
+    /** Původní částka z výrazu „50 USD“: [částka, měna]; null = je v měně účtu. */
+    fun foreignOf(expression: String, currency: String, ctx: JsCalcContext): Array<String>? =
+        ForeignPay.ofExpression(expression, currency, ctx.toCtx())?.let { arrayOf(it.amount.toString(), it.currency) }
+
+    /** Texty porovnání s ČNB pro rozdělanou platbu (kurz ze dne platby); prázdné = není co porovnat. */
+    fun payRate(foreignMinor: Double, foreignCurrency: String, minor: Double, currency: String, income: Boolean, estimate: Boolean, rates: (String) -> String?, comma: Boolean): Array<String> =
+        ForeignPay.rate(ForeignAmount(foreignMinor.toLong(), foreignCurrency), minor.toLong(), currency, income, estimate, jsRates(rates))
+            ?.let { ForeignPay.lines(it, comma).toTypedArray() } ?: emptyArray()
+
+    /** Totéž pro převod mezi účty v různých měnách. */
+    fun exchangeRate(fromMinor: Double, from: String, toMinor: Double, to: String, rates: (String) -> String?, comma: Boolean): Array<String> =
+        if (to == "CZK") payRate(fromMinor, from, toMinor, to, true, false, rates, comma) else payRate(toMinor, to, fromMinor, from, false, false, rates, comma)
+
+    private fun txs(uids: Array<String>) = uids.mapNotNull { id("transactions", it) }.toSet().let { s -> fin.transactions.filter { it.id in s } }
+
+    /** Dny (epoch day), ke kterým [payRateTotal] potřebuje kurzy ČNB. */
+    fun payRateDays(txUids: Array<String>): Array<Int> = ForeignPay.days(txs(txUids), fin).map { it.toInt() }.toTypedArray()
+
+    fun payRateTotal(txUids: Array<String>, currency: String, ratesAt: (Int, String) -> String?, comma: Boolean): String? =
+        ForeignPay.totalText(ForeignPay.total(txs(txUids), fin, currency) { day -> jsRates { c -> ratesAt(day.toInt(), c) } }, currency, comma)
+
     /** Cena v místní měně → [částka v měně výletu, podíl z denní částky nebo null]; null = chybí kurz. */
     fun tripQuick(tripUid: String, localMinor: Double, rates: (String) -> String?, comma: Boolean): Array<String?>? {
         val t = m.all<Trip>("trips").firstOrNull { uid(it.id) == tripUid } ?: return null

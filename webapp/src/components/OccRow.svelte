@@ -6,7 +6,7 @@
   import { formatMoney, toInput } from '../lib/money'
   import { fromEpochDay, isoDay, parseDay, toEpochDay, today } from '../lib/dates'
   import { css } from '../lib/ui'
-  import { confirmOccurrence, setException, type Occ } from '../lib/plans'
+  import { confirmOccurrence, foreignOf, setException, type Occ } from '../lib/plans'
   import AmountField from './AmountField.svelte'
 
   // confirmOnDate = potvrzení předvyplní den termínu místo dneška (uzávěrka: platba má zůstat ve svém měsíci)
@@ -40,8 +40,9 @@
     if (ev.minor == null || ev.minor <= 0) { err = ev.error ?? 'Částka musí být kladná'; return }
     const d = parseDay(date) ?? today(), now = new Date()
     const ts = new Date(d.y, d.m - 1, d.d, now.getHours(), now.getMinutes(), now.getSeconds()).getTime()
-    const foreign = /[\p{L}€$¥£@]/u.test(expr)
-    confirmOccurrence(o, ev.minor, ts, foreign ? toInput(ev.minor, cur, comma) : expr, foreign ? `${expr} (kurz ČNB ${d.d}. ${d.m}. ${d.y})` : '')
+    // částka v cizí měně je zatím odhad podle ČNB, částka v měně účtu je skutečná
+    const foreign = foreignOf(expr, cur)
+    confirmOccurrence(o, ev.minor, ts, foreign ? toInput(ev.minor, cur, comma) : expr, '', null, foreign, !!foreign)
     panel = null
   }
   function move() { const d = parseDay(date); if (!d) { err = 'Neplatné datum'; return } setException(o, { movedTo: toEpochDay(d) }); panel = null }
@@ -84,7 +85,7 @@
     </div>
   {:else if panel === 'confirm'}
     <div class="card col pad">
-      <span class="small">Zapíše se skutečný pohyb s tímto datem.{live ? ' Částka se přepočítá dnešním kurzem ČNB a zapíše se napevno; pokud banka strhla jinou, přepiš ji.' : ''}</span>
+      <span class="small">Zapíše se skutečný pohyb s tímto datem.{live ? ' Částka se přepočítá dnešním kurzem ČNB jako odhad. Pokud už víš, kolik banka strhla, přepiš ji – uvidíš pak skutečný kurz.' : ''}</span>
       <AmountField bind:value={expr} currency={cur} label="Skutečná částka" />
       <label class="field"><span>Datum</span><input class="input" type="date" bind:value={date} /></label>
       {#if err}<span class="err small">{err}</span>{/if}

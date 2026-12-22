@@ -2,6 +2,8 @@ package cz.natsu.accountant.bank
 
 import cz.natsu.accountant.data.Account
 import cz.natsu.accountant.data.FinanceState
+import cz.natsu.accountant.data.ForeignAmount
+import cz.natsu.accountant.data.ForeignPay
 import cz.natsu.accountant.data.Ledger
 import cz.natsu.accountant.data.Occurrence
 import cz.natsu.accountant.data.Transaction
@@ -33,7 +35,21 @@ data class ImportRow(
     val otherAccountId: Long? = null,
     val matchedTx: Transaction? = null,
     val occurrence: Occurrence? = null,
+    /** Spárovaný pohyb byl jen odhad podle ČNB: o kolik se jeho dopad na účet opraví podle banky; null = částka sedí. */
+    val correction: Long? = null,
 ) {
+    /** Původní částka v cizí měně z výpisu. */
+    val foreign: ForeignAmount? get() = ForeignPay.ofStatement(bank.foreign)
+
+    /** Spárovaný pohyb po importu: kód z banky, cizí měna a u odhadu skutečná částka ([amountText] = zápis částky do pole). */
+    fun applyTo(t: Transaction, amountText: (Long) -> String): Transaction {
+        val f = foreign
+        var r = t.copy(externalId = externalId)
+        if (f != null && t.foreignAmount == null && t.kind != TxKind.TRANSFER) r = r.copy(foreignAmount = f.amount, foreignCurrency = f.currency)
+        if (correction != null) abs(bank.amount).let { r = r.copy(amount = it, expression = amountText(it), foreignEstimate = false) }
+        return r
+    }
+
     val externalId: String get() = BankImport.externalId(bank)
 }
 
@@ -45,6 +61,8 @@ data class BalanceCheck(val date: LocalDate, val statement: Long, val app: Long)
 object BankImport {
     /** Tolerance data při párování (dny): karta se zaúčtuje i pár dní po zaplacení. */
     const val DAYS = 5
+    /** O kolik procent se může odhad podle ČNB lišit od skutečné částky, když výpis cizí měnu neuvádí. */
+    private const val ESTIMATE_PERCENT = 8
 
     fun externalId(r: BankRow) = "${r.source}:${r.code}"
 
@@ -120,10 +138,25 @@ object BankImport {
                     free.remove(t)
                     return@map ImportRow(r, RowStatus.MATCHED, true, t.kind, t.title, t.categoryId, matchedTx = t)
                 }
+            // Platba v cizí měně zapsaná odhadem podle ČNB → skutečná částka z výpisu. Pozná se podle původní částky,
+            // a když ji výpis neuvádí, podle stejného názvu a podobné částky
+            val foreign = ForeignPay.ofStatement(r.foreign)
+            val rowTitle = AirBankPdf.title(r, st.owner)
+            free.filter { t ->
+                val e = effect(t, accountId)!!
+                t.foreignEstimate && (e < 0) == (r.amount < 0) && near(day(t.timestamp), r) &&
+                    if (foreign != null) ForeignPay.of(t) == foreign
+                    else key(t.title) == key(rowTitle) && abs(e - r.amount) * 100 <= abs(e) * ESTIMATE_PERCENT
+            }.minByOrNull { abs(day(it.timestamp).toEpochDay() - r.executed.toEpochDay()) }?.let { t ->
+                free.remove(t)
+                return@map ImportRow(r, RowStatus.MATCHED, true, t.kind, t.title, t.categoryId, matchedTx = t, correction = r.amount - effect(t, accountId)!!)
+            }
             // Plánovaná platba se stejnou částkou, jejíž termín (± tolerance) sedí
             freeOcc.firstOrNull { o ->
-                val signed = o.signIn(listOf(accountId)) * o.amount!!
-                signed == r.amount &&
+                val sign = o.signIn(listOf(accountId))
+                val sameForeign = foreign != null && (sign < 0) == (r.amount < 0) &&
+                    ForeignPay.ofPlan(o.planned, st.currency, true) == foreign
+                (sign * o.amount!! == r.amount || sameForeign) &&
                     (r.executed.within(o.date.minusDays(DAYS.toLong()), o.windowEnd.plusDays(DAYS.toLong())) ||
                         r.booked.within(o.date.minusDays(DAYS.toLong()), o.windowEnd.plusDays(DAYS.toLong())))
             }?.let { o ->
@@ -131,7 +164,7 @@ object BankImport {
                 return@map ImportRow(r, RowStatus.PLANNED, true, o.planned.kind, o.planned.title, o.planned.categoryId, occurrence = o)
             }
             // Nové: převod mezi vlastními účty, jinak výdaj / příjem s naučenou kategorií
-            val title = AirBankPdf.title(r, st.owner)
+            val title = rowTitle
             val own = if (r.isCard) null else findAccount(others, r.counterAccount)
             if (own != null) {
                 ImportRow(r, RowStatus.NEW, true, TxKind.TRANSFER, title.takeIf { it != r.type } ?: "Převod", null,
@@ -149,5 +182,6 @@ object BankImport {
     /** Kolik vybrané nové řádky změní zůstatek do [date] včetně. */
     fun importedEffect(rows: List<ImportRow>, date: LocalDate): Long =
         rows.filter { it.include && (it.status == RowStatus.NEW || it.status == RowStatus.PLANNED) && it.bank.booked <= date }
-            .sumOf { it.bank.amount }
+            .sumOf { it.bank.amount } +
+            rows.filter { it.include && it.status == RowStatus.MATCHED && it.matchedTx != null && day(it.matchedTx.timestamp) <= date }.sumOf { it.correction ?: 0 }
 }

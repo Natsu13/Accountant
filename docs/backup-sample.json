@@ -111,7 +111,10 @@
             "tags": "",
             "externalId": null,
             "source": null,
-            "personId": null
+            "personId": null,
+            "foreignAmount": null,
+            "foreignCurrency": null,
+            "foreignEstimate": false
         },
         {
             "id": 7,
@@ -133,7 +136,10 @@
             "tags": "",
             "externalId": null,
             "source": null,
-            "personId": null
+            "personId": null,
+            "foreignAmount": null,
+            "foreignCurrency": null,
+            "foreignEstimate": false
         }
     ],
     "transactionItems": [

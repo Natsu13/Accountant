@@ -69,10 +69,10 @@ object QuickConfirm {
         val amount = if (expr != null) {
             evaluateAmount(expr, cur, ctx).minor?.takeIf { it > 0 } ?: return "Nerozumím částce „$expr“ – nic se nezapsalo"
         } else o.amount ?: return "${plan.title}: chybí částka – potvrď v aplikaci"
-        // cizí měna: pohyb dostane pevnou částku v měně účtu, zadání jde do poznámky (jako v aplikaci)
-        val foreign = expr?.any { it.isLetter() || it in "€$¥£@" } ?: (plan.followsRate && o.exception?.amount == null)
-        val note = if (foreign) (expr ?: plan.expression) + " (kurz ČNB)" else ""
-        c.finance.confirmOccurrence(o, amount, System.currentTimeMillis(), Money.toInput(amount, cur, s.decimalComma), note)
+        // cizí měna: pohyb dostane pevnou částku v měně účtu (odhad podle ČNB) a k ní původní částku; zadaná částka v Kč je skutečná
+        val foreign = expr?.let { cz.natsu.accountant.data.ForeignPay.ofExpression(it, cur, ctx) }
+        val estimate = if (expr != null) foreign != null else o.exception?.amount == null
+        c.finance.confirmOccurrence(o, amount, System.currentTimeMillis(), Money.toInput(amount, cur, s.decimalComma), foreign = foreign, estimate = estimate)
         return "Zapsáno: ${plan.title} " + Money.format(amount, cur, s.decimalComma)
     }
 

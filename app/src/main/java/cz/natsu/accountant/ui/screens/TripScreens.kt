@@ -68,6 +68,7 @@ import cz.natsu.accountant.data.PaymentAccounts
 import cz.natsu.accountant.data.TripDebts
 import cz.natsu.accountant.data.TripSettlement
 import cz.natsu.accountant.data.TripProgress
+import cz.natsu.accountant.data.TxKind
 import cz.natsu.accountant.data.TripState
 import cz.natsu.accountant.data.TripTiles
 import cz.natsu.accountant.data.Trips
@@ -228,11 +229,14 @@ fun TripScreen(nav: NavController, id: Long) {
         val p = remember(trip, fin, rates, t) { Trips.progress(trip, fin, rates, t) }
         val d = remember(trip, fin, rates) { TripDebts.build(trip, fin, rates) }
         val x = TripTiles(p, rates, dc, t, d)
+        // výdaje výletu i označené směny a výběry
+        val payTotal = rememberPayRateTotal(remember(trip, fin.transactions) { fin.transactions.filter { it.kind != TxKind.ADJUSTMENT && Tags.has(it.tags, trip.tag) } }, fin, trip.currency, dc)
         LazyColumn(Modifier.padding(padding), contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
                 Card(Modifier.fillMaxWidth().padding(16.dp, 8.dp)) {
                     Column(Modifier.padding(16.dp)) {
                         TripSummary(p, dc, t, d)
+                        payTotal?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         Text("Štítek: ${trip.tag}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (trip.note.isNotBlank()) Text(trip.note, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium)
                         ActionButton(Icons.Default.Dashboard, if (board == null) "Vytvořit přehled" else "Otevřít přehled",

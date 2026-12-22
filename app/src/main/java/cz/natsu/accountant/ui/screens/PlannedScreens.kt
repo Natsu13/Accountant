@@ -339,7 +339,7 @@ private fun ConfirmOccurrenceDialog(o: Occurrence, currency: String, onDate: Boo
                     androidx.compose.material3.Switch(useDue, { useDue = it })
                 }
                 if (live) Text("Částka se přepočítá kurzem ČNB" + (rates?.let { " ze dne ${it.date.dayOfMonth}. ${it.date.monthValue}." } ?: "") +
-                    " a zapíše se napevno. Pokud ti banka strhla jinou částku, přepiš ji.", style = MaterialTheme.typography.bodySmall)
+                    " jako odhad. Pokud už víš, kolik banka strhla, přepiš ji – uvidíš pak skutečný kurz.", style = MaterialTheme.typography.bodySmall)
                 AmountField(expr, { expr = it }, currency, "Skutečná částka")
                 DateField(timestamp, { timestamp = it }, Modifier.fillMaxWidth())
             }
@@ -347,12 +347,12 @@ private fun ConfirmOccurrenceDialog(o: Occurrence, currency: String, onDate: Boo
         confirmButton = {
             TextButton(enabled = (eval.minor ?: 0) > 0, onClick = {
                 scope.launch {
-                    // Pohyb dostane pevnou částku v měně účtu (aby se později s kurzem neměnil), zadání jde do poznámky
-                    val foreign = expr.any { it.isLetter() || it in "€$¥£@" }
+                    // Pohyb dostane pevnou částku v měně účtu (aby se později s kurzem neměnil); částka v cizí měně je zatím odhad
+                    val foreign = cz.natsu.accountant.data.ForeignPay.ofExpression(expr, currency, ctx)
                     container.finance.confirmOccurrence(
                         o, eval.minor!!, timestamp,
-                        if (foreign) Money.toInput(eval.minor, currency, s.decimalComma) else expr,
-                        if (foreign) "$expr" + (rates?.let { " (kurz ČNB ${it.date.dayOfMonth}. ${it.date.monthValue}. ${it.date.year})" } ?: "") else "",
+                        if (foreign != null) Money.toInput(eval.minor, currency, s.decimalComma) else expr,
+                        foreign = foreign, estimate = foreign != null,
                     )
                     onDismiss()
                 }
@@ -652,6 +652,7 @@ fun PlannedDetailScreen(nav: NavController, id: Long) {
     val past = occ.filter { it.windowEnd < t || it.confirmedTx != null }.takeLast(12).reversed()
     val future = occ.filter { it.windowEnd >= t && it.confirmedTx == null }.take(12)
     val cur = fin.accountById[p.accountId]?.currency ?: "CZK"
+    val payTotal = rememberPayRateTotal(remember(fin.transactions, id) { fin.transactions.filter { it.plannedId == id } }, fin, cur, s.decimalComma)
 
     AppScaffold(
         title = p.title,
@@ -711,6 +712,7 @@ fun PlannedDetailScreen(nav: NavController, id: Long) {
                         modifier = Modifier.padding(horizontal = 8.dp)) { Icon(Icons.Default.Add, null); Text(" Přidat převod po výplatě") }
                 }
             }
+            payTotal?.let { item { Text(it, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
             val changes = fin.priceChanges.filter { it.plannedId == p.id }
             if (changes.isNotEmpty()) {
                 item { SectionTitle("Historie ceny") }

@@ -9,6 +9,7 @@
   import { css, matchesQuery } from '../lib/ui'
   import { deletePlanned, occurrences, pausePlanned, subItemsOf } from '../lib/plans'
   import OccRow from '../components/OccRow.svelte'
+  import PayTotal from '../components/PayTotal.svelte'
   import PlanEditor from './PlanEditor.svelte'
 
   let fin = $derived(app.fin!)
@@ -177,6 +178,7 @@
           {#if plan.kind === 'INCOME'}<button class="btn text" onclick={() => { sessionStorage.setItem('plan.follow', plan!.uid); go('/plany/novy') }}><Icon name="add" />Přidat převod po výplatě</button>{/if}
         {/if}
 
+        <PayTotal uids={fin.txs.filter((t) => t.plannedId === plan!.uid).map((t) => t.uid)} currency={cur} />
         {#if changes.length}
           <div class="section-title">Historie ceny</div>
           {#each changes as c (c.uid)}

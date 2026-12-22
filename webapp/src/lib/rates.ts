@@ -95,3 +95,20 @@ export async function rateHistory(api: Api, code: string, from: number): Promise
   for (let y = y0; y <= y1; y++) out.push(...((await yearHistory(api, y))[code] ?? []).filter((p) => p.day >= from))
   return out.sort((a, b) => a.day - b.day)
 }
+
+/** Kurzy ČNB platné v zadané dny (poslední lístek nejpozději ten den); rok, který nejde načíst, je bez kurzů. */
+export async function ratesOnDays(api: Api, days: number[]): Promise<(day: number, code: string) => string | null> {
+  const yearOf = (d: number) => new Date(d * 86400000).getUTCFullYear()
+  // první dny ledna platí ještě lístek z konce prosince
+  const years = [...new Set(days.flatMap((d) => [yearOf(d), yearOf(d - 7)]))]
+  const all = new Map(await Promise.all(years.map(async (y) =>
+    [y, await yearHistory(api, y).catch(() => ({} as Record<string, RatePoint[]>))] as const)))
+  return (day, code) => {
+    for (const y of new Set([yearOf(day), yearOf(day - 7)])) {
+      let best: RatePoint | null = null
+      for (const p of all.get(y)?.[code] ?? []) if (p.day <= day && p.day > day - 14 && (!best || p.day > best.day)) best = p
+      if (best) return best.rate.toFixed(10)
+    }
+    return null
+  }
+}

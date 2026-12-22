@@ -107,6 +107,11 @@ data class Transaction(
     val source: String? = null,
     /** Příjem od osoby = splátka jejího dluhu (vznikne k němu položka dluhu se značkou „tx:<alias>“). */
     val personId: Long? = null,
+    /** Platba v cizí měně: původní částka a měna (50 USD); [amount] je dál v měně účtu. Viz [ForeignPay]. */
+    val foreignAmount: Long? = null,
+    val foreignCurrency: String? = null,
+    /** [amount] je jen odhad podle ČNB, skutečně stržená částka se teprve doplní. */
+    @androidx.room.ColumnInfo(defaultValue = "0") val foreignEstimate: Boolean = false,
 ) {
     val attachmentList: List<String> get() = attachments.lines().filter { it.isNotBlank() }
 }

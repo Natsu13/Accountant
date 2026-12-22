@@ -118,6 +118,8 @@ class SyncEngine(
     companion object {
         private val lock = Mutex()
         private const val PAGE = 500
+        /** Sloupce z první verze, která si je pamatuje ([SyncAccount.syncedColumns]): starší je určitě neznala. */
+        private val BEFORE_TRACKING = setOf("transactions:foreignAmount", "transactions:foreignCurrency", "transactions:foreignEstimate")
         private const val PUSH_BATCH = 200
         const val MAX_ITEMS = 200
     }
@@ -192,6 +194,7 @@ class SyncEngine(
                 // nové tabulky (nebo první synchronizace této verze): stáhnout vše znovu, ať nechybí, co starší verze přeskočila
                 val tables = SyncSchema.TABLES.joinToString(",")
                 val from = if (account.syncedTables != tables) 0L else account.state()!!.cursor
+                fillNewColumns()
                 authed { pull(from) }
                 account.syncedTables = tables
                 if (seedOnly) dropDuplicateSeeds()
@@ -225,6 +228,28 @@ class SyncEngine(
         files.reset()
         account.setCursor(0)
         account.syncedVault = vault
+    }
+
+    /**
+     * Aktualizace přidala sloupce, které jiné zařízení už mohlo vyplnit: hodnoty leží v základu záznamu (pole z novější
+     * verze se v něm zachovávají), ale v řádku je prázdno. Bez doplnění by je první úprava řádku všude smazala.
+     */
+    private suspend fun fillNewColumns() {
+        val all = SyncSchema.TABLES.flatMapTo(HashSet()) { t -> codec.columnNames(t).map { "$t:$it" } }
+        val known = account.syncedColumns ?: (all - BEFORE_TRACKING)
+        val added = (all - known).groupBy({ it.substringBefore(':') }, { it.substringAfter(':') })
+        for ((table, cols) in added) db.withTransaction {
+            val rows = sql.query("SELECT localId, uid, base, dirty, updatedAt FROM sync_meta WHERE tbl = ? AND base IS NOT NULL AND deletedAt IS NULL", arrayOf(table)).use { c ->
+                buildList { while (c.moveToNext()) add(listOf<Any>(c.getLong(0), c.getString(1), c.getString(2), c.getLong(3), c.getLong(4))) }
+            }
+            for ((id, uid, base, dirty, updated) in rows) {
+                val r = runCatching { codec.decode(table, uid as String, (base as String).encodeToByteArray()) }.getOrNull() ?: continue
+                // doplnění není úprava: stav řádku pro synchronizaci zůstane, jaký byl
+                if (codec.fillNew(r, id as Long, cols.toSet()))
+                    sql.execSQL("UPDATE sync_meta SET dirty = ?, updatedAt = ? WHERE tbl = ? AND localId = ?", arrayOf(dirty, updated, table, id))
+            }
+        }
+        account.syncedColumns = all
     }
 
     /** Klíč, podle kterého se výchozí záznam pozná na serveru (tabulky, které aplikace sama založí při instalaci). */

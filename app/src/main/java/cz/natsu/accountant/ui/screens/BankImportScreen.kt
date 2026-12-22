@@ -107,6 +107,8 @@ fun BankImportScreen(nav: NavController, initialAccountId: Long) {
         }
         rows.clear()
         rows.addAll(BankImport.plan(st, acc, fin, occ))
+        // oprava odhadu mění částku pohybu → ať je vidět
+        expanded[RowStatus.MATCHED] = rows.any { it.correction != null }
     }
 
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -313,6 +315,7 @@ private fun ImportRowView(r: ImportRow, fin: FinanceState, money: (Long) -> Stri
             val what = when {
                 r.kind == TxKind.TRANSFER -> "převod " + (if (r.bank.amount > 0) "z " else "na ") + (fin.accountById[r.otherAccountId ?: -1]?.name ?: "?")
                 r.status == RowStatus.PLANNED -> "plán ${r.occurrence?.let { d(it.date) } ?: ""}"
+                r.status == RowStatus.MATCHED && r.correction != null -> "opraví odhad ${r.matchedTx?.let { money(it.amount) } ?: ""}"
                 r.status == RowStatus.MATCHED -> "už zapsáno"
                 else -> r.categoryId?.let { fin.categoryById[it] }?.let { categoryLabel(it, fin) } ?: "bez kategorie"
             }
@@ -343,7 +346,8 @@ private fun RowEditDialog(r: ImportRow, fin: FinanceState, cur: String, dc: Bool
                 r.bank.details.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
                 r.bank.foreign?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 if (!editable) {
-                    Text(if (status == RowStatus.PLANNED) "Potvrdí plánovanou platbu „${r.title}“." else "Spáruje se s „${r.title}“ (nic nového se nezapíše).")
+                    Text(if (status == RowStatus.PLANNED) "Potvrdí plánovanou platbu „${r.title}“." else if (r.correction != null) "Spáruje se s „${r.title}“ a odhad podle ČNB ${r.matchedTx?.let { Money.format(it.amount, cur, dc) } ?: ""} opraví na skutečnou částku."
+                        else "Spáruje se s „${r.title}“ (nic nového se nezapíše).")
                     OutlinedButton(onClick = { status = RowStatus.NEW; kind = if (incoming) TxKind.INCOME else TxKind.EXPENSE }) {
                         Text("Nepárovat, přidat jako nový")
                     }

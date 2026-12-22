@@ -417,17 +417,10 @@ private fun DebtItemEditor(
                 }
                 if (error?.contains("rozpisu") == true) showItems = true
                 if (error != null) return@Button
-                val item = DebtItem(
-                    id = existing?.id ?: 0, personId = personId, direction = direction, title = title.trim(),
-                    amount = if (repayment) -minor!! else minor!!, currency = currency, timestamp = timestamp,
-                    note = note.trim(), expression = amount, paid = if (repayment) false else paid,
-                    relatedItemId = if (repayment) related.id.takeIf { it > 0 } else null,
-                    receiptImage = if (repayment) null else receiptImage,
-                    dueDate = if (repayment) null else dueDate,
-                    tags = cz.natsu.accountant.data.Tags.join(listOf(tags)),
-                    importId = existing?.importId,
-                    // bez značky by se dluh z účtenky při další úpravě pohybu založil podruhé
-                    source = existing?.source,
+                val item = cz.natsu.accountant.data.EditorSave.debt(
+                    existing, personId = personId, direction = direction, repayment = repayment, title = title, amount = minor!!,
+                    currency = currency, timestamp = timestamp, note = note, expression = amount, paid = paid,
+                    relatedItemId = related.id.takeIf { it > 0 }, receiptImage = receiptImage, dueDate = dueDate, tags = tags,
                 )
                 val subItems = if (repayment) emptyList() else subs.mapIndexed { i, f ->
                     DebtSubItem(debtItemId = 0, name = f.name.trim(), amount = subEvals[i].minor!!, expression = f.expr,

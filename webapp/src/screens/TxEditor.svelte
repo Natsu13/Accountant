@@ -6,11 +6,13 @@
   import { TX_KIND_LABEL, isValidAlias, joinTags, noticeSource, parseTags, slug, uniqueAlias, type Tx, type TxKind } from '../lib/finance'
   import { evaluateAmount, convert, CalcError } from '../lib/calc'
   import { formatMoney, fromMinor, toInput, toMinor } from '../lib/money'
-  import { dayOfMs, isoDay, msOfDay } from '../lib/dates'
+  import { dayOfMs, isoDay, msOfDay, toEpochDay } from '../lib/dates'
   import { css, newUid } from '../lib/ui'
   import Pick from '../components/Pick.svelte'
   import AmountField from '../components/AmountField.svelte'
   import Files from '../components/Files.svelte'
+  import { foreignOf } from '../lib/plans'
+  import { ratesOnDays } from '../lib/rates'
   import { afterTxSaved, deleteShareDebts, deleteTxDebts } from '../lib/repay'
 
   let { uid, presetAccount = null, onDone }: { uid: string | null; presetAccount?: string | null; onDone: (savedUid: string | null) => void } = $props()
@@ -28,8 +30,14 @@
   let accountId = $state<string | null>(existing?.accountId ?? defaultAccount?.uid ?? null)
   let toAccountId = $state<string | null>(existing?.toAccountId ?? null)
   const startCur = (existing?.accountId && fin.accountById.get(existing.accountId)?.currency) || defaultAccount?.currency || 'CZK'
-  let amount = $state(existing ? existing.expression.trim() || toInput(existing.amount, startCur, comma) : '')
+  // platba v cizí měně: jen částka v měně účtu, jinak by ji výraz „50 USD“ při uložení přepočítal novým kurzem
+  let amount = $state(existing ? (existing.f.foreignCurrency ? '' : existing.expression.trim()) || toInput(existing.amount, startCur, comma) : '')
   let toAmount = $state(existing?.toAmount != null ? toInput(existing.toAmount, (existing.toAccountId && fin.accountById.get(existing.toAccountId)?.currency) || 'CZK', comma) : '')
+  // Zaplaceno v cizí měně („50 USD“): kurz banky a srovnání s ČNB
+  let foreignText = $state(existing?.f.foreignCurrency ? `${toInput(Number(existing.f.foreignAmount), String(existing.f.foreignCurrency), comma)} ${existing.f.foreignCurrency}` : '')
+  let showForeign = $state(!!existing?.f.foreignCurrency)
+  let realAmount = $state(false)
+  let realExpr = $state<string | null>(null)
   let categoryId = $state<string | null>(existing?.categoryId ?? null)
   let timestamp = $state(existing?.timestamp ?? Date.now())
   let note = $state(existing?.note ?? '')
@@ -91,6 +99,31 @@
 
   const ctx = $derived(app.ctx!)
   let amountEval = $derived(evaluateAmount(amount, currency, ctx))
+  const canForeign = $derived(kind === 'EXPENSE' || kind === 'INCOME')
+  let amountForeign = $derived(foreignOf(amount, currency))
+  let foreign = $derived(canForeign ? amountForeign ?? foreignOf(foreignText, currency) : null)
+  // odhad podle ČNB, dokud uživatel částku v měně účtu nepřepíše podle banky
+  let estimate = $derived(!!amountForeign || (Number(existing?.f.foreignEstimate ?? 0) === 1 && !realAmount && amountEval.minor === existing!.amount))
+  let dayRates = $state<(code: string) => string | null>(() => null)
+  $effect(() => {
+    if (!foreign && !crossCurrency) return
+    const day = toEpochDay(dayOfMs(timestamp))
+    let live = true
+    ratesOnDays(app.session!.api, [day]).then((at) => { if (live) dayRates = (c) => at(day, c) })
+    return () => { live = false }
+  })
+  let rateLines = $derived.by(() => {
+    const m = amountEval.minor
+    if (m == null) return []
+    if (foreign) return fin.model.payRate(foreign.amount, foreign.currency, m, currency, kind === 'INCOME', estimate, dayRates, comma)
+    const got = crossCurrency ? evaluateAmount(toAmount, toAccount!.currency, ctx).minor : null
+    return got != null ? fin.model.exchangeRate(m, currency, got, toAccount!.currency, dayRates, comma) : []
+  })
+  function useReal() {
+    // původní částka se z pole Částka přesune do cizí měny
+    if (amountForeign) { foreignText = `${toInput(amountForeign.amount, amountForeign.currency, comma)} ${amountForeign.currency}`; showForeign = true }
+    amount = realExpr!; realAmount = true; realExpr = null
+  }
   let itemEvals = $derived(items.map((i) => evaluateAmount(i.expr, currency, ctx)))
   let itemsSum = $derived(itemEvals.reduce((a, e) => a + (e.minor ?? 0), 0))
 
@@ -121,6 +154,7 @@
       : kind !== 'ADJUSTMENT' && minor <= 0 ? 'Částka musí být kladná'
       : kind === 'ADJUSTMENT' && minor === 0 ? 'Oprava nesmí být nulová'
       : kind === 'TRANSFER' && !toAccount ? 'Vyber cílový účet'
+      : canForeign && showForeign && foreignText.trim() && !foreign ? 'Zaplaceno v cizí měně: napiš i měnu, třeba 50 USD'
       : !alias.trim() ? 'Vyplň ID'
       : kind === 'EXPENSE' && items.some((i) => !i.name.trim()) ? 'Každá položka musí mít název'
       : kind === 'EXPENSE' && itemEvals.some((e) => e.minor == null) ? 'Každá položka musí mít platnou cenu'
@@ -146,7 +180,8 @@
       alias, kind, accountId: account!.uid, toAccountId: kind === 'TRANSFER' ? toAccount?.uid ?? null : null,
       amount: minor, toAmount: toMinorV,
       categoryId: kind === 'EXPENSE' || kind === 'INCOME' ? validCategory?.uid ?? null : null,
-      timestamp, title: finalTitle, note: note.trim(), expression: amount,
+      timestamp, title: finalTitle, note: note.trim(), expression: foreign && amountForeign ? toInput(minor!, currency, comma) : amount,
+      foreignAmount: foreign?.amount ?? null, foreignCurrency: foreign?.currency ?? null, foreignEstimate: foreign && estimate ? 1 : 0,
       receiptImage: kind === 'EXPENSE' ? receipt : null,
       tags: joinTags([tags]), attachments: attachments.join('\n'),
       personId: kind === 'INCOME' && personId && fin.personById.get(personId) ? personId : null,
@@ -247,6 +282,25 @@
   <AmountField bind:value={amount} {currency} label="Částka" allowNegative={kind === 'ADJUSTMENT'} />
   {#if crossCurrency}
     <AmountField bind:value={toAmount} currency={toAccount!.currency} label="Připsáno na cílový účet" hint="Prázdné = přepočet kurzem ČNB" />
+  {/if}
+  {#if canForeign && !amountForeign}
+    {#if showForeign}
+      <label class="field"><span>Zaplaceno v cizí měně</span><input class="input" class:bad={!!foreignText.trim() && !foreign} placeholder="např. 50 USD" bind:value={foreignText} />
+        {#if foreignText.trim() && !foreign}<span class="hint err">Napiš částku i s měnou, třeba 50 USD</span>{/if}</label>
+    {:else}<div><button type="button" class="btn text" onclick={() => (showForeign = true)}><Icon name="add" />Zaplaceno v cizí měně</button></div>{/if}
+  {/if}
+  {#if rateLines.length}
+    <div class="col rate">{#each rateLines as l, i}<span class:small={i > 0} class:muted={i > 0}>{l}</span>{/each}</div>
+    {#if foreign && estimate}
+      {#if realExpr == null}<button type="button" class="btn" onclick={() => (realExpr = '')}><Icon name="edit" />Doplnit skutečnou částku</button>
+      {:else}
+        <div class="card col">
+          <AmountField bind:value={() => realExpr ?? '', (v) => (realExpr = v)} {currency} label="Částka podle banky" hint="Kolik ti banka opravdu strhla nebo připsala" />
+          <div class="row"><button type="button" class="btn primary" disabled={!((evaluateAmount(realExpr, currency, ctx).minor ?? 0) > 0)} onclick={useReal}><Icon name="check" />Použít</button>
+            <button type="button" class="btn" onclick={() => (realExpr = null)}><Icon name="close" />Zrušit</button></div>
+        </div>
+      {/if}
+    {/if}
   {/if}
   {#if kind === 'EXPENSE' || kind === 'INCOME'}
     <Pick label="Kategorie" options={categoryOpts} value={validCategory?.uid ?? null} onchange={(v) => (categoryId = v)} />

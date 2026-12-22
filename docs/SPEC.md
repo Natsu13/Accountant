@@ -127,6 +127,12 @@ Jeden mechanismus pro platby i příjmy, liší se znaménkem. Každý plánovan
 - **Výlety a projekty** (22. 12. 2026): tabulka `trips` (DB 35), pohyby se přiřazují jen štítkem (`tag`), rozpočet a termín nepovinné; příjmy se štítkem
   útratu snižují, převody se nepočítají, měny podle dnešního kurzu ČNB. `autoTag`: nový výdaj v termínu (editor, rychlé zadání, oznámení banky)
   dostane štítek sám, potvrzení plánu a import výpisu ne.
+- **Skutečný kurz plateb v cizí měně** (23. 12. 2026): `Transaction.foreignAmount` + `foreignCurrency` (původní částka) a `foreignEstimate` (Kč jsou jen odhad podle ČNB).
+  `amount` je dál v měně účtu, zůstatky a rozpočty se nemění; kurz se neukládá, počítá ho sdílený `ForeignPay` proti ČNB ze dne platby. Odhad: částka zadaná
+  v cizí měně, potvrzení plánu, oznámení banky. Skutečná: přepsaná částka v měně účtu, „Doplnit skutečnou částku“, import výpisu (najde odhad podle stejné cizí
+  částky, u CSV podle názvu a částky do 8 %, a opraví ho). Převod mezi měnami jen porovná obě částky. Součet je v detailu plánu a výletu; odhady se do něj nepočítají.
+- **Sloupce přidané aktualizací a sync:** `SyncAccount.syncedColumns` + `SyncEngine.fillNewColumns` – telefon aktualizovaný později si hodnoty nových sloupců doplní
+  ze základu záznamu, jinak by je první úprava všude smazala. Platí samo pro každý další sloupec.
 - **Měna cílové země a dlaždice výletu** (22. 12. 2026): `Trip.localCurrency` + nepovinný `localRate` (kolik měny rozpočtu stojí 1 jednotka místní měny; prázdné = ČNB). Vlastní kurz
   platí pro převod mezi oběma měnami, ostatní měny jdou podle ČNB. Texty i čísla dlaždic počítá sdílený `TripTiles` (telefon `TripTile.kt`, web `TripTile.svelte`). Typy `TRIP_*`,
   nastavení `tripId` (bez něj první výlet v pořadí) a `currency` u kurzu. Denní částka = zbytek na začátku dneška / zbývající dny. „Vytvořit přehled“ u výletu založí záložku s dlaždicemi

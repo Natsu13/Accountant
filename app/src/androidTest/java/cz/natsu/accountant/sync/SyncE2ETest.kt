@@ -274,6 +274,29 @@ class SyncE2ETest {
         }
     }
 
+    /** Telefon aktualizovaný později: sloupce, které zatím vyplnilo jiné zařízení, doplní a první úpravou je nesmaže. */
+    @Test fun columnsAddedByUpdateAreFilled() = runBlocking {
+        setupPlan("e2e-cols-${UUID.randomUUID()}@test.cz", "heslo-cols-123")
+        for (i in 1..2) a.insert("transactions", "alias" to "claude$i", "kind" to "EXPENSE", "accountId" to a.long("SELECT id FROM accounts"),
+            "amount" to 112500L, "timestamp" to 1_765_000_000_000L, "title" to "Claude", "note" to "", "expression" to "", "attachments" to "", "tags" to "",
+            "foreignAmount" to 5000L, "foreignCurrency" to "USD", "foreignEstimate" to 1)
+        a.sync(); b.sync()
+        // jako by b měl do teď verzi bez sloupců: v řádku prázdno, hodnoty jen v základu
+        b.sql.execSQL("UPDATE transactions SET foreignAmount = NULL, foreignCurrency = NULL, foreignEstimate = 0")
+        b.sql.execSQL("UPDATE sync_meta SET dirty = 0")
+        b.account.syncedColumns = null
+        b.sql.execSQL("UPDATE transactions SET title = 'Claude Pro' WHERE alias = 'claude1'")
+        assertEquals(1, b.sync().pushed); a.sync()
+        for (d in listOf(a, b)) {
+            assertEquals(2L, d.long("SELECT COUNT(*) FROM transactions WHERE foreignAmount = 5000 AND foreignCurrency = 'USD' AND foreignEstimate = 1"))
+            assertEquals("Claude Pro", d.str("SELECT title FROM transactions WHERE alias = 'claude1'"))
+        }
+        // vymazání po aktualizaci už je skutečná úprava
+        b.sql.execSQL("UPDATE transactions SET foreignAmount = NULL, foreignCurrency = NULL WHERE alias = 'claude2'")
+        b.sync(); a.sync()
+        assertEquals(1L, a.long("SELECT COUNT(*) FROM transactions WHERE foreignAmount IS NOT NULL"))
+    }
+
     private suspend fun setupPlan(email: String, password: String) {
         a.auth.register(server!!, email, password, "A")
         val type = a.insert("account_types", "name" to "Běžný", "icon" to "bank", "fields" to "[]", "sortOrder" to 0)

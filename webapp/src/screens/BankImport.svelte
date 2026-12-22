@@ -10,9 +10,9 @@
   import { slug, uniqueAlias } from '../lib/finance'
   import { formatMoney, toInput } from '../lib/money'
   import { evaluateAmount, toJs } from '../lib/calc'
-  import { formatDay, fromEpochDay, msOfDay } from '../lib/dates'
+  import { dayOfMs, formatDay, fromEpochDay, msOfDay, toEpochDay } from '../lib/dates'
   import { confirmOccurrence } from '../lib/plans'
-  import { syncRepayment } from '../lib/repay'
+  import { afterTxSaved, syncRepayment } from '../lib/repay'
   import { css } from '../lib/ui'
   import { columnOptions, DATE_FORMATS, decode, DELIMITERS, delimiterLabel, detectDelimiter, ENCODINGS, looksLikeHeader, notCsv, parseTable, type Encoding } from '../lib/csvimport'
 
@@ -20,7 +20,8 @@
   interface CsvRow { line: number; status: 'OK' | 'ERROR' | 'EMPTY'; errors: string[]; cells: string[]; bank?: BankRow }
   interface Mapping { dateCol: number; amountCol: number; titleCol: number; counterAccountCol: number; noteCol: number; codeCol: number; typeCol: number; feeCol: number; bookedCol: number; skipRows: number; dateFormat: string; invertSign: boolean }
   interface ImportRow { bank: BankRow; status: 'NEW' | 'PLANNED' | 'MATCHED' | 'DUPLICATE'; include: boolean; kind: string; title: string; categoryUid: string | null
-    otherAccountUid: string | null; externalId: string; matchedTxUid?: string; matchedTitle?: string; planUid?: string; occOriginal?: number; occDate?: number }
+    otherAccountUid: string | null; externalId: string; matchedTxUid?: string; matchedTitle?: string; planUid?: string; occOriginal?: number; occDate?: number
+    /** Spárovaný pohyb byl odhad podle ČNB: oprava jeho dopadu na účet */ correction?: number; matchedTs?: number; foreignAmount?: number; foreignCurrency?: string }
 
   const STATUS: Record<ImportRow['status'], [string, string]> = {
     NEW: ['Nespárované – přidají se jako nové', 'add'], PLANNED: ['Potvrdí plánovanou platbu', 'event'],
@@ -75,6 +76,7 @@
   let open = $state<Record<string, boolean>>({ NEW: true, PLANNED: true, MATCHED: false, DUPLICATE: false })
   function plan() {
     rows = JSON.parse(fin.model.bankPlan(tableJson, JSON.stringify(mapping), fileName, accountUid!, toJs(app.ctx!)))
+    open.MATCHED = rows.some((r) => r.correction != null) // oprava odhadu mění částku pohybu → ať je vidět
     closingMinor = closing.trim() ? evaluateAmount(closing, cur, app.ctx!).minor : null
     step = 'review'
   }
@@ -84,6 +86,7 @@
   let check = $derived.by(() => {
     if (closingMinor == null || !rows.length || !accountUid) return null
     const effect = rows.filter((r) => r.include && (r.status === 'NEW' || r.status === 'PLANNED') && r.bank.booked <= to).reduce((a, r) => a + r.bank.amount, 0)
+      + rows.filter((r) => r.include && r.status === 'MATCHED' && r.correction && toEpochDay(dayOfMs(r.matchedTs!)) <= to).reduce((a, r) => a + r.correction!, 0)
     const appBal = fin.model.bankAppBalance(accountUid, to) + effect
     return { statement: closingMinor, app: appBal, diff: closingMinor - appBal }
   })
@@ -110,12 +113,20 @@
     for (const r of rows.filter((x) => x.include)) {
       const b = r.bank, abs = Math.abs(b.amount)
       const note = [
-        b.executed !== b.booked ? `provedeno ${d(b.executed)}` : '', b.foreign ?? '', ...b.details.slice(b.isCard ? 1 : 0),
+        b.executed !== b.booked ? `provedeno ${d(b.executed)}` : '', r.foreignAmount ? '' : b.foreign ?? '', ...b.details.slice(b.isCard ? 1 : 0),
         b.fee ? `poplatek ${money(-b.fee)}` : '', source,
       ].filter((x) => x && x.trim()).join(' · ')
       if (r.status === 'DUPLICATE') continue
-      if (r.status === 'MATCHED' && r.matchedTxUid) put('transactions', r.matchedTxUid, { ...fieldsOf('transactions', r.matchedTxUid), externalId: r.externalId })
-      else if (r.status === 'PLANNED' && r.planUid != null) confirmOccurrence({ planUid: r.planUid, original: r.occOriginal! }, abs, ts(b.booked), toInput(abs, cur, dc), note, r.externalId)
+      const foreign = r.foreignAmount && r.foreignCurrency ? { amount: r.foreignAmount, currency: r.foreignCurrency } : null
+      if (r.status === 'MATCHED' && r.matchedTxUid) {
+        // stejně jako ImportRow.applyTo: kód z banky, cizí měna a u odhadu skutečná částka
+        const f = fieldsOf('transactions', r.matchedTxUid)
+        put('transactions', r.matchedTxUid, { ...f, externalId: r.externalId,
+          ...(foreign && f.foreignAmount == null && f.kind !== 'TRANSFER' ? { foreignAmount: foreign.amount, foreignCurrency: foreign.currency } : {}),
+          ...(r.correction != null ? { amount: abs, expression: toInput(abs, cur, dc), foreignEstimate: 0 } : {}) })
+        if (r.correction != null) afterTxSaved(r.matchedTxUid, String(f.alias))
+      }
+      else if (r.status === 'PLANNED' && r.planUid != null) confirmOccurrence({ planUid: r.planUid, original: r.occOriginal! }, abs, ts(b.booked), toInput(abs, cur, dc), note, r.externalId, foreign)
       else if (r.status === 'NEW') {
         const incoming = b.amount > 0, transfer = r.kind === 'TRANSFER' && !!r.otherAccountUid
         const kind = transfer ? 'TRANSFER' : r.kind !== 'TRANSFER' ? r.kind : incoming ? 'INCOME' : 'EXPENSE'
@@ -124,6 +135,7 @@
           accountId: transfer && incoming ? r.otherAccountUid : accountUid, toAccountId: !transfer ? null : incoming ? accountUid : r.otherAccountUid,
           amount: abs, toAmount: null, categoryId: transfer ? null : r.categoryUid, timestamp: ts(b.booked), title: r.title, note,
           expression: toInput(abs, cur, dc), externalId: r.externalId, plannedId: null, occurrenceDate: null, receiptImage: null, attachments: '', tags: '',
+          foreignAmount: transfer ? null : foreign?.amount ?? null, foreignCurrency: transfer ? null : foreign?.currency ?? null, foreignEstimate: 0,
           // příjem od někoho, kdo minule posílal stejný příjem → splátka jeho dluhu
           personId: kind === 'INCOME' ? fin.model.guessPayer(r.title, accountUid!) ?? null : null,
         })
@@ -254,7 +266,7 @@
               <button class="plain grow col0" disabled={status === 'DUPLICATE'} onclick={() => (editing = editing === i ? null : i)}>
                 <span class="ell">{r.title}</span>
                 <span class="small muted ell">{d(r.bank.booked)} · {r.bank.type} ·
-                  {status === 'PLANNED' ? `plán ${r.occDate != null ? d(r.occDate) : ''}` : status === 'MATCHED' ? `už zapsáno: ${r.matchedTitle}` : status === 'DUPLICATE' ? 'už importováno'
+                  {status === 'PLANNED' ? `plán ${r.occDate != null ? d(r.occDate) : ''}` : status === 'MATCHED' ? (r.correction != null ? `opraví odhad: ${r.matchedTitle}` : `už zapsáno: ${r.matchedTitle}`) : status === 'DUPLICATE' ? 'už importováno'
                     : r.kind === 'TRANSFER' ? `převod ${r.bank.amount > 0 ? 'z' : 'na'} ${other?.name ?? '?'}` : cat?.name ?? 'bez kategorie'}</span>
               </button>
               {#if cat && status === 'NEW' && r.kind !== 'TRANSFER'}<i class="dot" style:background={css(cat.color)}></i>{/if}

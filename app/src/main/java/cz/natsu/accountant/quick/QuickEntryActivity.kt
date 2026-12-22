@@ -148,13 +148,16 @@ private fun QuickEntryPanel(onClose: () -> Unit) {
         if (!valid || saving) return
         saving = true
         val finalTitle = title.ifBlank { category?.name ?: kind.label }
+        val foreign = cz.natsu.accountant.data.ForeignPay.ofExpression(expression.orEmpty(), currency, ctx)
         scope.launch {
             try {
                 container.finance.saveTransaction(
                     Transaction(
                         alias = container.finance.suggestAlias(finalTitle + "_" + LocalDate.now().toString().replace("-", "")),
                         kind = kind, accountId = account!!.id, amount = amount, categoryId = category?.id,
-                        timestamp = System.currentTimeMillis(), title = finalTitle, expression = expression.orEmpty(),
+                        timestamp = System.currentTimeMillis(), title = finalTitle,
+                        expression = if (foreign != null) cz.natsu.accountant.money.Money.toInput(amount, currency, ctx.decimalComma) else expression.orEmpty(),
+                        foreignAmount = foreign?.amount, foreignCurrency = foreign?.currency, foreignEstimate = foreign != null,
                         tags = if (kind == TxKind.EXPENSE) cz.natsu.accountant.data.Trips.autoTags(container.db.trips().all(), System.currentTimeMillis()) else "",
                     ),
                     emptyList(),

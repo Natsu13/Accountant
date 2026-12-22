@@ -128,6 +128,23 @@ class RecordCodec(private val db: SupportSQLiteDatabase, private val receiptsDir
         }
     }
 
+    fun columnNames(table: String): Set<String> = columnsOf(table).keys
+
+    /** Doplní do řádku jen sloupce [cols] ze záznamu ze serveru; řádek, který už v nich něco má, nechá být. Vrací, jestli zapsal. */
+    fun fillNew(r: Record, localId: Long, cols: Set<String>): Boolean {
+        val values = r.fields.filterKeys { it in cols }.filterValues { it !is JsonNull }
+        if (values.isEmpty()) return false
+        val own = read(r.table, localId) ?: return false
+        if (cols.any { c -> own[c]?.let { it !is JsonNull && it.jsonPrimitive.content !in setOf("", "0") } == true }) return false
+        val cv = ContentValues()
+        for ((col, value) in values) {
+            val target = SyncSchema.REFS[r.table]?.get(col)
+            if (target != null) cv.put(col, localIdOf(target, value.jsonPrimitive.content) ?: continue)
+            else put(cv, col, importValue(r.table, col, value), columnsOf(r.table).getValue(col).first)
+        }
+        return cv.size() > 0 && db.update(r.table, SQLiteDatabase.CONFLICT_ABORT, cv, "id = ?", arrayOf(localId)) > 0
+    }
+
     /**
      * Zapíše záznam do tabulky (vloží nebo přepíše). Odkaz na řádek, který lokálně ještě není,
      * se dočasně vynechá a vrátí se v [unresolved] — doplní se druhým průchodem.

@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.CurrencyExchange
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -395,9 +396,17 @@ private fun TransactionEditor(
     }
     val startCurrency = fin.accountById[accountId]?.currency ?: "CZK"
     var amount by remember {
-        mutableStateOf(existing?.let { it.expression.ifBlank { Money.toInput(it.amount, startCurrency, s.decimalComma) } }
+        // platba v cizí měně: jen částka v měně účtu, jinak by ji výraz „50 USD“ při uložení přepočítal novým kurzem
+        mutableStateOf(existing?.let { (if (it.foreignCurrency != null) "" else it.expression).ifBlank { Money.toInput(it.amount, startCurrency, s.decimalComma) } }
             ?: preset?.amount ?: "")
     }
+    // Zaplaceno v cizí měně („50 USD“): kurz banky a srovnání s ČNB
+    var foreignText by remember {
+        mutableStateOf(existing?.let { cz.natsu.accountant.data.ForeignPay.of(it) }?.let { Money.toInput(it.amount, it.currency, s.decimalComma) + " " + it.currency } ?: "")
+    }
+    var showForeign by remember { mutableStateOf(foreignText.isNotEmpty()) }
+    var realAmount by remember { mutableStateOf(false) }
+    var realDialog by remember { mutableStateOf(false) }
     var saveTemplate by remember { mutableStateOf(false) }
     // vazba na termín plánu (plán, původní datum termínu) – štítek nahoře ji ukazuje a jde odpojit
     var link by remember { mutableStateOf(existing?.plannedId?.let { it to existing.occurrenceDate }) }
@@ -456,6 +465,11 @@ private fun TransactionEditor(
     }
 
     val amountEval = evaluateAmount(amount, currency, ctx)
+    val amountForeign = cz.natsu.accountant.data.ForeignPay.ofExpression(amount, currency, ctx)
+    val foreign = (amountForeign ?: cz.natsu.accountant.data.ForeignPay.ofExpression(foreignText, currency, ctx))
+        .takeIf { kind == TxKind.EXPENSE || kind == TxKind.INCOME }
+    // odhad podle ČNB, dokud uživatel částku v měně účtu nepřepíše podle banky
+    val estimate = amountForeign != null || (existing?.foreignEstimate == true && !realAmount && amountEval.minor == existing.amount)
     val itemEvals = items.map { evaluateAmount(it.expr, currency, ctx) }
     val itemsSum = itemEvals.sumOf { it.minor ?: 0L }
 
@@ -529,11 +543,37 @@ private fun TransactionEditor(
                 BalanceHint(toAccount)
             }
             AmountField(amount, { amount = it }, currency, "Částka", allowNegative = kind == TxKind.ADJUSTMENT)
+            if (kind == TxKind.EXPENSE || kind == TxKind.INCOME) {
+                val dayRates = rememberRatesOn(timestamp)
+                if (showForeign && amountForeign == null) OutlinedTextField(
+                    foreignText, { foreignText = it }, label = { Text("Zaplaceno v cizí měně") }, placeholder = { Text("např. 50 USD") }, singleLine = true,
+                    isError = foreignText.isNotBlank() && foreign == null,
+                    supportingText = if (foreignText.isNotBlank() && foreign == null) { { Text("Napiš částku i s měnou, třeba 50 USD") } } else null,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                else if (amountForeign == null) TextButton(onClick = { showForeign = true }) { Icon(Icons.Default.CurrencyExchange, null); Text("  Zaplaceno v cizí měně") }
+                if (foreign != null) amountEval.minor?.let { m ->
+                    cz.natsu.accountant.data.ForeignPay.rate(foreign, m, currency, kind == TxKind.INCOME, estimate, dayRates)?.let { PayRateLines(it, s.decimalComma) }
+                    if (estimate) RealAmountButton { realDialog = true }
+                }
+                if (realDialog) RealAmountDialog(currency, "", { realDialog = false }) { v ->
+                    // původní částka se z pole Částka přesune do cizí měny
+                    if (amountForeign != null) { foreignText = Money.toInput(amountForeign.amount, amountForeign.currency, s.decimalComma) + " " + amountForeign.currency; showForeign = true }
+                    amount = v; realAmount = true; realDialog = false
+                }
+            }
             if (crossCurrency) {
                 AmountField(
                     toAmount, { toAmount = it }, toAccount!!.currency, "Připsáno na cílový účet",
                     hint = "Prázdné = přepočet kurzem ČNB",
                 )
+                val got = evaluateAmount(toAmount, toAccount.currency, ctx).minor
+                val dayRates = rememberRatesOn(timestamp)
+                if (got != null) amountEval.minor?.let { m ->
+                    (if (toAccount.currency == "CZK") cz.natsu.accountant.data.ForeignPay.rate(cz.natsu.accountant.data.ForeignAmount(m, currency), got, "CZK", true, false, dayRates)
+                    else cz.natsu.accountant.data.ForeignPay.rate(cz.natsu.accountant.data.ForeignAmount(got, toAccount.currency), m, currency, false, false, dayRates))
+                        ?.let { PayRateLines(it, s.decimalComma) }
+                }
             }
             if (kind == TxKind.EXPENSE || kind == TxKind.INCOME) {
                 CategoryDropdown("Kategorie", categories, category, fin, { categoryId = it.id }, Modifier.fillMaxWidth())
@@ -641,6 +681,7 @@ private fun TransactionEditor(
                     kind != TxKind.ADJUSTMENT && minor <= 0 -> "Částka musí být kladná"
                     kind == TxKind.ADJUSTMENT && minor == 0L -> "Oprava nesmí být nulová"
                     kind == TxKind.TRANSFER && toAccount == null -> "Vyber cílový účet"
+                    showForeign && foreignText.isNotBlank() && foreign == null && (kind == TxKind.EXPENSE || kind == TxKind.INCOME) -> "Zaplaceno v cizí měně: napiš i měnu, třeba 50 USD"
                     alias.isBlank() -> "Vyplň ID"
                     kind == TxKind.EXPENSE && items.any { it.name.isBlank() } -> "Každá položka musí mít název"
                     kind == TxKind.EXPENSE && itemEvals.any { it.minor == null } -> "Každá položka musí mít platnou cenu"
@@ -663,19 +704,13 @@ private fun TransactionEditor(
                     }
                 }
                 val finalTitle = title.trim().ifBlank { category.takeIf { it.id >= 0 }?.name ?: kind.label }
-                val tx = Transaction(
-                    id = existing?.id ?: 0, alias = alias, kind = kind, accountId = account!!.id,
-                    toAccountId = if (kind == TxKind.TRANSFER) toAccount?.id else null,
-                    amount = minor!!, toAmount = toMinor,
-                    categoryId = if (kind == TxKind.EXPENSE || kind == TxKind.INCOME) category.id.takeIf { it >= 0 } else null,
-                    timestamp = timestamp, title = finalTitle, note = note.trim(), expression = amount,
-                    receiptImage = if (kind == TxKind.EXPENSE) receiptImage else null,
-                    tags = cz.natsu.accountant.data.Tags.join(listOf(tags)),
-                    attachments = attachments.joinToString("\n"),
-                    // vazby ze štítků nahoře: termín plánu (jde odpojit), kód z banky a původ se zachovají
-                    plannedId = link?.first, occurrenceDate = link?.second, externalId = existing?.externalId,
-                    source = existing?.source ?: source,
-                    personId = personId.takeIf { kind == TxKind.INCOME && it > 0 },
+                val tx = cz.natsu.accountant.data.EditorSave.transaction(
+                    existing, newSource = source, alias = alias, kind = kind, accountId = account!!.id, toAccountId = toAccount?.id,
+                    amount = minor!!, toAmount = toMinor, categoryId = category.id.takeIf { it >= 0 },
+                    timestamp = timestamp, title = finalTitle, note = note,
+                    expression = if (foreign != null && amountForeign != null) Money.toInput(minor, currency, s.decimalComma) else amount, receiptImage = receiptImage,
+                    tags = tags, attachments = attachments.toList(), link = link, personId = personId.takeIf { it > 0 },
+                    foreign = foreign, foreignEstimate = estimate,
                 )
                 val txItems = if (kind == TxKind.EXPENSE) items.mapIndexed { i, f ->
                     val q = cz.natsu.accountant.data.ItemNames.parseQty(f.qty)

@@ -76,6 +76,8 @@ internal fun importRows(rows: List<ImportRow>, uid: (Long?) -> String?) = buildJ
             put("title", r.title); put("categoryUid", uid(r.categoryId)); put("otherAccountUid", uid(r.otherAccountId))
             put("externalId", r.externalId)
             r.matchedTx?.let { t -> put("matchedTxUid", uid(t.id)); put("matchedTitle", t.title); put("matchedTs", t.timestamp.toDouble()) }
+            r.correction?.let { put("correction", it.toDouble()) }
+            r.foreign?.let { put("foreignAmount", it.amount.toDouble()); put("foreignCurrency", it.currency) }
             r.occurrence?.let { o ->
                 put("planUid", uid(o.planned.id)); put("occOriginal", o.original.toEpochDay().toInt()); put("occDate", o.date.toEpochDay().toInt())
             }

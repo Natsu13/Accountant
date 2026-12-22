@@ -399,9 +399,11 @@ class FinanceRepository(
     /** Potvrdí výskyt: vytvoří skutečný pohyb s přesným časem. U výdaje se rozpis zkopíruje jako položky. */
     suspend fun confirmOccurrence(
         o: Occurrence, amount: Long, timestamp: Long, expression: String, extraNote: String = "", externalId: String? = null,
-        source: String? = null,
+        source: String? = null, foreign: ForeignAmount? = null, estimate: Boolean = false,
     ): Long {
         val p = o.planned
+        // plán v cizí měně: i když je částka zadaná podle banky, zůstane u pohybu původní částka
+        val f = (foreign ?: ForeignPay.ofPlan(p, state.value.accountById[p.accountId]?.currency ?: "CZK", decimalComma())).takeIf { !p.isTransfer }
         val sub = plannedDao.subItems(p.id)
         val tx = Transaction(
             alias = suggestAlias(p.alias + "_" + o.original.toString().replace("-", "")),
@@ -413,6 +415,7 @@ class FinanceRepository(
             source = source,
             personId = p.payer.takeIf { p.kind == TxKind.INCOME && it.isNotBlank() }
                 ?.let { a -> state.value.persons.firstOrNull { it.alias == a }?.id },
+            foreignAmount = f?.amount, foreignCurrency = f?.currency, foreignEstimate = f != null && estimate,
         )
         val items = if (p.kind == TxKind.EXPENSE) sub.map {
             TransactionItem(transactionId = 0, name = it.name, amount = it.amount, expression = it.expression)
@@ -441,17 +444,21 @@ class FinanceRepository(
                 val b = r.bank
                 val note = buildList {
                     if (b.executed != b.booked) add("provedeno ${b.executed.dayOfMonth}. ${b.executed.monthValue}.")
-                    b.foreign?.let { add(it) }
+                    if (r.foreign == null) b.foreign?.let { add(it) }
                     addAll(b.details.drop(if (b.isCard) 1 else 0).filter { it.isNotBlank() })
                     if (b.fee != 0L) add("poplatek ${Money.format(-b.fee, cur, decimalComma())}")
                     add(source)
                 }.joinToString(" · ")
                 when (r.status) {
                     cz.natsu.accountant.bank.RowStatus.DUPLICATE -> continue
-                    cz.natsu.accountant.bank.RowStatus.MATCHED -> r.matchedTx?.let { txs.update(it.copy(externalId = r.externalId)) }
+                    cz.natsu.accountant.bank.RowStatus.MATCHED -> r.matchedTx?.let { t ->
+                        val fixed = r.applyTo(t) { Money.toInput(it, cur, decimalComma()) }
+                        // oprava odhadu na skutečnou částku se promítne i do splátky dluhu, která z pohybu vznikla
+                        if (r.correction != null) saveTransaction(fixed, txs.items(t.id)) else txs.update(fixed)
+                    }
                     cz.natsu.accountant.bank.RowStatus.PLANNED -> r.occurrence?.let {
                         confirmOccurrence(it, kotlin.math.abs(b.amount), ts(b.booked),
-                            Money.toInput(kotlin.math.abs(b.amount), cur, decimalComma()), note, r.externalId)
+                            Money.toInput(kotlin.math.abs(b.amount), cur, decimalComma()), note, r.externalId, foreign = r.foreign)
                     }
                     cz.natsu.accountant.bank.RowStatus.NEW -> {
                         val incoming = b.amount > 0
@@ -467,6 +474,7 @@ class FinanceRepository(
                                 timestamp = ts(b.booked), title = r.title, note = note,
                                 expression = Money.toInput(kotlin.math.abs(b.amount), cur, decimalComma()),
                                 externalId = r.externalId,
+                                foreignAmount = r.foreign?.amount.takeIf { !transfer }, foreignCurrency = r.foreign?.currency.takeIf { !transfer },
                             ),
                             emptyList(),
                         )

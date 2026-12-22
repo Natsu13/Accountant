@@ -29,11 +29,6 @@ suspend fun confirmAmount(
     return formulaAmount(o.planned, o.original, fin, ctx).first to table
 }
 
-/** Poznámka k potvrzení cizí měny: „50 USD (kurz ČNB 3. 12. 2026)“. */
-fun rateNote(o: Occurrence, table: RateTable?): String =
-    if (!o.planned.followsRate) "" else o.planned.expression +
-        (table?.let { " (kurz ČNB ${it.date.dayOfMonth}. ${it.date.monthValue}. ${it.date.year})" } ?: "")
-
 /**
  * Automaticky potvrdí splatné termíny plánů se zapnutým „Automaticky potvrzovat“.
  * Jen termíny od zapnutí volby, aby se nezapsala stará historie. Vrací zapsané termíny s částkou.
@@ -49,14 +44,14 @@ suspend fun autoConfirmDue(c: AppContainer, fin: FinanceState, s: AppSettings, t
     for (o in occ) {
         val due = o.dueDay()
         if (o.confirmedTx != null || o.skipped || due > today || due.toEpochDay() < o.planned.autoConfirmFrom!!) continue
-        val (amount, table) = confirmAmount(c, o, fin, s, o.planned.dueDateRate, today)
+        val (amount) = confirmAmount(c, o, fin, s, o.planned.dueDateRate, today)
         if (amount == null || amount <= 0) continue
         val cur = fin.accountById[o.planned.accountId]?.currency ?: "CZK"
         // Zapíše se na den splatnosti v poledne
         val ts = due.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         c.finance.confirmOccurrence(
             o, amount, ts, Money.toInput(amount, cur, s.decimalComma),
-            listOf(rateNote(o, table), "potvrzeno automaticky").filter { it.isNotBlank() }.joinToString(" · "),
+            "potvrzeno automaticky", estimate = o.exception?.amount == null,
         )
         done += o to amount
     }

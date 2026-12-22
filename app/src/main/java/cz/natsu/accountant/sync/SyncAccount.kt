@@ -85,6 +85,11 @@ class SyncAccount(context: Context, prefsName: String = PREFS) {
     }
 
     /** Trezor, se kterým jsou srovnaná sync metadata v databázi (přežije odhlášení). */
+    /** Sloupce tabulek při poslední synchronizaci („tabulka:sloupec“) – podle nich se poznají ty, které přidala aktualizace. */
+    var syncedColumns: Set<String>?
+        get() = prefs.getString("syncedColumns", null)?.split(',')?.toSet()
+        set(v) { prefs.edit().putString("syncedColumns", v?.sorted()?.joinToString(",")).apply() }
+
     var syncedVault: String?
         get() = prefs.getString("syncedVault", null)
         set(v) { prefs.edit().putString("syncedVault", v).apply() }

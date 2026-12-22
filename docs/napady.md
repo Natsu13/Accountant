@@ -50,8 +50,8 @@ s možností odpojit by zabránil podobným překvapením. Štítek i pro pohyby
 
 ## 2. Vylepšení stávajících funkcí
 
-- **Plány v cizí měně:** ukládat k potvrzení i skutečný kurz (částka v Kč ÷ částka v USD) a ukázat rozdíl proti
-  kurzu ČNB – je vidět, kolik si bere banka.
+- ~~**Plány v cizí měně:** ukládat k potvrzení i skutečný kurz (částka v Kč ÷ částka v USD) a ukázat rozdíl proti
+  kurzu ČNB – je vidět, kolik si bere banka.~~ (hotovo, i pro ostatní platby, oznámení a výpis)
 - **Přehled předplatného:** souhrn všech opakovaných výdajů za měsíc a rok, seřazený podle ceny, se zdražením za
   poslední rok (data už jsou v historii cen). **Rozhodnuto: ano.** K předplatnému jde zapsat, kdo se na něm
   podílí a kolik mi dluží (např. sdílená rodinná licence) → měsíčně vznikne dluh dané osoby.
@@ -106,6 +106,6 @@ API jiných bank až na konci.
 
 - **Test syncu na dvou zařízeních:** E2E test se dvěma klienty proti testovacímu serveru (kolize ID, dvojí
   potvrzení, smazání vs. úprava) – většina výše popsaných chyb by se chytila automaticky.
-- **Test editoru pohybu:** unit test, že uložení zachová všechna pole, která editor neukazuje (aby se oprava
-  `7bfe03e` nerozbila při přidání nového sloupce).
+- ~~**Test editoru pohybu:** unit test, že uložení zachová všechna pole, která editor neukazuje (aby se oprava
+  `7bfe03e` nerozbila při přidání nového sloupce).~~ (hotovo, `EditorSaveTest`)
 - **Kontrola sekcí v liště:** test na přepínání tabů po otevření sekce z jiné sekce (oprava `1d2d00d`).

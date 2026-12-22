@@ -7,6 +7,7 @@
   import ColorPick from '../components/ColorPick.svelte'
   import TxRow from '../components/TxRow.svelte'
   import TripSettle from './TripSettle.svelte'
+  import PayTotal from '../components/PayTotal.svelte'
   import { DEFAULT_BOARD, DEFAULT_WIDGETS, BOARD_KEY, boardOf } from '../components/WidgetTile.svelte'
   import { app, go } from '../lib/state.svelte'
   import { tripList, type TripRow } from '../lib/trips'
@@ -16,7 +17,7 @@
   import { ALL_CURRENCIES, formatMoney, rateUnit, toInput } from '../lib/money'
   import { fromEpochDay, isoDay, parseDay, plusDays, toEpochDay, today } from '../lib/dates'
   import { css, PALETTE } from '../lib/ui'
-  import { joinTags, type Tx } from '../lib/finance'
+  import { hasTag, joinTags, type Tx } from '../lib/finance'
   import { del, fieldsOf, put } from '../lib/records'
 
   let fin = $derived(app.fin!)
@@ -181,6 +182,7 @@
         <button class="btn" onclick={() => go(`/vylety/${sel}/upravit`)}><Icon name="edit" />Upravit</button>
         <button class="icon-btn" aria-label="Zavřít" onclick={() => go('/vylety')}><Icon name="close" /></button></div>
       {@render summary(cur, f)}
+          <PayTotal uids={fin.txs.filter((t) => t.kind !== 'ADJUSTMENT' && hasTag(t.tags, String(f.tag))).map((t) => t.uid)} currency={String(f.currency)} />
       <div class="small muted">Štítek: {f.tag}</div>
       {#if f.note}<p>{f.note}</p>{/if}
       <button class="btn" onclick={() => openBoard(sel!, String(f.name))}><Icon name="dashboard" />{board ? 'Otevřít přehled' : 'Vytvořit přehled'}</button>

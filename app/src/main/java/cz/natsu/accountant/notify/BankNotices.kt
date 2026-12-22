@@ -164,12 +164,12 @@ object BankNoticeFlow {
         val acc = fin.accountById[accId] ?: return null
         val amount = amountIn(c, p, acc.currency) ?: return null
         val dc = c.settings.settings.value.decimalComma
-        val foreign = if (p.currency != acc.currency) Money.format(p.amount, p.currency, dc) + " (kurz ČNB)" else ""
-        val note = foreign
+        // platba v cizí měně: v měně účtu je to zatím odhad podle ČNB
+        val foreign = if (p.currency != acc.currency) cz.natsu.accountant.data.ForeignAmount(p.amount, p.currency) else null
         val source = NoticeSource.of(p.bank, auto)
         val o = match(c, fin, p)
         val txId = if (o != null) {
-            c.finance.confirmOccurrence(o, amount, p.ts, Money.toInput(amount, acc.currency, dc), note, source = source)
+            c.finance.confirmOccurrence(o, amount, p.ts, Money.toInput(amount, acc.currency, dc), source = source, foreign = foreign, estimate = foreign != null)
         } else {
             val kind = if (p.income) TxKind.INCOME else TxKind.EXPENSE
             val title = title(p)
@@ -177,8 +177,8 @@ object BankNoticeFlow {
                 Transaction(
                     alias = c.finance.suggestAlias(title + "_" + day(p.ts).toString().replace("-", "")),
                     kind = kind, accountId = accId, amount = amount, categoryId = categoryFor(fin, kind, title),
-                    timestamp = p.ts, title = title, expression = Money.toInput(amount, acc.currency, dc), note = note,
-                    source = source,
+                    timestamp = p.ts, title = title, expression = Money.toInput(amount, acc.currency, dc),
+                    source = source, foreignAmount = foreign?.amount, foreignCurrency = foreign?.currency, foreignEstimate = foreign != null,
                     tags = if (kind == TxKind.EXPENSE) cz.natsu.accountant.data.Trips.autoTags(c.db.trips().all(), p.ts) else "",
                 ),
                 emptyList(),

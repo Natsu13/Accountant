@@ -35,15 +35,26 @@ export function setException(o: Occ, patch: { skip?: boolean; movedTo?: number |
   else put('planned_exceptions', ex?.uid, f)
 }
 
+/** Původní částka z výrazu „50 USD“ (ForeignPay.ofExpression); null = je v měně účtu. */
+export function foreignOf(expression: string, currency: string): { amount: number; currency: string } | null {
+  const r = app.fin!.model.foreignOf(expression, currency, toJs(app.ctx!))
+  return r ? { amount: Number(r[0]), currency: r[1] } : null
+}
+
 /** Zapíše skutečný pohyb k termínu (u výdaje i s rozpisem plánu). */
-export function confirmOccurrence(o: Pick<Occ, 'planUid' | 'original'>, amount: number, timestamp: number, expression: string, extraNote = '', externalId: string | null = null) {
+export function confirmOccurrence(o: Pick<Occ, 'planUid' | 'original'>, amount: number, timestamp: number, expression: string, extraNote = '', externalId: string | null = null,
+  foreign: { amount: number; currency: string } | null = null, estimate = false) {
   const p = app.vault!.get('planned', o.planUid)!.fields
+  // plán v cizí měně: i když je částka zadaná podle banky, zůstane u pohybu původní částka
+  const cur = app.fin!.accountById.get(String(p.accountId))?.currency ?? 'CZK'
+  const f = p.kind === 'TRANSFER' ? null : foreign ?? (Number(p.useFormula ?? 0) ? null : foreignOf(String(p.expression ?? ''), cur))
   const transfer = p.kind === 'TRANSFER' && p.toAccountId != null
   const id = put('transactions', null, {
     alias: suggestAlias(`${p.alias}_${isoDay(fromEpochDay(o.original)).replace(/-/g, '')}`), kind: p.kind, accountId: p.accountId,
     toAccountId: transfer ? p.toAccountId : null, amount, toAmount: null, categoryId: transfer ? null : p.categoryId ?? null, timestamp,
     title: p.title, note: [p.note, extraNote].filter((x) => x && String(x).trim()).join(' · '), expression,
     plannedId: o.planUid, occurrenceDate: o.original, receiptImage: null, attachments: '', tags: p.tags ?? '', externalId,
+    foreignAmount: f?.amount ?? null, foreignCurrency: f?.currency ?? null, foreignEstimate: f && estimate ? 1 : 0,
     // příjem od osoby (plán s plátcem) = splátka jejího dluhu
     personId: p.kind === 'INCOME' && p.payer ? app.vault!.all('persons').find((r) => r.fields.alias === p.payer)?.uid ?? null : null,
   })
