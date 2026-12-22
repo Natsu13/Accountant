@@ -26,6 +26,10 @@ data class PendingNotice(
     val notice get() = BankNotice(amount, currency, income, merchant)
 }
 
+/** Vyřízený návrh: [alias] = zapsaný pohyb (prázdné = zahozený nebo zapsaný přes editor). */
+@Serializable
+data class DoneNotice(val notice: PendingNotice, val alias: String = "")
+
 /** Zachycené oznámení z bankovní aplikace (i nerozpoznané) – pro kontrolu a doladění rozboru. */
 @Serializable
 data class RawNotice(val ts: Long, val title: String, val text: String, val parsed: Boolean, val bank: String = "", val pkg: String = "")
@@ -34,9 +38,11 @@ data class RawNotice(val ts: Long, val title: String, val text: String, val pars
  * Pravidlo: oznámení z banky [bank] (id profilu, prázdné = z jakékoli), které obsahuje [match] (název účtu,
  * číslo, karta…; prázdné = vše z té banky), patří k účtu [accountId]. [accountUid]: účet ze synchronizace,
  * který v tomhle zařízení ještě není (pak je [accountId] 0 a pravidlo se nepoužije).
+ * [auto] = zapisovat bez potvrzení; null = podle společného nastavení [NoticeConfig.auto].
  */
 @Serializable
-data class AccountRule(val accountId: Long, val match: String, val bank: String = "", val accountUid: String = "")
+data class AccountRule(val accountId: Long, val match: String, val bank: String = "", val accountUid: String = "",
+    val auto: Boolean? = null)
 
 /** Ručně přidaná aplikace, jejíž oznámení se čtou (banka, která není mezi známými). */
 @Serializable
@@ -53,6 +59,8 @@ data class NoticeConfig(
     val apps: List<CustomApp> = emptyList(),
     val rules: List<AccountRule> = emptyList(),
     val words: NoticeWords = NoticeWords(),
+    /** Zapisovat platby rovnou, bez potvrzení (pravidlo to může mít jinak). */
+    val auto: Boolean = false,
 )
 
 /** Úložiště návrhů z oznámení bank a nastavení (které banky se čtou, účty, slova). */
@@ -67,6 +75,9 @@ class BankNoticeStore(context: Context, prefsName: String = "bank_notices") {
 
     private val _recent = MutableStateFlow(load(KEY_RECENT, rawSer))
     val recent: StateFlow<List<RawNotice>> = _recent
+
+    private val doneSer = ListSerializer(DoneNotice.serializer())
+    private var done = load(KEY_DONE, doneSer)
 
     private val _config = MutableStateFlow(loadConfig())
     val config: StateFlow<NoticeConfig> = _config
@@ -92,6 +103,7 @@ class BankNoticeStore(context: Context, prefsName: String = "bank_notices") {
     val words get() = _config.value.words
     fun setAccount(id: Long) = update { it.copy(account = id, accountUid = "") }
     fun setRules(list: List<AccountRule>) = update { it.copy(rules = list) }
+    fun setAuto(on: Boolean) = update { it.copy(auto = on) }
     fun setWords(w: NoticeWords) = update { it.copy(words = w) }
     fun setEnabled(id: String, on: Boolean) = update { it.copy(banks = if (on) it.banks + id else it.banks - id) }
 
@@ -115,6 +127,12 @@ class BankNoticeStore(context: Context, prefsName: String = "bank_notices") {
         val usable = rules.indices.filter { rules[it].accountId != 0L }
         val i = BankNotices.ruleFor(bank, text, usable.map { Triple(rules[it].accountId, rules[it].match, rules[it].bank) })
         return if (i >= 0) usable[i] else -1
+    }
+
+    /** Zapsat oznámení rovnou, bez potvrzení? Rozhoduje pravidlo, jinak společné nastavení. */
+    fun autoFor(bank: String, text: String): Boolean {
+        val c = _config.value
+        return c.rules.getOrNull(ruleFor(bank, text))?.auto ?: c.auto
     }
 
     /** Účet návrhu (starší návrhy bez účtu → výchozí). */
@@ -151,8 +169,10 @@ class BankNoticeStore(context: Context, prefsName: String = "bank_notices") {
             "banks" to json.encodeToString(SetSer, c.banks.sorted().toSet()),
             "apps" to json.encodeToString(ListSerializer(CustomApp.serializer()), c.apps),
             "rules" to json.encodeToString(ListSerializer(SyncRule.serializer()),
-                c.rules.map { SyncRule(uid(it.accountId, it.accountUid).orEmpty(), it.match, it.bank) }),
+                c.rules.map { SyncRule(uid(it.accountId, it.accountUid).orEmpty(), it.match, it.bank, it.auto) }),
             "words" to json.encodeToString(NoticeWords.serializer(), c.words),
+            // vypnuto = pole chybí, ať přechod ze starší verze nevypadá jako změna
+            "auto" to if (c.auto) "true" else null,
         )
     }
 
@@ -169,13 +189,14 @@ class BankNoticeStore(context: Context, prefsName: String = "bank_notices") {
                 banks = f["banks"]?.let { runCatching { json.decodeFromString(SetSer, it) }.getOrNull() } ?: c.banks,
                 apps = f["apps"]?.let { runCatching { json.decodeFromString(ListSerializer(CustomApp.serializer()), it) }.getOrNull() } ?: c.apps,
                 rules = f["rules"]?.let { runCatching { json.decodeFromString(ListSerializer(SyncRule.serializer()), it) }.getOrNull() }
-                    ?.map { r -> id(r.account).let { (a, u) -> AccountRule(a, r.match, r.bank, u) } } ?: c.rules,
+                    ?.map { r -> id(r.account).let { (a, u) -> AccountRule(a, r.match, r.bank, u, r.auto) } } ?: c.rules,
                 words = f["words"]?.let { runCatching { json.decodeFromString(NoticeWords.serializer(), it) }.getOrNull() } ?: c.words,
+                auto = f["auto"] == "true",
             )
         }
     }
 
-    @Serializable private data class SyncRule(val account: String, val match: String, val bank: String = "")
+    @Serializable private data class SyncRule(val account: String, val match: String, val bank: String = "", val auto: Boolean? = null)
 
     private fun <T> load(key: String, ser: kotlinx.serialization.KSerializer<List<T>>): List<T> =
         prefs.getString(key, null)?.let { runCatching { json.decodeFromString(ser, it) }.getOrNull() } ?: emptyList()
@@ -186,15 +207,37 @@ class BankNoticeStore(context: Context, prefsName: String = "bank_notices") {
         _recent.value = list
     }
 
-    /** Přidá návrh; stejné oznámení (stejný text do 10 minut) podruhé nepřidá. Vrací false u duplicity. */
+    /**
+     * Přidá návrh; stejné oznámení (stejný text do 10 minut) podruhé nepřidá, ani když už je vyřízené
+     * (banka oznámení občas pošle znovu). Vrací false u duplicity.
+     */
     @Synchronized fun add(p: PendingNotice): Boolean {
-        val dup = _pending.value.any { it.text == p.text && kotlin.math.abs(it.ts - p.ts) < 10 * 60_000 }
+        val dup = (_pending.value + done.map { it.notice }).any { it.text == p.text && kotlin.math.abs(it.ts - p.ts) < 10 * 60_000 }
         if (dup) return false
         save((_pending.value + p).takeLast(MAX_PENDING))
         return true
     }
 
-    @Synchronized fun remove(id: String) = save(_pending.value.filter { it.id != id })
+    /** Návrh je vyřízený; [alias] = zapsaný pohyb (jde vrátit přes [reopen]). */
+    @Synchronized fun finish(id: String, alias: String = "") {
+        val p = get(id) ?: return
+        saveDone((done + DoneNotice(p, alias)).takeLast(MAX_DONE))
+        save(_pending.value.filter { it.id != id })
+    }
+
+    fun getDone(id: String) = done.firstOrNull { it.notice.id == id }
+
+    /** Vrátí vyřízený návrh mezi čekající. */
+    @Synchronized fun reopen(id: String) {
+        val d = getDone(id) ?: return
+        saveDone(done.filter { it.notice.id != id })
+        save((_pending.value + d.notice).takeLast(MAX_PENDING))
+    }
+
+    private fun saveDone(list: List<DoneNotice>) {
+        prefs.edit().putString(KEY_DONE, json.encodeToString(doneSer, list)).apply()
+        done = list
+    }
 
     fun get(id: String) = _pending.value.firstOrNull { it.id == id }
 
@@ -205,9 +248,11 @@ class BankNoticeStore(context: Context, prefsName: String = "bank_notices") {
 
     companion object {
         private const val KEY_PENDING = "pending"
+        private const val KEY_DONE = "done"
         private const val KEY_RECENT = "recent"
         private const val KEY_CONFIG = "config"
         private const val MAX_PENDING = 50
+        private const val MAX_DONE = 30
         private const val MAX_RECENT = 20
         private val SetSer = kotlinx.serialization.builtins.SetSerializer(String.serializer())
     }

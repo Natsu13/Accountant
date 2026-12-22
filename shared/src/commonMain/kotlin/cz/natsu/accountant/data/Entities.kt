@@ -103,7 +103,7 @@ data class Transaction(
     @androidx.room.ColumnInfo(defaultValue = "") val tags: String = "",
     /** Kód transakce z bankovního výpisu („airbank:172913087192“) – podle něj se pozná už importovaný pohyb. */
     val externalId: String? = null,
-    /** Odkud pohyb přišel: „notice:Air Bank“ = zapsán z oznámení banky; null = ručně. */
+    /** Odkud pohyb přišel: „notice:Air Bank“ = zapsán z oznámení banky (automaticky „notice:auto:…“, viz NoticeSource); null = ručně. */
     val source: String? = null,
     /** Příjem od osoby = splátka jejího dluhu (vznikne k němu položka dluhu se značkou „tx:<alias>“). */
     val personId: Long? = null,

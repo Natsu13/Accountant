@@ -3,7 +3,7 @@
   // Úprava pohybu — stejná pole, výchozí hodnoty a kontroly jako TransactionEditor v aplikaci.
   import { untrack } from 'svelte'
   import { app } from '../lib/state.svelte'
-  import { TX_KIND_LABEL, isValidAlias, joinTags, parseTags, slug, uniqueAlias, type Tx, type TxKind } from '../lib/finance'
+  import { TX_KIND_LABEL, isValidAlias, joinTags, noticeSource, parseTags, slug, uniqueAlias, type Tx, type TxKind } from '../lib/finance'
   import { evaluateAmount, convert, CalcError } from '../lib/calc'
   import { formatMoney, fromMinor, toInput, toMinor } from '../lib/money'
   import { dayOfMs, isoDay, msOfDay } from '../lib/dates'
@@ -22,6 +22,7 @@
   const preset = untrack(() => presetAccount)
   const defaultAccount = (preset && fin.accountById.get(preset)) || fin.accounts.find((a) => !a.archived && a.inOverview) || fin.accounts[0]
 
+  const notice = noticeSource(existing?.source)
   let kind = $state<TxKind>(existing?.kind ?? 'EXPENSE')
   let title = $state(existing?.title ?? '')
   let accountId = $state<string | null>(existing?.accountId ?? defaultAccount?.uid ?? null)
@@ -209,6 +210,10 @@
     {#if existing}<button type="button" class="btn danger" onclick={() => (confirmDelete = true)}><Icon name="delete" />Smazat</button>{/if}
     <button type="button" class="icon-btn" aria-label="Zavřít" onclick={() => onDone(existing?.uid ?? null)}><Icon name="close" /></button>
   </div>
+
+  {#if notice}
+    <div class="row muted small"><Icon name={notice.auto ? 'bolt' : 'notifications'} />{notice.auto ? 'Zapsáno automaticky z oznámení' : 'Z oznámení'} · {notice.bank}</div>
+  {/if}
 
   {#if kind === 'ADJUSTMENT'}
     <h3>{TX_KIND_LABEL.ADJUSTMENT}</h3>

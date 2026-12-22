@@ -60,7 +60,9 @@ s možností odpojit by zabránil podobným překvapením. Štítek i pro pohyby
 - **Rychlé potvrzení z oznámení:** u připomínky splatnosti tlačítka „Zaplaceno“ a „Jiná částka“ přímo v oznámení.
   **Rozhodnuto:** i pro zachycenou platbu z banky – vlastní oznámení se zjištěnými údaji (částka, obchodník, účet)
   a tlačítky (Zapsat / Upravit / Zahodit); po 30 minutách se samo smaže (timeoutAfter), ať tam nestraší.
-- **Widget:** varianta „čeká na potvrzení“ s tlačítkem potvrzení.
+- ~~**Widget „čeká na potvrzení“**~~ – hotovo (`WaitingWidget.kt`): platby z oznámení a splatné termíny plánů, každý řádek má ✓.
+- ~~**Automatické potvrzování plateb z oznámení**~~ – hotovo (Nastavení → Párování z notifikací): společný přepínač a vlastní u každého
+  pravidla; pohyb má v seznamu blesk a „automaticky“, v detailu štítek, z oznámení jde vrátit.
 - ~~**Hledání napříč aplikací**~~ (hotovo): lupa na přehledu, v panelu Více i na webu nahoře (Ctrl+K); logika `GlobalSearch` ve sdíleném modulu.
 
 ## 3. Nové funkce

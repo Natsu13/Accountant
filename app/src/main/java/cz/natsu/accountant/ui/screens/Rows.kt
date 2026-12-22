@@ -1,7 +1,11 @@
 package cz.natsu.accountant.ui.screens
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
@@ -10,6 +14,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import cz.natsu.accountant.calc.CalcException
@@ -27,6 +32,7 @@ import cz.natsu.accountant.ui.MoneyText
 import cz.natsu.accountant.ui.formatDate
 import cz.natsu.accountant.ui.typeIcon
 import cz.natsu.accountant.ui.accountIcon
+import androidx.compose.ui.unit.dp
 import java.math.BigDecimal
 
 /** Součet zůstatků v [currency]. Vrací i měny, pro které chybí kurz. */
@@ -77,6 +83,7 @@ fun TxRow(t: Transaction, fin: FinanceState, decimalComma: Boolean, perspective:
         perspective != null -> "−" to MaterialTheme.colorScheme.error
         else -> "" to Color.Unspecified
     }
+    val auto = cz.natsu.accountant.bank.NoticeSource.isAuto(t.source)
     val where = if (t.kind == TxKind.TRANSFER) "${account?.name ?: "?"} → ${toAccount?.name ?: "?"}" else account?.name ?: "?"
     cz.natsu.accountant.ui.CenteredListItem(
         modifier = Modifier.clickable(onClick = onClick),
@@ -88,10 +95,15 @@ fun TxRow(t: Transaction, fin: FinanceState, decimalComma: Boolean, perspective:
                 else -> cz.natsu.accountant.ui.LeadSlot(category?.color ?: 0xFF9E9E9E.toInt())
             }
         },
-        headlineContent = { Text(t.title) },
+        headlineContent = {
+            if (!auto) Text(t.title) else Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(t.title, Modifier.weight(1f, fill = false))
+                Icon(Icons.Default.Bolt, "Zapsáno automaticky", Modifier.padding(start = 4.dp).size(16.dp), tint = MaterialTheme.colorScheme.primary)
+            }
+        },
         supportingContent = {
             androidx.compose.foundation.layout.Column {
-                Text(listOfNotNull(where, category?.name, formatDate(t.timestamp)).joinToString(" · "))
+                Text(listOfNotNull(where, category?.name, formatDate(t.timestamp), "automaticky".takeIf { auto }).joinToString(" · "))
                 cz.natsu.accountant.ui.TagLine(t.tags)
             }
         },

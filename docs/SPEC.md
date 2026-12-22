@@ -105,6 +105,10 @@ Jeden mechanismus pro platby i příjmy, liší se znaménkem. Každý plánovan
   nepotvrzený očekávaný příjem,
   pokles projektovaného zůstatku pod hranici.
 - **Widget na plochu** (Glance): celková částka a nejbližší platby.
+- **Widget „čeká na potvrzení“** (22. 12. 2026): platby z oznámení banky + termíny k potvrzení, ✓ zapíše. Oba widgety sledují data
+  přímo v obsahu (`widgetChanges`), protože `update` během běžící relace Glance data znovu nenačte.
+- **Automatické potvrzování oznámení** (22. 12. 2026): `NoticeConfig.auto` + `AccountRule.auto` (null = podle společného). Značka
+  v `Transaction.source`: `notice:auto:<banka>` (`NoticeSource`). Když zapsat nejde (chybí kurz), zůstane návrh k potvrzení.
 - **Rychlé zadání** (22. 12. 2026): dlaždice `QuickEntryTile` → okénko `QuickEntryActivity`; rozbor textu `QuickEntry` ve sdíleném modulu.
   Se zapnutým zámkem aplikace se okénko nejdřív ověří (výzva až po získání fokusu, dřív ji systém zruší).
 - **Rozpočty** (hotovo 8. 12. 2026): měsíční limit u výdajové kategorie (včetně podkategorií), Více → Rozpočty

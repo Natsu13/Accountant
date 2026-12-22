@@ -126,7 +126,7 @@ fun BankNoticesSettingsScreen(nav: NavController) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text("Platba kartou nebo příchozí platba z oznámení banky se nabídne k zapsání jedním klepnutím. " +
-                "Když odpovídá plánované platbě, potvrdí se termín. Pozdější import výpisu ji jen spáruje.",
+                "Když odpovídá plánované platbě, potvrdí se termín. S automatickým potvrzováním se zapíše rovnou. Pozdější import výpisu ji jen spáruje.",
                 style = MaterialTheme.typography.bodyMedium)
             Text(if (access) "Přístup k oznámením je povolený ✓" else "Aplikace zatím nemá přístup k oznámením.",
                 color = if (access) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
@@ -173,6 +173,8 @@ fun BankNoticesSettingsScreen(nav: NavController) {
                 { store.setAccount(it.id) }, Modifier.fillMaxWidth())
             Text(if (accountId == 0L) "Bez výchozího účtu se zpracují jen oznámení, která odpovídají některému pravidlu níže."
                 else "Sem jde každé oznámení, které neodpovídá žádnému pravidlu níže.", style = MaterialTheme.typography.bodySmall)
+            AutoSwitch(config.auto, "Platby z oznámení se rovnou zapíšou, bez klepnutí na „Zapsat“. V seznamu mají značku a jdou vrátit. " +
+                "U pravidla níže to jde nastavit jinak.", accountId != 0L || rules.isNotEmpty()) { store.setAuto(it) }
             Text("Pravidlo pošle oznámení na jiný účet: podle banky (třeba vše z Fio na účet Fio), podle textu v oznámení " +
                 "(název účtu, číslo účtu, konec čísla karty) nebo podle obojího. Pravidla s textem mají přednost; " +
                 "na velikosti písmen a diakritice nezáleží.", style = MaterialTheme.typography.bodySmall)
@@ -198,6 +200,10 @@ fun BankNoticesSettingsScreen(nav: NavController) {
                             supportingText = if (r.bank.isEmpty() && r.match.isBlank()) {
                                 { Text("Vyber banku nebo zadej text") }
                             } else null)
+                        // stejně jako společné nastavení = nic vlastního (pravidlo se pak mění s ním)
+                        AutoSwitch(r.auto ?: config.auto, if (r.auto == null) "Podle společného nastavení" else "Vlastní nastavení pravidla") { on ->
+                            update(r.copy(auto = on.takeIf { it != config.auto }))
+                        }
                     }
                 }
             }
@@ -236,6 +242,17 @@ fun BankNoticesSettingsScreen(nav: NavController) {
         picking = false
         val known = BankProfiles.ALL.firstOrNull { it.matches(a.pkg) }
         if (known != null) store.setEnabled(known.id, true) else store.addApp(CustomApp(a.pkg, a.label))
+    }
+}
+
+@Composable
+private fun AutoSwitch(checked: Boolean, hint: String, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+            Text("Automaticky potvrzovat")
+            Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked, onChange, enabled = enabled)
     }
 }
 

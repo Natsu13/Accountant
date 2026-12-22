@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.BookmarkAdd
@@ -224,7 +225,7 @@ fun TransactionEditScreen(
     } ?: s.quick.template(templateId)
         ?: presetKind.takeIf { k -> TxKind.entries.any { it.name == k } }?.let { QuickTemplate(0, "", kind = it) }
     TransactionEditor(nav, fin, existing, presetAccount, preset, if (existing == null) start else "",
-        source = fromNotice?.let { "notice:" + it.bank.ifBlank { "banka" } },
+        source = fromNotice?.let { cz.natsu.accountant.bank.NoticeSource.of(it.bank) },
         onSaved = { if (fromNotice != null) cz.natsu.accountant.notify.BankNoticeFlow.dismiss(container, fromNotice.id) })
 }
 
@@ -730,7 +731,8 @@ private fun TxLinkChips(
     repayment: cz.natsu.accountant.data.DebtItem? = null,
 ) {
     val plan = link?.first?.let { fin.plannedById[it] }
-    val notice = source?.takeIf { it.startsWith("notice:") }?.removePrefix("notice:")
+    val notice = cz.natsu.accountant.bank.NoticeSource.bank(source)
+    val auto = cz.natsu.accountant.bank.NoticeSource.isAuto(source)
     if (link == null && externalId == null && notice == null && repayment == null) return
     androidx.compose.foundation.layout.FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -756,8 +758,8 @@ private fun TxLinkChips(
             )
         }
         if (notice != null) androidx.compose.material3.AssistChip(
-            onClick = {}, label = { Text("Z oznámení · $notice") },
-            leadingIcon = { Icon(Icons.Default.Notifications, null, Modifier.size(18.dp)) },
+            onClick = {}, label = { Text((if (auto) "Zapsáno automaticky z oznámení" else "Z oznámení") + " · $notice") },
+            leadingIcon = { Icon(if (auto) Icons.Default.Bolt else Icons.Default.Notifications, null, Modifier.size(18.dp)) },
         )
         if (externalId != null) androidx.compose.material3.AssistChip(
             onClick = {},

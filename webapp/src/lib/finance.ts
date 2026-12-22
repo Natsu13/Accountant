@@ -32,7 +32,7 @@ export interface Category { uid: string; name: string; parentId: string | null; 
 export interface Tx {
   uid: string; alias: string; kind: TxKind; accountId: string | null; toAccountId: string | null; amount: number; toAmount: number | null
   categoryId: string | null; timestamp: number; title: string; note: string; expression: string; plannedId: string | null
-  receiptImage: string | null; attachments: string[]; tags: string; f: F
+  receiptImage: string | null; attachments: string[]; tags: string; source: string | null; f: F
 }
 export interface TxItem { uid: string; transactionId: string; name: string; amount: number; categoryId: string | null; expression: string; sortOrder: number; receiptBox: string | null; quantity: number | null; unit: string | null; f: F }
 export interface Person { uid: string; name: string; alias: string; color: number; f: F }
@@ -187,7 +187,7 @@ function readTx(r: Rec): Tx {
   return { uid: r.uid, alias: str(f, 'alias') ?? '', kind: (str(f, 'kind') ?? 'EXPENSE') as TxKind, accountId: str(f, 'accountId'), toAccountId: str(f, 'toAccountId'),
     amount: num(f, 'amount') ?? 0, toAmount: num(f, 'toAmount'), categoryId: str(f, 'categoryId'), timestamp: num(f, 'timestamp') ?? 0,
     title: str(f, 'title') ?? '', note: str(f, 'note') ?? '', expression: str(f, 'expression') ?? '', plannedId: str(f, 'plannedId'),
-    receiptImage: str(f, 'receiptImage'), attachments: (str(f, 'attachments') ?? '').split('\n').filter((x) => x.trim()), tags: str(f, 'tags') ?? '', f }
+    receiptImage: str(f, 'receiptImage'), attachments: (str(f, 'attachments') ?? '').split('\n').filter((x) => x.trim()), tags: str(f, 'tags') ?? '', source: str(f, 'source'), f }
 }
 
 // ---------- sdílená nastavení (SharedSync: záznam „shared“, hodnoty jako text) ----------
@@ -233,3 +233,10 @@ export function periodRange(p: Period, t: Day = todayFn()): [number, number] {
   }
 }
 export { NO_RATES, lengthOfMonth }
+
+/** Pohyb z oznámení banky v telefonu („notice:Fio“, automaticky zapsaný „notice:auto:Fio“); null = není z oznámení. */
+export function noticeSource(source: string | null | undefined): { bank: string; auto: boolean } | null {
+  if (!source?.startsWith('notice:')) return null
+  const rest = source.slice(7)
+  return rest.startsWith('auto:') ? { bank: rest.slice(5), auto: true } : { bank: rest, auto: false }
+}

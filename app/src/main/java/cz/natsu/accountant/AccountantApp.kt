@@ -110,10 +110,13 @@ class AppContainer(val context: Context) {
         }
         // Widget na ploše sledovat změny dat a nastavení
         scope.launch {
-            kotlinx.coroutines.flow.combine(finance.state, settings.settings) { f, s -> f to s }
+            kotlinx.coroutines.flow.combine(finance.state, settings.settings, bankNotices.pending) { f, s, p -> Triple(f, s, p) }
                 .filter { it.first.loaded }
                 .debounce(1500)
-                .collect { cz.natsu.accountant.widget.BalanceWidget.refresh(context) }
+                .collect {
+                    cz.natsu.accountant.widget.BalanceWidget.refresh(context)
+                    cz.natsu.accountant.widget.WaitingWidget.refresh(context)
+                }
         }
         // lokální změny dat → synchronizace za chvíli (jen když opravdu něco čeká na odeslání)
         scope.launch {

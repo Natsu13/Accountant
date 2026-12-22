@@ -2,6 +2,9 @@ package cz.natsu.accountant.widget
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,6 +41,7 @@ import cz.natsu.accountant.money.Money
 import cz.natsu.accountant.ui.screens.formulaAmount
 import cz.natsu.accountant.ui.screens.total
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 
 /** Co widget ukazuje: součet účtů v přehledu a nejbližší nepotvrzené plánované pohyby. */
@@ -52,8 +56,11 @@ class BalanceWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val data = load(context)
-        provideContent { GlanceTheme { Content(data) } }
+        val first = load(context)
+        provideContent {
+            val data by remember { widgetChanges(context).map { load(context) } }.collectAsState(first)
+            GlanceTheme { Content(data) }
+        }
     }
 
     private suspend fun load(context: Context): WidgetData {
