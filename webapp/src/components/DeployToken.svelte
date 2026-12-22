@@ -46,34 +46,32 @@
 </script>
 
 {#if loaded}
-  <div class="card col">
-    <div class="section-title">Token pro nasazení</div>
-    <p class="small muted">Pro nahrávání nových verzí skriptem. Umí jen nainstalovat podepsaný zip a zjistit verzi, k uživatelům ani datům se nedostane.</p>
-    {#if line}
-      <code class="tok">{line}</code>
-      <p class="small">Teď ho vidíš naposledy. Ulož ho jako <b>deploy-token.txt</b> do složky <b>.accountant-update-keys</b> ve své domovské složce a nikomu ho neposílej.</p>
-      <div class="row wrap"><span class="grow"></span>
-        <button class="btn" onclick={copy}><Icon name="copy" />{copied ? 'Zkopírováno' : 'Kopírovat'}</button>
-        <button class="btn primary" onclick={save}><Icon name="download" />Stáhnout</button></div>
-    {/if}
-    {#if token}
-      <p class="small">Platný od {formatDateTime(token.created * 1000)} · {token.lastUsed ? `naposledy použit ${formatDateTime(token.lastUsed * 1000)}` : 'zatím nepoužitý'}</p>
-    {/if}
-    {#if asking}
-      <form class="col" onsubmit={create}>
-        {#if token}<p class="small">Dosavadní token přestane platit.</p>{/if}
-        <input type="text" autocomplete="username" value={app.session!.email} hidden readonly />
-        <input class="input" type="password" autocomplete="current-password" bind:value={password} placeholder="Tvoje heslo" aria-label="Tvoje heslo" />
-        <div class="row wrap"><span class="grow"></span>
-          <button type="button" class="btn" onclick={() => { asking = false; password = ''; error = null }}><Icon name="close" />Zrušit</button>
-          <button class="btn primary" disabled={!password || busy}><Icon name="lock" />{busy ? 'Ověřuji…' : 'Vytvořit'}</button></div>
-      </form>
-    {:else if !line}
-      <div class="row wrap"><span class="grow"></span>
-        {#if token}<button class="btn text danger-text" disabled={busy} onclick={revoke}><Icon name="delete" />Zneplatnit</button>{/if}
-        <button class="btn" onclick={() => (asking = true)}><Icon name={token ? 'sync' : 'add'} />{token ? 'Nový token' : 'Vytvořit token'}</button></div>
-    {/if}
-    {#if error}<p class="err small">{error}</p>{/if}
+  <div class="opt">
+    <div class="about"><b>Token pro nasazení</b><span>Pro nahrávání nových verzí skriptem. K uživatelům ani datům se nedostane.</span></div>
+    <div class="ctl">
+      {#if line}
+        <code class="tok">{line}</code>
+        <p class="small">Teď ho vidíš naposledy. Ulož ho jako <b>deploy-token.txt</b> do složky <b>.accountant-update-keys</b> ve své domovské složce a nikomu ho neposílej.</p>
+        <div class="acts">
+          <button class="btn" onclick={copy}><Icon name="copy" />{copied ? 'Zkopírováno' : 'Kopírovat'}</button>
+          <button class="btn primary" onclick={save}><Icon name="download" />Stáhnout</button></div>
+      {:else if asking}
+        <form class="ctl" onsubmit={create}>
+          {#if token}<p class="small">Dosavadní token přestane platit.</p>{/if}
+          <input type="text" autocomplete="username" value={app.session!.email} hidden readonly />
+          <input class="input" type="password" autocomplete="current-password" bind:value={password} placeholder="Tvoje heslo" aria-label="Tvoje heslo" />
+          <div class="acts">
+            <button type="button" class="btn" onclick={() => { asking = false; password = ''; error = null }}><Icon name="close" />Zrušit</button>
+            <button class="btn primary" disabled={!password || busy}><Icon name="lock" />{busy ? 'Ověřuji…' : 'Vytvořit'}</button></div>
+        </form>
+      {:else}
+        {#if token}<p class="small muted">Platný od {formatDateTime(token.created * 1000)} · {token.lastUsed ? `naposledy použit ${formatDateTime(token.lastUsed * 1000)}` : 'zatím nepoužitý'}</p>{/if}
+        <div class="acts">
+          {#if token}<button class="btn danger" disabled={busy} onclick={revoke}><Icon name="delete" />Zneplatnit</button>{/if}
+          <button class="btn" onclick={() => (asking = true)}><Icon name={token ? 'sync' : 'add'} />{token ? 'Nový token' : 'Vytvořit token'}</button></div>
+      {/if}
+      {#if error}<p class="err small">{error}</p>{/if}
+    </div>
   </div>
 {/if}
 

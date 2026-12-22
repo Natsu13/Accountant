@@ -86,7 +86,7 @@ Přijme se jen balík podepsaný klíčem vydavatele (`update_key`, výchozí je
 verze; instalaci správce potvrdí heslem. `update_key = ""` aktualizace ze správy vypne. Kdo si server upravuje, vytvoří
 si vlastní klíče (`python scripts/pack_server.py keygen`), veřejné části vloží do kódu (kam, vypíše příkaz) a balíky si podepisuje sám.
 
-**Skriptem** (od verze 1.18): ve Správě serveru na kartě **Token pro nasazení** vytvoř token a soubor `deploy-token.txt` ulož
+**Skriptem** (od verze 1.18): ve Správě serveru v části **Aktualizace** (Token pro nasazení) vytvoř token a soubor `deploy-token.txt` ulož
 do `~/.accountant-update-keys`. `python scripts/pack_server.py deploy` pak nahraje sestavený balík a počká, až server naběhne.
 Token umí jen nainstalovat podepsaný balík a zjistit verzi; jde kdykoli zneplatnit a použití je v logu přihlášení.
 

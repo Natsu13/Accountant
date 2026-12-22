@@ -61,37 +61,38 @@
   }
 </script>
 
-{#if !hidden}
-  <div class="card col">
-    <div class="section-title">Aktualizace serveru a webu</div>
-    {#if st}
+<div class="opt">
+  <div class="about"><b>Nová verze</b><span>Přetáhni podepsaný zip a potvrď heslem. Data ani nastavení se nezmění.</span></div>
+  <div class="ctl">
+    {#if hidden}<span class="muted">Tenhle server aktualizace ze správy neumí.</span>
+    {:else if st}
       {#if st.failed}<p class="err small">Verze {st.failed.version} se {formatDateTime(st.failed.at * 1000)} nespustila, server se vrátil k verzi {st.version}.</p>{/if}
       {#if st.problems.length}
-        <p class="small">Odsud aktualizovat nejde:</p>
+        <p>Odsud aktualizovat nejde:</p>
         {#each st.problems as p}<p class="small muted">{p}</p>{/each}
       {:else if working}
         <p class="row"><span class="spin"><Icon name="sync" /></span>{working}</p>
       {:else if asking}
-        <form class="col" onsubmit={confirm}>
+        <form class="ctl" onsubmit={confirm}>
           <p>{rollback ? 'Vrátit verzi' : pkg.version === pkg.current ? 'Znovu nainstalovat verzi' : 'Aktualizovat na verzi'} <b>{rollback ? st.previous.version : pkg.version}</b> <span class="muted">(teď běží {st.version})</span></p>
-          {#if !rollback}<p class="small muted">Podpis balíku je v pořádku{pkg.built ? `, sestaven ${formatDateTime(pkg.built * 1000)}` : ''}. Data ani nastavení se nezmění.</p>{/if}
+          {#if !rollback}<p class="small muted">Podpis balíku je v pořádku{pkg.built ? `, sestaven ${formatDateTime(pkg.built * 1000)}` : ''}.</p>{/if}
           <input type="text" autocomplete="username" value={app.session!.email} hidden readonly />
           <input class="input" type="password" autocomplete="current-password" bind:value={password} placeholder="Tvoje heslo" aria-label="Tvoje heslo" />
-          <div class="row wrap"><span class="grow"></span>
+          <div class="acts">
             <button type="button" class="btn" onclick={reset}><Icon name="close" />Zrušit</button>
             <button class="btn primary" disabled={!password}><Icon name={rollback ? 'restore' : 'upload'} />{rollback ? 'Vrátit' : 'Nainstalovat'}</button></div>
         </form>
       {:else}
-        <DropZone accept=".zip" label="Nahrát novou verzi" hint={st.target === 'php' ? 'accountant-server-web-….zip' : 'accountant-server-python-….zip'} busy={checking} onfiles={check} />
+        <DropZone compact accept=".zip" label={`Nahrát zip (${st.target === 'php' ? 'PHP' : 'Python'} server)`} busy={checking} onfiles={check} />
         {#if st.previous}
-          <div class="row wrap"><span class="small muted grow">Uložená předchozí verze: {st.previous.version}</span>
-            <button class="btn text" onclick={() => { reset(); rollback = true }}><Icon name="restore" />Vrátit</button></div>
+          <div class="row"><span class="small muted grow">Uložená předchozí verze: {st.previous.version}</span>
+            <button class="btn" onclick={() => { reset(); rollback = true }}><Icon name="restore" />Vrátit</button></div>
         {/if}
       {/if}
-    {:else if !error}<p class="muted small">Načítám…</p>{/if}
+    {:else if !error}<span class="muted">Načítám…</span>{/if}
     {#if error}<p class="err small">{error}</p>{/if}
   </div>
-{/if}
+</div>
 
 <style>
   .spin :global(svg) { animation: spin 1s linear infinite; }

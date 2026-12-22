@@ -2,8 +2,8 @@
   // Správa serveru (jen admin): přehled, oznámení, registrace, uživatelé (místo, kvóta, blokace), pozvánky, přihlášení.
   // Obsah dat je šifrovaný – správce vidí jen čísla a e-maily.
   import Icon from '../components/Icon.svelte'
-  import DeployTokenCard from '../components/DeployTokenCard.svelte'
-  import UpdateCard from '../components/UpdateCard.svelte'
+  import DeployToken from '../components/DeployToken.svelte'
+  import ServerUpdate from '../components/ServerUpdate.svelte'
   import { app, go } from '../lib/state.svelte'
   import { formatDateTime } from '../lib/dates'
   import { ApiError } from '../lib/api'
@@ -41,6 +41,7 @@
 
   // ---------- přehled ----------
   let message = $state(''), level = $state('info')
+  let messageChanged = $derived(message.trim() !== (ov?.message ?? '') || (message.trim() !== '' && level !== (ov?.messageLevel ?? 'info')))
   const saveMessage = () => act(async () => { await api.adminSettings({ message, messageLevel: level }); await app.refreshServer() }, message.trim() ? 'Oznámení uloženo – uvidí ho všichni po přihlášení nebo obnovení stránky.' : 'Oznámení smazáno.')
   const setRegistration = (r: string) => act(() => api.adminSettings({ registration: r }), 'Registrace změněna.')
   const setFiles = (on: boolean) => act(async () => { await api.adminSettings({ files: on }); await app.refreshServer() }, on ? 'Nahrávání souborů zapnuto.' : 'Nahrávání souborů vypnuto – synchronizují se jen data.')
@@ -86,59 +87,68 @@
   {#if tab === 'prehled'}
     {#if ov}
       <div class="tiles">
-        <div class="card tile"><span>Uživatelé</span><b>{ov.users}</b><small>{ov.activeUsers24h} aktivních za 24 h{ov.blockedUsers ? ` · ${ov.blockedUsers} blokovaných` : ''}</small></div>
+        <div class="card tile"><span>Uživatelé</span><b>{ov.users}</b><small>aktivních za 24 h: {ov.activeUsers24h}{ov.blockedUsers ? ` · ${ov.blockedUsers} blokovaných` : ''}</small></div>
         <div class="card tile"><span>Data uživatelů</span><b>{bytes(ov.usedBytes)}</b><small>{plural(ov.records, 'záznam', 'záznamy', 'záznamů')} · {plural(ov.blobs, 'soubor', 'soubory', 'souborů')}</small></div>
         {#if ov.diskTotal > 0}<div class="card tile"><span>Volné místo na disku</span><b>{bytes(ov.diskFree)}</b><small>z {bytes(ov.diskTotal)}</small>
           <div class="bar"><i class:warn={ov.diskFree / ov.diskTotal < 0.1} style:width="{(1 - ov.diskFree / ov.diskTotal) * 100}%"></i></div></div>{/if}
         <div class="card tile"><span>Neúspěšná přihlášení</span><b class:err={ov.failedLogins24h > 20}>{ov.failedLogins24h}</b><small>za posledních 24 h</small></div>
       </div>
-      <div class="grid">
-        <div class="card col">
-          <div class="section-title">Oznámení pro uživatele</div>
-          <p class="small muted">Zobrazí se nahoře na webu všem přihlášeným (např. plánovaná údržba). Prázdné = žádné.</p>
-          <textarea class="input" rows="3" maxlength="1000" bind:value={message} placeholder="Např. V sobotu 8–10 h bude server nedostupný."></textarea>
-          <div class="row wrap">
-            <div class="seg small-seg"><button class:on={level === 'info'} onclick={() => (level = 'info')}>Informace</button><button class:on={level === 'warn'} onclick={() => (level = 'warn')}>Upozornění</button></div>
-            <span class="grow"></span>
-            <button class="btn primary" disabled={busy} onclick={saveMessage}><Icon name="save" />Uložit</button>
+      <h2 class="section-title">Nastavení</h2>
+      <div class="card opts">
+        <div class="opt">
+          <div class="about"><b>Registrace</b>
+            {#if ov.mode === 'multi'}
+              <span>{ov.registration === 'open' ? 'Účet si založí kdokoli, kdo zná adresu serveru.' : ov.registration === 'invite' ? 'Účet jde založit jen s kódem ze záložky Pozvánky.' : 'Nikdo nový se nezaregistruje.'}
+                {#if ov.registration !== ov.registrationConfig} V konfiguraci je „{REG[ov.registrationConfig]}“, platí nastavení odsud.{/if}</span>
+            {:else}
+              <span>Víc uživatelů povolíš v konfiguraci serveru: <code>mode = "multi"</code>.</span>
+            {/if}</div>
+          <div class="ctl">
+            {#if ov.mode === 'multi'}
+              <div class="seg">{#each Object.entries(REG) as [k, l]}<button class:on={ov.registration === k} disabled={busy} onclick={() => setRegistration(k)}>{l}</button>{/each}</div>
+            {:else}<span>Jen jeden vlastník</span>{/if}
           </div>
         </div>
-        <div class="card col">
-          <div class="section-title">Registrace nových uživatelů</div>
-          {#if ov.mode === 'multi'}
-            <div class="seg">{#each Object.entries(REG) as [k, l]}<button class:on={ov.registration === k} disabled={busy} onclick={() => setRegistration(k)}>{l}</button>{/each}</div>
-            <p class="small muted">{ov.registration === 'open' ? 'Účet si založí kdokoli, kdo zná adresu serveru.' : ov.registration === 'invite' ? 'Účet jde založit jen s kódem pozvánky (záložka Pozvánky).' : 'Nikdo nový se nezaregistruje.'}
-              {#if ov.registration !== ov.registrationConfig} V konfiguraci je „{REG[ov.registrationConfig]}“, platí nastavení odsud.{/if}</p>
-          {:else}
-            <p class="small">Server běží v režimu <b>jeden vlastník</b> – další účty založit nejde. Pro víc uživatelů nastav v konfiguraci <code>mode = "multi"</code>.</p>
-          {/if}
+        <div class="opt">
+          <div class="about"><b>Účtenky a přílohy</b>
+            <span>{ov.files ? 'Soubory se nahrávají na server a počítají se do kvóty.' : 'Synchronizují se jen data. Už nahrané soubory zůstanou ke stažení.'}
+              {#if ov.files !== ov.filesConfig} V konfiguraci je „{ov.filesConfig ? 'zapnuto' : 'vypnuto'}“, platí nastavení odsud.{/if}</span></div>
+          <div class="ctl"><div class="seg"><button class:on={ov.files} disabled={busy} onclick={() => setFiles(true)}>Synchronizovat</button><button class:on={!ov.files} disabled={busy} onclick={() => setFiles(false)}>Jen data</button></div></div>
         </div>
-        <div class="card col">
-          <div class="section-title">Soubory (účtenky, přílohy)</div>
-          <div class="seg"><button class:on={ov.files} disabled={busy} onclick={() => setFiles(true)}>Synchronizovat</button><button class:on={!ov.files} disabled={busy} onclick={() => setFiles(false)}>Jen data</button></div>
-          <p class="small muted">{ov.files ? 'Aplikace i web nahrávají fotky účtenek a přílohy (počítá se do kvóty).' : 'Server přijímá jen data. Aplikace i web uživatelům ukážou, že soubory se nesynchronizují; už nahrané soubory zůstanou ke stažení.'}
-            {#if ov.files !== ov.filesConfig} V konfiguraci je „{ov.filesConfig ? 'zapnuto' : 'vypnuto'}“, platí nastavení odsud.{/if}</p>
+        <div class="opt">
+          <div class="about"><b>Oznámení pro uživatele</b><span>Ukáže se nahoře na webu všem přihlášeným. Prázdné = žádné.</span></div>
+          <div class="ctl">
+            <textarea class="input" rows="2" maxlength="1000" bind:value={message} aria-label="Oznámení pro uživatele" placeholder="Např. V sobotu 8–10 h bude server nedostupný."></textarea>
+            <div class="seg"><button class:on={level === 'info'} onclick={() => (level = 'info')}>Informace</button><button class:on={level === 'warn'} onclick={() => (level = 'warn')}>Upozornění</button></div>
+            <div class="acts"><button class="btn primary" disabled={busy || !messageChanged} onclick={saveMessage}><Icon name="save" />Uložit</button></div>
+          </div>
         </div>
-        <UpdateCard />
-        <DeployTokenCard />
-        <div class="card col">
-          <div class="section-title">Server</div>
-          <div class="info"><span>Název</span><b>{ov.name}</b></div>
-          <div class="info"><span>Verze</span><b>{ov.version} (API {ov.api})</b></div>
-          <div class="info"><span>Režim</span><b>{ov.mode === 'multi' ? 'víc uživatelů' : 'jeden vlastník'}</b></div>
-          <div class="info"><span>{ov.startedIsInstall ? 'Založen' : 'Běží'}</span><b>{ago(ov.started)} (od {ts(ov.started)})</b></div>
-          <div class="info"><span>Systém</span><b>{ov.os} · {ov.runtime ?? `Python ${ov.python}`}</b></div>
-          <div class="info"><span>Složka dat</span><code>{ov.dataDir}</code></div>
-        </div>
-        <div class="card col">
-          <div class="section-title">Úložiště</div>
-          <div class="info"><span>Databáze</span><b>{bytes(ov.dbBytes)}</b></div>
-          <div class="info"><span>Soubory (účtenky, přílohy)</span><b>{bytes(ov.blobBytes)}</b></div>
-          <div class="info"><span>Výchozí kvóta</span><b>{ov.defaultQuotaMb ? `${ov.defaultQuotaMb} MB na uživatele` : 'bez limitu'}</b></div>
-          <div class="info"><span>Max. velikost souboru</span><b>{ov.maxUploadMb} MB</b></div>
-          <div class="info"><span>Aktivní relace</span><b>{ov.sessions}</b></div>
-          <div class="info"><span>Platné pozvánky</span><b>{ov.invitesOpen}</b></div>
-        </div>
+      </div>
+
+      <h2 class="section-title">Aktualizace</h2>
+      <div class="card opts">
+        <ServerUpdate />
+        <DeployToken />
+      </div>
+
+      <h2 class="section-title">O serveru</h2>
+      <div class="card facts">
+        <dl>
+          <div><dt>Název</dt><dd>{ov.name}</dd></div>
+          <div><dt>Verze</dt><dd>{ov.version} (API {ov.api})</dd></div>
+          <div><dt>Režim</dt><dd>{ov.mode === 'multi' ? 'víc uživatelů' : 'jeden vlastník'}</dd></div>
+          <div><dt>{ov.startedIsInstall ? 'Založen' : 'Běží od'}</dt><dd title={ago(ov.started)}>{ts(ov.started)}</dd></div>
+          <div><dt>Systém</dt><dd>{ov.os} · {ov.runtime ?? `Python ${ov.python}`}</dd></div>
+          <div><dt>Aktivní relace</dt><dd>{ov.sessions}</dd></div>
+        </dl>
+        <dl>
+          <div><dt>Databáze</dt><dd>{bytes(ov.dbBytes)}</dd></div>
+          <div><dt>Účtenky a přílohy</dt><dd>{bytes(ov.blobBytes)}</dd></div>
+          <div><dt>Výchozí kvóta</dt><dd>{ov.defaultQuotaMb ? `${ov.defaultQuotaMb} MB na uživatele` : 'bez limitu'}</dd></div>
+          <div><dt>Největší soubor</dt><dd>{ov.maxUploadMb} MB</dd></div>
+          <div><dt>Platné pozvánky</dt><dd>{ov.invitesOpen}</dd></div>
+          <div><dt>Složka dat</dt><dd class="path" title={ov.dataDir}>{ov.dataDir}</dd></div>
+        </dl>
       </div>
     {:else if !error}<p class="muted">Načítám…</p>{/if}
 
@@ -173,7 +183,7 @@
               <button class="btn danger" disabled={busy || confirmText.trim() !== u.email} onclick={() => { confirmDel = null; act(() => api.adminDeleteUser(u.id), `Uživatel ${u.email} smazán.`) }}><Icon name="delete" />Smazat</button></div>
           </div>
         {:else}
-          <div class="row wrap acts">
+          <div class="row wrap uacts">
             <button class="btn text" onclick={() => editQuota(u)}><Icon name="tune" />Kvóta: {quotaLabel(u)}</button>
             {#if !u.me}
               <button class="btn text" disabled={busy} onclick={() => act(() => api.adminUser(u.id, { blocked: !u.blocked }), u.blocked ? `${u.email} odblokován.` : `${u.email} zablokován a odhlášen.`)}><Icon name={u.blocked ? 'check' : 'lock'} />{u.blocked ? 'Odblokovat' : 'Zablokovat'}</button>
@@ -224,24 +234,43 @@
 </div>
 
 <style>
-  .page { max-width: 1000px; gap: 14px; }
-  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+  .page { max-width: 1000px; gap: 14px; container-type: inline-size; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
   .tile { display: flex; flex-direction: column; gap: 2px; }
   .tile span { color: var(--muted); font-size: .85rem; }
   .tile b { font-size: 1.5rem; }
   .tile small { color: var(--muted); }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; align-items: start; }
-  .info { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--outline); min-width: 0; }
-  .info:last-of-type { border-bottom: 0; }
-  .info span { color: var(--muted); flex: none; }
-  .info b, .info code { text-align: right; min-width: 0; overflow-wrap: anywhere; }
+  h2.section-title { padding: 10px 4px 0; margin-bottom: -6px; }
+  /* Řádky nastavení: vlevo co to je, vpravo ovládání ve stejně širokém sloupci (i v ServerUpdate a DeployToken) */
+  .opts { padding: 0 20px; }
+  .page :global(.opt) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 420px); gap: 12px 32px; align-items: center; padding: 18px 0; }
+  .page :global(.opt + .opt) { border-top: 1px solid var(--outline); }
+  .page :global(.opt p) { margin: 0; }
+  .page :global(.about) { display: flex; flex-direction: column; gap: 4px; align-self: start; padding-top: 6px; }
+  .page :global(.about span) { color: var(--muted); font-size: .85rem; line-height: 1.45; }
+  .page :global(.ctl) { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .page :global(.ctl .seg button) { flex: 1 1 auto; white-space: nowrap; }
+  .page :global(.acts) { display: flex; justify-content: flex-end; gap: 8px; }
+  .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 0 40px; padding: 8px 20px; }
+  dl { margin: 0; min-width: 0; }
+  dl div { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; }
+  dl div + div { border-top: 1px solid var(--outline); }
+  dt { color: var(--muted); flex: none; }
+  dd { margin: 0; text-align: right; min-width: 0; overflow-wrap: anywhere; }
+  dd.path { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; unicode-bidi: plaintext; }
+  @container (max-width: 700px) {
+    .page :global(.opt), .facts { grid-template-columns: minmax(0, 1fr); }
+    .opts, .facts { padding-inline: 16px; }
+    .page :global(.about) { padding-top: 0; }
+    .facts dl + dl { border-top: 1px solid var(--outline); }
+  }
   code { font-family: ui-monospace, monospace; font-size: .85em; }
   .bar { height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; margin-top: 4px; }
   .bar i { display: block; height: 100%; background: var(--primary); }
   .bar i.warn { background: var(--error); }
   .user { gap: 6px; }
   .user.blocked { opacity: .7; }
-  .acts { margin: 0 0 -6px -10px; gap: 0; }
+  .uacts { margin: 0 0 -6px -10px; gap: 0; }
   .chip.bad { color: var(--error); }
   .qin { width: 110px; }
   .days { width: 60px; }
@@ -254,6 +283,5 @@
   .lrow:last-child { border-bottom: 0; }
   .col0 { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
   .ok { color: var(--primary); }
-  .small-seg { width: auto; }
   @media (max-width: 560px) { .tabs :global(.ic) { display: none; } .tabs button { padding-inline: 4px; font-size: .85rem; } }
 </style>

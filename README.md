@@ -99,7 +99,7 @@ docker compose up -d
 
 Správce má na webu **Nastavení → Správa serveru**: místo na disku, uživatele a kvóty, registraci a pozvánky, oznámení a log přihlášení.
 
-Od verze 1.17 se tam server i web aktualizují přetažením podepsaného zipu: karta **Aktualizace serveru a webu** → přetáhnout zip →
+Od verze 1.17 se tam server i web aktualizují přetažením podepsaného zipu: v přehledu **Aktualizace → Nová verze** → přetáhnout zip →
 potvrdit heslem. Data ani nastavení se nezmění a předchozí verze jde vrátit tlačítkem **Vrátit**. Balíky dělá
 [`scripts/pack_server.py`](scripts/pack_server.py):
 
