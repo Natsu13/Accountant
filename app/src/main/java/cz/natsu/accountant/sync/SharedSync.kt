@@ -35,9 +35,10 @@ class SharedSync(
         val SHARED_KEYS = listOf(
             "defaultCurrency", "decimalMode", "budgetStartDay", "accountGroup", "accountSort", "autoRates", "ratesPer100",
             "totalGreen", "totalRed", "thresholdsSet", "optimistic", "reminderDays", "calendarAccounts", "appIcon",
-            "closedMonths",
+            "closedMonths", "dismissedAlerts",
         )
-        private const val CLOSED_MONTHS_ADOPTED = "closedMonths.adopted"
+        /** Klíče přidané později – viz init. */
+        private val ADOPTED = listOf("closedMonths", "dismissedAlerts")
         private const val ALIAS_PREFS = "item_aliases"
         private const val ALIAS_KEY = "aliases"
     }
@@ -45,12 +46,14 @@ class SharedSync(
     private val prefs = context.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
 
     init {
-        // Verze bez uzávěrky si mohla „closedMonths“ z webu uložit jen do základu. Bez převzetí by chybějící
-        // lokální hodnota vypadala jako smazání a uzavřené měsíce by zmizely i na webu.
-        if (!prefs.getBoolean(CLOSED_MONTHS_ADOPTED, false)) {
-            val months = (base(SETTINGS_UID)?.get("closedMonths") as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content
-            if (!months.isNullOrBlank() && settings.settings.value.closedMonths.isBlank()) settings.update { it.copy(closedMonths = months) }
-            prefs.edit().putBoolean(CLOSED_MONTHS_ADOPTED, true).apply()
+        // Starší verze, která klíč neznala, si ho z webu mohla uložit jen do základu. Bez převzetí by chybějící
+        // lokální hodnota vypadala jako smazání a hodnota (např. uzavřené měsíce) by zmizela i na webu.
+        for (k in ADOPTED) {
+            if (prefs.getBoolean("$k.adopted", false)) continue
+            val v = (base(SETTINGS_UID)?.get(k) as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content
+            if (!v.isNullOrBlank() && SettingsRepository.toMap(settings.settings.value)[k].isNullOrBlank())
+                settings.update { SettingsRepository.fromMap(SettingsRepository.toMap(it) + (k to v)) }
+            prefs.edit().putBoolean("$k.adopted", true).apply()
         }
     }
 
@@ -60,7 +63,7 @@ class SharedSync(
     fun localTime(uid: String) = prefs.getLong("$uid.time", 0)
 
     /** Po odhlášení nebo přechodu na jiný server se začíná znovu. */
-    fun reset() = prefs.edit().clear().putBoolean(CLOSED_MONTHS_ADOPTED, true).apply()
+    fun reset() = prefs.edit().clear().apply { ADOPTED.forEach { putBoolean("$it.adopted", true) } }.apply()
 
     /** Zaznamená čas lokální změny (volá se při změně nastavení nebo názvů položek). */
     fun touch(uid: String) {

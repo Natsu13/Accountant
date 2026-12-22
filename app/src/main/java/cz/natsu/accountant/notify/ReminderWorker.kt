@@ -110,6 +110,14 @@ class ReminderWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
                 notified += key
             }
         }
+        // Neobvyklé platby: každou oznámit jednou, jen čerstvé
+        val dismissed = cz.natsu.accountant.data.Unusual.dismissed(s.dismissedAlerts)
+        for (a in cz.natsu.accountant.data.Unusual.detect(fin, s.budgetStartDay, container.rates.provider, s.defaultCurrency, s.decimalComma, today)) {
+            val key = "unusual:${a.key}"
+            if (key in notified || a.key in dismissed || a.date < today.minusDays(cz.natsu.accountant.data.Unusual.NOTIFY_DAYS)) continue
+            notify(key.hashCode(), a.title, a.text, route = cz.natsu.accountant.ui.Routes.UNUSUAL)
+            notified += key
+        }
         // Výhled: součet účtů v přehledu klesne do 30 dní pod hranici (jen když dnes ještě nad ní je)
         s.totalRed?.let { red ->
             val accs = fin.accounts.filter { it.inOverview && !it.archived }

@@ -811,6 +811,19 @@ class WebModel(recordsJson: String) {
         }.toString()
     }
 
+    /** Neobvyklé platby: JSON pole {key, kind, title, text, txs, planUid, categoryUid}. */
+    fun unusual(startDay: Int, ctx: JsCalcContext, currency: String, decimalComma: Boolean): String =
+        JsonArray(Unusual.detect(fin, startDay, ctx.toCtx().rates, currency, decimalComma).map { a ->
+            buildJsonObject {
+                put("key", a.key); put("kind", a.kind.name); put("title", a.title); put("text", a.text)
+                put("txs", JsonArray(a.txIds.map { JsonPrimitive(uid(it)) }))
+                put("planUid", uid(a.plannedId)); put("categoryUid", uid(a.categoryId))
+            }
+        }).toString()
+
+    /** Nová hodnota nastavení dismissedAlerts po skrytí / vrácení upozornění. */
+    fun unusualDismiss(saved: String, key: String, on: Boolean): String = Unusual.setDismissed(saved, key, on)
+
     /** Komu patřil poslední příjem se stejným názvem (uid osoby). */
     fun guessPayer(title: String, accountUid: String): String? =
         uid(Repayments.guessPayer(title, id("accounts", accountUid) ?: -1, fin.transactions)?.takeIf { fin.personById[it] != null })

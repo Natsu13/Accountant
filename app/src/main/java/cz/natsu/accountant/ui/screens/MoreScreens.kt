@@ -14,6 +14,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.NotificationImportant
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Description
@@ -135,6 +136,7 @@ fun MoreScreen(nav: NavController) {
             MoreItem("Měsíční přehled", "Report za měsíc jako HTML – náhled, uložení, sdílení", Icons.Default.Assessment) { nav.navigate(Routes.REPORT) }
             MoreItem("Roční přehled", "Rok v číslech – měsíce, majetek, největší výdaje a obchody", Icons.Default.Insights) { nav.navigate(Routes.YEAR_REPORT) }
             MoreItem("Měsíční uzávěrka", "Kategorie, nepotvrzené termíny, rozpočty a kontrola zůstatků", Icons.Default.TaskAlt) { nav.navigate(Routes.MONTH_CLOSE) }
+            MoreItem("Neobvyklé platby", "Zdražení, stejná platba dvakrát, útrata nad průměrem", Icons.Default.NotificationImportant) { nav.navigate(Routes.UNUSUAL) }
             MoreItem("Ceny z účtenek", "Najdi položku a porovnej ceny mezi obchody a v čase", Icons.Default.ShoppingCart) { nav.navigate(Routes.PRICES) }
 
             SectionTitle("Nástroje")

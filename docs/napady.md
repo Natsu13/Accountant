@@ -80,8 +80,9 @@ API jiných bank až na konci.
 - **Osobní inflace:** z cen na účtenkách spočítat meziroční zdražení vlastního košíku a porovnat s inflací ČSÚ.
 - **Výlety a projekty:** štítek s rozpočtem a měnou (např. „Chorvatsko 2027“); během cesty kolik zbývá,
   na konci přehled za co.
-- **Upozornění na neobvyklé:** zdražení předplatného, stejná platba dvakrát, útrata v kategorii výrazně
-  nad průměrem.
+- ~~**Upozornění na neobvyklé**~~ – hotovo (`Unusual.kt`, Více → Neobvyklé platby, web: Neobvyklé): zdražení pravidelné platby
+  (i bez plánu, když byla třikrát stejná), stejná platba dvakrát ve stejný nebo další den, útrata v kategorii aspoň o polovinu nad průměrem
+  šesti období. Telefon každou věc oznámí jednou, web ukazuje počet v menu; skrytí tlačítkem „V pořádku“ se synchronizuje.
 - **Rychlé zadání:** dlaždice v rychlém nastavení Androidu – napíšeš „oběd 150“ a zapíše se výdaj se
   správnou kategorií.
 - **Roční přehled:** hotovo (`YearlyReport.kt`, Více → Roční přehled, na webu Statistiky → Roční přehled).

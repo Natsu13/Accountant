@@ -3,6 +3,7 @@
   // Co se nevejde na výšku nebo je schované v editoru, je pod „Více“.
   import { isOn, loadLayout, navUi, SETTINGS, type Page } from '../lib/nav.svelte'
   import Icon from './Icon.svelte'
+  import { openAlerts } from '../lib/unusual'
   import NavEditor from './NavEditor.svelte'
 
   let { page }: { page: string } = $props()
@@ -42,6 +43,9 @@
     localStorage.setItem('navWidth', String(width))
   }
 
+  // --- počet neobvyklých plateb
+  let alerts = $derived(openAlerts().length)
+
   // --- co se vejde
   let layout = $derived(loadLayout())
   let listH = $state(0)
@@ -55,6 +59,7 @@
   let rest = $derived([...layout.shown.slice(fits), ...layout.hidden])
   let sheet = $derived(mobile ? [...rest, SETTINGS] : rest)
   let restOn = $derived(sheet.some((p) => isOn(page, p.path)))
+  let restAlert = $derived(alerts > 0 && sheet.some((p) => p.path === '/neobvykle'))
 
   // --- Více: myší při najetí, klikem nebo klávesnicí zůstane otevřené
   let more = $state<'' | 'hover' | 'fixed'>('')
@@ -88,6 +93,7 @@
 {#snippet link(p: Page)}
   <a href={'#' + p.path} class="item" class:on={isOn(page, p.path)} aria-current={isOn(page, p.path) ? 'page' : undefined} title={wide ? p.label : undefined} onclick={closeMore}>
     <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d={p.icon} fill="currentColor" /></svg><span class="ell">{p.label}</span>
+    {#if p.path === '/neobvykle' && alerts}<b class="badge" aria-label={`Nových: ${alerts}`}>{alerts}</b>{/if}
   </a>
 {/snippet}
 
@@ -104,6 +110,7 @@
     {#each shown as p (p.path)}{@render link(p)}{/each}
     <button class="item" bind:this={moreBtn} class:on={restOn} class:open={!!more} aria-expanded={!!more} onclick={toggleMore} onpointerenter={enter} onpointerleave={leave}>
       <Icon name="moreHoriz" size={22} /><span class="ell">Více</span>
+      {#if restAlert}<b class="badge" aria-label={`Neobvyklých plateb: ${alerts}`}>{alerts}</b>{/if}
     </button>
   </div>
   {#if !mobile}
@@ -139,7 +146,9 @@
   .items { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 2px; }
   .foot { flex: none; padding-top: 6px; border-top: 1px solid var(--outline); }
 
-  .item { display: flex; align-items: center; min-width: 0; border: 0; background: none; color: var(--muted); font: inherit; text-decoration: none; cursor: pointer; border-radius: 14px; transition: background .15s, color .15s; }
+  .badge { position: absolute; top: 4px; right: calc(50% - 24px); min-width: 17px; padding: 0 5px; border-radius: 9px; background: var(--error); color: var(--surface); font-size: .68rem; line-height: 17px; text-align: center; }
+  .rail.wide .badge, .pop:not(.sheet) .badge { position: static; margin-left: auto; }
+  .item { position: relative; display: flex; align-items: center; min-width: 0; border: 0; background: none; color: var(--muted); font: inherit; text-decoration: none; cursor: pointer; border-radius: 14px; transition: background .15s, color .15s; }
   .item:hover, .item.open { color: var(--text); background: var(--surface-3); }
   .item.on { color: var(--on-primary-c); background: var(--primary-c); font-weight: 600; }
   .item:focus-visible, .grip:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }

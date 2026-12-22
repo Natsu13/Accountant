@@ -87,6 +87,7 @@ object Routes {
     const val SUBSCRIPTIONS = "subscriptions"
     const val NET_WORTH = "networth"
     const val MONTH_CLOSE = "month-close"
+    const val UNUSUAL = "unusual"
     const val REPORT = "report"
     const val YEAR_REPORT = "yearreport"
     const val FLOW = "flow"
@@ -240,6 +241,7 @@ fun AppRoot(openRoute: String? = null, onRouteOpened: () -> Unit = {}) {
             composable(Routes.SUBSCRIPTIONS) { cz.natsu.accountant.ui.screens.SubscriptionsScreen(nav) }
             composable(Routes.NET_WORTH) { cz.natsu.accountant.ui.screens.NetWorthScreen(nav) }
             composable(Routes.MONTH_CLOSE) { cz.natsu.accountant.ui.screens.MonthCloseScreen(nav) }
+            composable(Routes.UNUSUAL) { cz.natsu.accountant.ui.screens.UnusualScreen(nav) }
             composable(Routes.GOALS) { cz.natsu.accountant.ui.screens.GoalsScreen(nav) }
             composable(Routes.INVOICES) { cz.natsu.accountant.ui.screens.InvoicesScreen(nav) }
             composable("invoice/{id}", listOf(navArgument("id") { type = NavType.LongType })) {

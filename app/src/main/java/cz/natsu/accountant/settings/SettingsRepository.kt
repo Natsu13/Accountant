@@ -61,6 +61,8 @@ data class AppSettings(
     /** Uzavřené měsíce („2026-11,2026-10“) a účty zkontrolované v rozdělané uzávěrce – viz MonthClose. */
     val closedMonths: String = "",
     val closeChecked: String = "",
+    /** Skrytá upozornění na neobvyklé platby (klíče čárkami) – viz Unusual. */
+    val dismissedAlerts: String = "",
 ) {
     val quick: QuickActions get() = QuickActions.parse(quickActions)
 
@@ -116,6 +118,7 @@ class SettingsRepository(context: Context, prefsName: String = "settings") {
             if (s.navBar.isNotBlank()) put("navBar", s.navBar)
             if (s.closedMonths.isNotBlank()) put("closedMonths", s.closedMonths)
             if (s.closeChecked.isNotBlank()) put("closeChecked", s.closeChecked)
+            if (s.dismissedAlerts.isNotBlank()) put("dismissedAlerts", s.dismissedAlerts)
         }
 
         fun fromMap(m: Map<String, String>): AppSettings {
@@ -147,6 +150,7 @@ class SettingsRepository(context: Context, prefsName: String = "settings") {
                 navBar = m["navBar"] ?: d.navBar,
                 closedMonths = m["closedMonths"] ?: d.closedMonths,
                 closeChecked = m["closeChecked"] ?: d.closeChecked,
+                dismissedAlerts = m["dismissedAlerts"] ?: d.dismissedAlerts,
             )
         }
     }
