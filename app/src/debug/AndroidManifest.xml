@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Jen pro Run z Android Studia. Studio jinak spouští alias .IconDefault, který je vypnutý, když je
+             v aplikaci zvolená jiná ikona („Activity class … does not exist“). Kategorie DEFAULT dá téhle
+             aktivitě přednost a LEANBACK_LAUNCHER (televize) nepřidá do telefonu druhou ikonu. -->
+        <activity android:name=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

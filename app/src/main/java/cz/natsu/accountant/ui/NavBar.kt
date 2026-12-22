@@ -153,15 +153,19 @@ fun rememberNavBarSave(container: cz.natsu.accountant.AppContainer): (List<NavSe
 }
 
 fun NavController.switchTab(route: String) {
-    val start = graph.findStartDestination().id
+    val home = graph.findStartDestination()
+    val start = home.id
     // Sekce otevřená tlačítkem z jiné sekce (Kalendář → Plány) leží nad ní. Takový zásobník se neukládá,
     // jinak by se při návratu na původní sekci obnovila ta druhá a z lišty by se nedalo odejít.
     val above = currentBackStack.value.dropWhile { it.destination.id != start }.drop(1)
-    val single = above.count { NavSection.forRoute(it.destination.route) != null } <= 1
+    // Totéž platí pro sekci otevřenou z nabídky nahoře na přehledu (Více → Uzávěrka).
+    val single = above.count { NavSection.forRoute(it.destination.route) != null } <= 1 &&
+        NavSection.forRoute(above.firstOrNull()?.destination?.route) != null
     navigate(route) {
         popUpTo(start) { saveState = single }
         launchSingleTop = true
-        restoreState = true
+        // Přehled zůstává dole v zásobníku. Obnovení by na něj vrátilo sekci, ze které se právě odchází.
+        restoreState = route != home.route
     }
 }
 
