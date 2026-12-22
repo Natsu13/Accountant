@@ -102,18 +102,19 @@ data class NoticeAnalysis(
  * a obchodník za „Obchodník:“ / „US:“, za „u“ / „v“ / „od“ / „at“, za částkou („249 CZK, LIDL“) nebo z titulku.
  */
 object BankNotices {
+    // Velikost písmen přes RegexOption, ne „(?i)“ – to JavaScript neumí.
     private val CUR = mapOf("kč" to "CZK", "kc" to "CZK", "czk" to "CZK", "eur" to "EUR", "€" to "EUR", "usd" to "USD",
         "$" to "USD", "gbp" to "GBP", "£" to "GBP", "pln" to "PLN", "zł" to "PLN", "chf" to "CHF", "huf" to "HUF")
     private const val CURS = """kč|kc|czk|eur|€|usd|\$|gbp|£|pln|zł|chf|huf"""
     private const val NUM = """[-+−]?\d{1,3}(?:[ \u00A0\u202F\u2009.,]\d{3})*(?:[,.]\d{1,2})?|[-+−]?\d+(?:[,.]\d{1,2})?"""
     private const val LETTER = "a-zA-Zá-žÁ-Ž"
-    private val AMOUNT = Regex("""(?i)($NUM)\s*($CURS)(?![$LETTER])|(?:^|[^$LETTER])($CURS)\s*($NUM)""")
+    private val AMOUNT = Regex("""($NUM)\s*($CURS)(?![$LETTER])|(?:^|[^$LETTER])($CURS)\s*($NUM)""", RegexOption.IGNORE_CASE)
 
     private val LABELED = Regex(
-        """(?i)(?:^|[\s,;])(?:obchodník|obchodnik|místo|misto|příjemce|prijemce|plátce|platce|protistrana|protiúčet|protiucet|us|merchant)\s*:\s*([^,;\n]+)""",
+        """(?:^|[\s,;])(?:obchodník|obchodnik|místo|misto|příjemce|prijemce|plátce|platce|protistrana|protiúčet|protiucet|us|merchant)\s*:\s*([^,;\n]+)""", RegexOption.IGNORE_CASE,
     )
     private val PREP = Regex(
-        """(?i)(?:^|\s)(?:u|v|ve|od|na|pro|do|at|from|to)\s+(?!úč|uc|kart|card|váš|vaš|vás|vas|your|kont|hodnot|výši|vysi|\d)([^,;\n]+)""",
+        """(?:^|\s)(?:u|v|ve|od|na|pro|do|at|from|to)\s+(?!úč|uc|kart|card|váš|vaš|vás|vas|your|kont|hodnot|výši|vysi|\d)([^,;\n]+)""", RegexOption.IGNORE_CASE,
     )
     private val AFTER_AMOUNT = Regex("""^\s*[,:\-–|]\s*([^,;\n]+)""")
     private val NOT_MERCHANT = Regex("""^(zustatek|balance|dostupn|disponib|karta|kartou|card|ucet|uctu|vs|ks|ss)\b""")
@@ -186,11 +187,11 @@ object BankNotices {
     private fun clean(raw: String): String? = raw
         // bez částky a zůstatku na konci („ALBERT 0123, zůstatek 1 000 Kč“)
         .let { s -> AMOUNT.find(s)?.let { s.substring(0, it.range.first) } ?: s }
-        .replace(Regex("""(?i)\s*(dne|v\s+\d|\d{1,2}\.\s?\d{1,2}\.).*$"""), "")
-        .replace(Regex("""(?i)\s+(zůstatek|zustatek|balance|vs|ks|ss)\b.*$"""), "")
+        .replace(Regex("""\s*(dne|v\s+\d|\d{1,2}\.\s?\d{1,2}\.).*$""", RegexOption.IGNORE_CASE), "")
+        .replace(Regex("""\s+(zůstatek|zustatek|balance|vs|ks|ss)\b.*$""", RegexOption.IGNORE_CASE), "")
         .trim().trimEnd('.', ',')
         // tečka na konci věty ano, u „a.s.“ / „s.r.o.“ ne
-        .let { if (Regex("(?i)(a\\.s|s\\.r\\.o|spol)$").containsMatchIn(it)) "$it." else it }
+        .let { if (Regex("(a\\.s|s\\.r\\.o|spol)$", RegexOption.IGNORE_CASE).containsMatchIn(it)) "$it." else it }
         .let { AirBankPdf.merchant(it) }
         .takeIf { it.any(Char::isLetter) && !NOT_MERCHANT.containsMatchIn(plain(it)) }
 
