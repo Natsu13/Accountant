@@ -2,6 +2,7 @@
   // Správa serveru (jen admin): přehled, oznámení, registrace, uživatelé (místo, kvóta, blokace), pozvánky, přihlášení.
   // Obsah dat je šifrovaný – správce vidí jen čísla a e-maily.
   import Icon from '../components/Icon.svelte'
+  import UpdateCard from '../components/UpdateCard.svelte'
   import { app, go } from '../lib/state.svelte'
   import { formatDateTime } from '../lib/dates'
   import { ApiError } from '../lib/api'
@@ -66,7 +67,7 @@
   }
   let copied = $state(false)
   async function copy(t: string) { await navigator.clipboard.writeText(t); copied = true; setTimeout(() => (copied = false), 1500) }
-  const KIND: Record<string, string> = { login: 'přihlášení', register: 'registrace', recover: 'obnova hesla', refresh: 'obnovení relace', totp: 'ověřovací kód' }
+  const KIND: Record<string, string> = { login: 'přihlášení', register: 'registrace', recover: 'obnova hesla', refresh: 'obnovení relace', totp: 'ověřovací kód', update: 'aktualizace serveru' }
 </script>
 
 <div class="col page">
@@ -117,6 +118,7 @@
           <p class="small muted">{ov.files ? 'Aplikace i web nahrávají fotky účtenek a přílohy (počítá se do kvóty).' : 'Server přijímá jen data. Aplikace i web uživatelům ukážou, že soubory se nesynchronizují; už nahrané soubory zůstanou ke stažení.'}
             {#if ov.files !== ov.filesConfig} V konfiguraci je „{ov.filesConfig ? 'zapnuto' : 'vypnuto'}“, platí nastavení odsud.{/if}</p>
         </div>
+        <UpdateCard />
         <div class="card col">
           <div class="section-title">Server</div>
           <div class="info"><span>Název</span><b>{ov.name}</b></div>

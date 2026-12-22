@@ -12,7 +12,7 @@ use PDO;
  */
 final class App
 {
-    public const VERSION = '0.2.0';
+    public const VERSION = '1.17';
     public const API_VERSION = 1;
     private const UUID_RE = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/';
     private const FILE_ID_RE = '/^[0-9a-f]{64}$/';
@@ -290,6 +290,10 @@ final class App
             ['DELETE', '#^/v1/admin/users/(\d+)/sessions$#', 'adminLogoutUser'],
             ['DELETE', '#^/v1/admin/users/(\d+)$#', 'adminDeleteUser'],
             ['PUT', '#^/v1/admin/settings$#', 'adminSettings'],
+            ['GET', '#^/v1/admin/update$#', 'updateStatus'],
+            ['POST', '#^/v1/admin/update/check$#', 'updateCheck'],
+            ['POST', '#^/v1/admin/update/install$#', 'updateInstall'],
+            ['POST', '#^/v1/admin/update/rollback$#', 'updateRollback'],
             ['GET', '#^/v1/admin/invites$#', 'adminInvites'],
             ['POST', '#^/v1/admin/invites$#', 'adminInviteCreate'],
             ['DELETE', '#^/v1/admin/invites/(\d+)$#', 'adminInviteDelete'],
@@ -1052,6 +1056,45 @@ final class App
         }
         if (isset($b['files'])) $this->putSetting('files', $b['files'] ? '1' : '0');
         return ['ok' => true];
+    }
+
+    // ---------- aktualizace serveru a webu podepsaným zipem (Updater.php) ----------
+
+    private function updateStatus(): array
+    {
+        $this->admin();
+        return (new Updater($this->cfg))->status();
+    }
+
+    private function updateCheck(): array
+    {
+        $this->admin();
+        $zip = (string)file_get_contents('php://input');
+        if ($zip === '' && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0)
+            throw new ApiError(413, 'too_large', 'Hosting tak velký soubor nepřijme (post_max_size = ' . ini_get('post_max_size') . ').');
+        return (new Updater($this->cfg))->stage($zip);
+    }
+
+    private function updateInstall(): array
+    {
+        $this->confirmPassword($this->admin());
+        return (new Updater($this->cfg))->install((string)$this->str('id', true, 64));
+    }
+
+    private function updateRollback(): array
+    {
+        $this->confirmPassword($this->admin());
+        return (new Updater($this->cfg))->rollback();
+    }
+
+    /** Ukradená relace nestačí: instalace mění program serveru, proto znovu heslo. @param array<string, mixed> $u */
+    private function confirmPassword(array $u): void
+    {
+        if (!$this->allow('login:' . $this->clientIp(), 30, 60) || !$this->allow('email:' . mb_strtolower((string)$u['email']), 10, 60))
+            throw new ApiError(429, 'rate_limited');
+        $ok = hash_equals((string)$u['auth_hash'], Util::sha256($this->b64($this->str('authKey'), 32, 'authKey')));
+        $this->log((int)$u['id'], $ok, 'update');
+        if (!$ok) throw new ApiError(403, 'bad_password', 'Heslo nesedí.');
     }
 
     private function adminInvites(): array

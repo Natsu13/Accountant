@@ -67,6 +67,10 @@ export class Api {
   adminLogoutUser = (id: number) => this.call('DELETE', `/v1/admin/users/${id}/sessions`)
   adminDeleteUser = (id: number) => this.call('DELETE', `/v1/admin/users/${id}`)
   adminSettings = (body: Json) => this.call('PUT', '/v1/admin/settings', body)
+  adminUpdate = () => this.call('GET', '/v1/admin/update')
+  adminUpdateCheck = async (zip: Blob) => (await this.raw('POST', '/v1/admin/update/check', zip)).json() as Promise<Json>
+  adminUpdateInstall = (id: string, authKey: string) => this.call('POST', '/v1/admin/update/install', { id, authKey })
+  adminUpdateRollback = (authKey: string) => this.call('POST', '/v1/admin/update/rollback', { authKey })
   adminInvites = () => this.call('GET', '/v1/admin/invites')
   adminInviteCreate = (note: string, days: number) => this.call('POST', '/v1/admin/invites', { note, days })
   adminInviteDelete = (id: number) => this.call('DELETE', `/v1/admin/invites/${id}`)

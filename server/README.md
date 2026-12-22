@@ -74,6 +74,20 @@ První registrovaný účet je automaticky **správce serveru**. Na webu má v *
 
 V režimu `single` se po prvním účtu registrace sama zavře.
 
+### 5. Aktualizace ze Správy serveru
+
+Od verze 1.17: na webu **Nastavení → Správa serveru → Aktualizace** přetáhni `accountant-server-python-<verze>.zip`
+a potvrď heslem. Server se sám restartuje v nové verzi, včetně webu. Funguje i v Dockeru: nová verze se ukládá do
+`data_dir/update`, nainstalovaný program se nepřepisuje. Když se nová verze nerozběhne, server se sám vrátí k předchozí;
+vrátit ji jde i tlačítkem **Vrátit**. Novější nainstalovaný program (`git pull` + nové sestavení) má před starší
+aktualizací přednost. Nové knihovny aktualizace neinstaluje; kdyby je verze potřebovala, balík se odmítne a napíše to.
+
+Přijme se jen balík podepsaný klíčem vydavatele (`update_key`, výchozí je klíč tohoto projektu) a ne starší než běžící
+verze; instalaci správce potvrdí heslem. `update_key = ""` aktualizace ze správy vypne. Kdo si server upravuje, vytvoří
+si vlastní klíče (`python scripts/pack_server.py keygen`), veřejný dá do konfigurace a balíky si podepisuje sám.
+
+Server musí běžet přes `accountant-server serve` (tak ho spouští i Docker a služba níže).
+
 ### Bez Dockeru jako služba (Linux, systemd)
 
 ```bash
@@ -124,6 +138,7 @@ prostředí `ACCOUNTANT_<NÁZEV>` (např. `ACCOUNTANT_MODE=multi`).
 | `default_quota_mb` | `2048` | místo na uživatele, `0` = bez limitu |
 | `max_upload_mb` | `25` | největší soubor (fotka účtenky, příloha) |
 | `files_enabled` | `true` | `false` = jen data, soubory (fotky účtenek, přílohy) server nepřijme; aplikace i web to při připojení ukážou. Jde přepnout i ve Správě serveru |
+| `update_key` | klíč projektu | čí podepsané balíky jde nainstalovat ze Správy serveru, prázdné = vypnuto |
 | `name` | `Accountant server` | název, který uvidí aplikace |
 
 **HTTPS je na internetu povinné.** Aplikace se bez něj připojí jen k adresám v domácí síti.

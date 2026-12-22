@@ -20,4 +20,6 @@ return [
     'refresh_ttl_days' => 90,
     // sestavený web (webapp/dist), když ho nenakopíruješ přímo do public/
     'web_dir' => '',
+    // aktualizace zipem ze Správy serveru: '' = vypnout (jinak platí klíč vydavatele, viz README)
+    // 'update_key' => '',
 ];

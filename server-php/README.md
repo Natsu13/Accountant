@@ -5,7 +5,7 @@ Stejný synchronizační server jako [`server/`](../server/README.md) (Python), 
 přesunout z jednoho serveru na druhý zkopírováním složky `data/`.
 
 Server je **šifrovaný sklad**: data se šifrují v aplikaci a v prohlížeči, server vidí jen šifrované balíčky.
-Proto PHP nepotřebuje žádnou šifrovací knihovnu.
+Proto PHP nepotřebuje žádnou šifrovací knihovnu (jen `openssl` na ověření podpisu aktualizací).
 
 Nároky: PHP 8.1+ s rozšířeními `pdo_sqlite` a `mbstring` (na hostingu skoro vždy zapnuté), zápis do složky `data/`.
 
@@ -38,12 +38,26 @@ location = /index.php { include fastcgi_params; fastcgi_param SCRIPT_FILENAME $d
 client_max_body_size 32m;
 ```
 
+## Aktualizace
+
+**Ze Správy serveru** (od verze 1.17): na webu **Nastavení → Správa serveru → Aktualizace** přetáhni
+`accountant-server-web-<verze>.zip` a potvrď heslem. Server zkontroluje podpis, vymění `src/` a `public/` a stránka se
+obnoví. `config.php` a data se nemění. Předchozí verze zůstane v `data/update/previous` a jde vrátit tlačítkem **Vrátit**.
+Potřebuje rozšíření PHP `zip` a `openssl` a právo zápisu do složky aplikace; co chybí, správa vypíše.
+
+Přijme se jen balík podepsaný klíčem vydavatele (`update_key`, výchozí je klíč tohoto projektu) a ne starší než běžící
+verze; instalaci správce potvrdí heslem. `update_key = ''` aktualizace ze správy vypne. Kdo si server upravuje, vytvoří
+si vlastní klíče (`python scripts/pack_server.py keygen`), veřejný dá do konfigurace a balíky si podepisuje sám.
+
+**Přes FTP:** nahraj obsah zipu přes stávající soubory; `config.php` a `data/` nemaž. Takhle se nahrává i první verze,
+která aktualizace ze správy umí, a tudy se server opraví, kdyby se po aktualizaci nerozběhl.
+
 ## Konfigurace
 
 `config.php` (vzor v [`config.example.php`](config.example.php)), každou volbu jde přepsat proměnnou prostředí
 `ACCOUNTANT_<NÁZEV>` (např. `ACCOUNTANT_FILES_ENABLED=0`). Volby jsou stejné jako u Python serveru:
 `name`, `mode`, `registration`, `data_dir`, `trust_proxy`, `max_upload_mb`, **`files_enabled`**,
-`default_quota_mb`, `tombstone_days`, `access_ttl_s`, `refresh_ttl_days`, `web_dir`.
+`default_quota_mb`, `tombstone_days`, `access_ttl_s`, `refresh_ttl_days`, `web_dir`, `update_key`.
 
 `files_enabled = false` – server synchronizuje jen data, soubory (fotky účtenek, přílohy) nepřijme. Hodí se na
 hosting s malým místem. Aplikace i web uživateli při připojení ukážou, že soubory se nesynchronizují.

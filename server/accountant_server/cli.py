@@ -71,8 +71,9 @@ def verify(cfg: config.Config) -> int:
     return problems
 
 
-def serve(cfg: config.Config) -> None:
+def serve(cfg: config.Config) -> int:
     import uvicorn
+    from . import updater
     from .app import create_app
 
     local = cfg.host in ("127.0.0.1", "localhost", "::1")
@@ -89,9 +90,33 @@ def serve(cfg: config.Config) -> None:
             time.sleep(86400)
 
     threading.Thread(target=janitor, daemon=True).start()
-    uvicorn.run(create_app(cfg), host=cfg.host, port=cfg.port, proxy_headers=cfg.trust_proxy,
-                forwarded_allow_ips="*" if cfg.trust_proxy else None,
-                ssl_certfile=cfg.tls_cert or None, ssl_keyfile=cfg.tls_key or None, workers=1, log_level="info")
+    restarting = threading.Event()
+
+    def stop() -> None:
+        server.should_exit = True
+
+    def restart() -> None:
+        restarting.set()
+        stop()
+
+    supervised = updater.supervised()
+    server = uvicorn.Server(uvicorn.Config(
+        create_app(cfg, restart if supervised else None), host=cfg.host, port=cfg.port, proxy_headers=cfg.trust_proxy,
+        forwarded_allow_ips="*" if cfg.trust_proxy else None, timeout_graceful_shutdown=10,
+        ssl_certfile=cfg.tls_cert or None, ssl_keyfile=cfg.tls_key or None, workers=1, log_level="info"))
+
+    def ready() -> None:
+        while not server.started:
+            time.sleep(0.2)
+        updater.child_ready(cfg)
+
+    if supervised:
+        threading.Thread(target=ready, daemon=True).start()
+        updater.exit_with_parent(stop)
+    server.run()
+    if restarting.is_set():
+        return updater.RESTART
+    return 0 if server.started else 1
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -135,10 +160,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     cfg = config.load(a.config)
-    db.init(cfg)
     if a.cmd == "serve":
-        serve(cfg)
-        return 0
+        from . import updater
+        if cfg.update_key.strip() and not updater.supervised():
+            return updater.supervise(cfg, sys.argv[1:] if argv is None else argv)
+        db.init(cfg)
+        return serve(cfg)
+    db.init(cfg)
     if a.cmd == "verify":
         return 1 if verify(cfg) else 0
     if a.cmd == "purge":

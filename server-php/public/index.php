@@ -4,6 +4,7 @@ declare(strict_types=1);
 // Vstupní bod: všechny požadavky sem posílá .htaccess (Apache) nebo try_files (nginx), lokálně `php -S`.
 require __DIR__ . '/../src/Util.php';
 require __DIR__ . '/../src/Config.php';
+require __DIR__ . '/../src/Updater.php';
 require __DIR__ . '/../src/App.php';
 
 $path = rawurldecode(parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/');

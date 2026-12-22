@@ -9,11 +9,12 @@ import re
 import sqlite3
 import threading
 
+from fastapi.concurrency import run_in_threadpool
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
-from . import __version__, crypto, db, security
+from . import __version__, crypto, db, security, updater
 from .config import Config
 
 CNB_URL = "https://www.cnb.cz/cs/financni-trhy/devizovy-trh/kurzy-devizoveho-trhu/kurzy-devizoveho-trhu/denni_kurz.txt"
@@ -126,6 +127,15 @@ class AdminSettings(BaseModel):
     files: bool | None = None       # nahrávání souborů (účtenky, přílohy)
 
 
+class UpdateInstall(BaseModel):
+    id: str                         # SHA-256 zkontrolovaného zipu
+    authKey: str
+
+
+class UpdateRollback(BaseModel):
+    authKey: str
+
+
 class InviteCreate(BaseModel):
     note: str = ""
     days: int = 14
@@ -150,7 +160,8 @@ def wrap_bytes(text: str | None, what: str) -> bytes:
     return raw
 
 
-def create_app(cfg: Config) -> FastAPI:
+def create_app(cfg: Config, restart=None) -> FastAPI:
+    """[restart] = jak server po aktualizaci spustit znovu (updater.supervise); None = aktualizace ze správy nejdou."""
     db.init(cfg)
     secret = cfg.secret()
     cfg.blob_path.mkdir(parents=True, exist_ok=True)
@@ -458,6 +469,47 @@ def create_app(cfg: Config) -> FastAPI:
         if body.files is not None:
             put("files", "1" if body.files else "0")
         return {"ok": True}
+
+    # Aktualizace serveru a webu podepsaným zipem (updater.py)
+    upd = updater.Updater(cfg, restart)
+
+    def update_call(fn, *args) -> dict:
+        try:
+            return fn(*args)
+        except updater.UpdateError as e:
+            raise ApiError(e.status, e.code, e.msg)
+
+    def confirm_password(user: sqlite3.Row, auth_key: str, req: Request) -> None:
+        """Ukradená relace nestačí: instalace mění program serveru, proto znovu heslo."""
+        if not login_ip.allow(client_ip(req)) or not login_email.allow(user["email"].lower()):
+            raise ApiError(429, "rate_limited")
+        ok = security.equal(security.sha256(b64(auth_key, 32, "authKey")), user["auth_hash"])
+        log(user["id"], req, ok, "update")
+        if not ok:
+            raise ApiError(403, "bad_password", "Heslo nesedí.")
+
+    @app.get("/v1/admin/update")
+    def update_status(user=Depends(admin)):
+        return update_call(upd.status)
+
+    @app.post("/v1/admin/update/check")
+    async def update_check(req: Request, user=Depends(admin)):
+        data = bytearray()
+        async for chunk in req.stream():
+            data += chunk
+            if len(data) > updater.MAX_ZIP:
+                raise ApiError(413, "too_large", "Balík je moc velký.")
+        return await run_in_threadpool(update_call, upd.stage, bytes(data))
+
+    @app.post("/v1/admin/update/install")
+    def update_install(body: UpdateInstall, req: Request, user=Depends(admin)):
+        confirm_password(user, body.authKey, req)
+        return update_call(upd.install, body.id)
+
+    @app.post("/v1/admin/update/rollback")
+    def update_rollback(body: UpdateRollback, req: Request, user=Depends(admin)):
+        confirm_password(user, body.authKey, req)
+        return update_call(upd.rollback)
 
     @app.get("/v1/admin/invites")
     def admin_invites(user=Depends(admin)):

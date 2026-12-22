@@ -8,6 +8,8 @@ import tomllib
 from dataclasses import dataclass, field, fields
 
 MODES = ("single", "multi")
+# Veřejný klíč vydavatele pro aktualizace ze Správy serveru (updater.py, scripts/pack_server.py)
+UPDATE_KEY = "jgYPzxgBfbf4m+QVIyWJleT82cISTY1wyz+9fscMYow="
 REGISTRATION = ("open", "invite", "closed")
 
 
@@ -31,6 +33,7 @@ class Config:
     access_ttl_s: int = 3600
     refresh_ttl_days: int = 90
     tombstone_days: int = 90
+    update_key: str = UPDATE_KEY         # čí balíky jde nainstalovat ze správy; "" = aktualizace ze správy vypnuté
 
     @property
     def data_path(self) -> pathlib.Path:
@@ -107,4 +110,6 @@ max_upload_mb = 25
 files_enabled = true
 default_quota_mb = 2048
 web_clients = ["web"]
+# aktualizace zipem ze Správy serveru: "" = vypnout (jinak platí klíč vydavatele, viz README)
+# update_key = ""
 """

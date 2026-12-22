@@ -76,15 +76,27 @@ export class Session {
     Session.clear()
   }
 
+  /** Klíče ze současného hesla; ověří se rozbalením uloženého klíče trezoru. */
+  private checkPassword(password: string): C.PasswordKeys {
+    const kdf = JSON.parse(read('kdf')!)
+    const keys = C.derivePassword(password, C.unb64(kdf.salt), Number(kdf.ops), Number(kdf.mem))
+    try { C.unwrapKey(keys.kek, C.unb64(read('wrap')!), 'password', this.vault) } catch { throw new Error('Současné heslo nesedí.') }
+    return keys
+  }
+
+  /** Důkaz hesla pro server (potvrzení citlivé akce). */
+  async authKey(password: string): Promise<string> {
+    await C.init()
+    return C.b64(this.checkPassword(password).authKey)
+  }
+
   /**
    * Změna hesla (PUT /v1/account/password): staré heslo se ověří rozbalením uloženého klíče, klíč trezoru se zabalí
    * novým heslem. Hlavní klíč se nemění, data zůstanou; ostatní zařízení server odhlásí.
    */
   async changePassword(current: string, next: string) {
     await C.init()
-    const kdf = JSON.parse(read('kdf')!)
-    const cur = C.derivePassword(current, C.unb64(kdf.salt), Number(kdf.ops), Number(kdf.mem))
-    try { C.unwrapKey(cur.kek, C.unb64(read('wrap')!), 'password', this.vault) } catch { throw new Error('Současné heslo nesedí.') }
+    const cur = this.checkPassword(current)
     const salt = C.randomBytes(16)
     const keys = C.derivePassword(next, salt)
     const acc = await this.api.account()

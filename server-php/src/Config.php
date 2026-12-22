@@ -24,6 +24,7 @@ final class Config
     public int $access_ttl_s = 3600;
     public int $refresh_ttl_days = 90;
     public int $tombstone_days = 90;
+    public string $update_key = Updater::PUBLIC_KEY; // čí balíky jde nainstalovat ze správy; '' = vypnuto
 
     public static function load(): self
     {
