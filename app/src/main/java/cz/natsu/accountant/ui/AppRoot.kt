@@ -60,6 +60,11 @@ object Routes {
     const val CALENDAR = "calendar"
     const val PLANNED = "planned"
     const val RECEIPT_SEARCH = "receipt/search"
+    /** Jedna uložená účtenka podle cesty k fotce. */
+    fun receipt(file: String) = "$RECEIPT_SEARCH?file=${android.net.Uri.encode(file)}"
+    /** Hledání napříč aplikací. */
+    const val SEARCH = "search"
+    fun search(q: String) = "$SEARCH?q=${android.net.Uri.encode(q)}"
     const val BACKUP = "backup"
     const val NOTES = "notes"
     fun note(id: Long) = "note/$id"
@@ -72,6 +77,8 @@ object Routes {
     fun invoiceEdit(id: Long = 0, clientId: Long = 0) = "invoice/edit/$id?client=$clientId"
     fun invoicePreview(id: Long) = "invoice/preview/$id"
     const val INVOICE_SETTINGS = "invoices/settings"
+    /** [tab] = název záložky (SettingsTab). */
+    fun invoiceSettings(tab: String) = "$INVOICE_SETTINGS?tab=$tab"
     const val INVOICE_TEMPLATE_PREVIEW = "invoices/settings/preview"
     const val INVOICE_CLIENTS = "invoices/clients"
     fun clientEdit(id: Long = 0) = "invoices/client/edit/$id"
@@ -89,6 +96,8 @@ object Routes {
     fun bankImport(accountId: Long = 0) = "bank/import?account=$accountId"
     const val RATES = "rates"
     const val SETTINGS = "settings"
+    /** Nastavení odrolované na položku [focus] (klíče v SearchPlaces). */
+    fun settings(focus: String) = "$SETTINGS?focus=$focus"
     const val BANK_NOTICES = "settings/bank-notices"
     const val BANK_NOTICE_WORDS = "settings/bank-notices/words"
     const val SYNC = "sync"
@@ -152,7 +161,12 @@ fun AppRoot(openRoute: String? = null, onRouteOpened: () -> Unit = {}) {
             composable(Routes.PEOPLE) { PeopleScreen(nav) }
             composable(Routes.CALENDAR) { CalendarScreen(nav) }
             composable(Routes.PLANNED) { PlannedListScreen(nav) }
-            composable(Routes.RECEIPT_SEARCH) { cz.natsu.accountant.ui.screens.ReceiptSearchScreen(nav) }
+            composable("receipt/search?file={file}", listOf(navArgument("file") { type = NavType.StringType; defaultValue = "" })) {
+                cz.natsu.accountant.ui.screens.ReceiptSearchScreen(nav, it.arguments!!.getString("file").orEmpty())
+            }
+            composable("search?q={q}", listOf(navArgument("q") { type = NavType.StringType; defaultValue = "" })) {
+                cz.natsu.accountant.ui.screens.SearchScreen(nav, it.arguments!!.getString("q").orEmpty())
+            }
             composable(Routes.BACKUP) { BackupScreen(nav) }
             composable(Routes.NOTES) { NotesScreen(nav) }
             composable("note/{id}", listOf(navArgument("id") { type = NavType.LongType })) {
@@ -237,7 +251,9 @@ fun AppRoot(openRoute: String? = null, onRouteOpened: () -> Unit = {}) {
                 cz.natsu.accountant.ui.screens.InvoicePreviewScreen(nav, it.arguments!!.getLong("id"))
             }
             composable(Routes.INVOICE_TEMPLATE_PREVIEW) { cz.natsu.accountant.ui.screens.InvoiceTemplatePreviewScreen(nav) }
-            composable(Routes.INVOICE_SETTINGS) { cz.natsu.accountant.ui.screens.InvoiceSettingsScreen(nav) }
+            composable("invoices/settings?tab={tab}", listOf(navArgument("tab") { type = NavType.StringType; defaultValue = "" })) {
+                cz.natsu.accountant.ui.screens.InvoiceSettingsScreen(nav, it.arguments!!.getString("tab").orEmpty())
+            }
             composable(Routes.INVOICE_CLIENTS) { cz.natsu.accountant.ui.screens.InvoiceClientsScreen(nav) }
             composable("invoices/client/{id}", listOf(navArgument("id") { type = NavType.LongType })) {
                 cz.natsu.accountant.ui.screens.InvoiceClientDetailScreen(nav, it.arguments!!.getLong("id"))
@@ -264,7 +280,9 @@ fun AppRoot(openRoute: String? = null, onRouteOpened: () -> Unit = {}) {
             }
             composable(Routes.RATES) { RatesScreen(nav) }
             composable("rate/{code}") { RateDetailScreen(nav, it.arguments!!.getString("code")!!) }
-            composable(Routes.SETTINGS) { SettingsScreen(nav) }
+            composable("settings?focus={focus}", listOf(navArgument("focus") { type = NavType.StringType; defaultValue = "" })) {
+                SettingsScreen(nav, it.arguments!!.getString("focus").orEmpty())
+            }
             composable(Routes.BANK_NOTICES) { cz.natsu.accountant.ui.screens.BankNoticesSettingsScreen(nav) }
             composable(Routes.BANK_NOTICE_WORDS) { cz.natsu.accountant.ui.screens.BankNoticeWordsScreen(nav) }
             composable(Routes.SYNC) { cz.natsu.accountant.ui.screens.SyncAccountScreen(nav) }

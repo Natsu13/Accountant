@@ -13,7 +13,7 @@ class QuickActionsTest {
         val q = QuickActions().withTemplate(QuickTemplate(0, "Káva", amount = "65", icon = "cafe"), toolbar = true)
         assertEquals(q, QuickActions.parse(QuickActions.encode(q)))
         // nová šablona dostane id 1 a tlačítko před „Upravit“ / „Více“
-        assertEquals(listOf("convert", "notes", "tpl:1", "edit", "more"), q.slots.map { it.key })
+        assertEquals(listOf("search", "convert", "notes", "tpl:1", "edit", "more"), q.slots.map { it.key })
     }
 
     @Test fun normalizedDropsUnknownAndKeepsRequired() {

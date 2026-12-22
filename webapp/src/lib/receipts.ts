@@ -1,5 +1,6 @@
 // Hledání účtenky podle kódu (ReceiptStore.findByCode): aplikace ukládá vedle fotky <název>.json (ReceiptMeta) s kódem;
 // soubory se synchronizují, web je stáhne a dešifruje.
+import { K } from './shared'
 import type { Vault } from './vault.svelte'
 
 export interface ReceiptMeta {
@@ -9,14 +10,12 @@ export interface ReceiptMeta {
 }
 export interface ReceiptHit { image: string; meta: ReceiptMeta }
 
-const clean = (s: string) => s.replace(/\s+/g, '')
-
 /** Shoda celá, nebo u kódů od 6 znaků jeden obsahuje druhý (čtečka občas vynechá číslici na kraji). */
-export function codeMatches(stored: string, query: string): boolean {
-  const v = clean(stored), q = clean(query)
-  if (!v || !q) return false
-  return v.toLowerCase() === q.toLowerCase() || (Math.min(v.length, q.length) >= 6 && (v.includes(q) || q.includes(v)))
-}
+export const codeMatches = (stored: string, query: string): boolean => K.receiptCodeMatches(stored, query)
+
+/** Účtenky pro hledání v celé aplikaci (WebModel.search). */
+export const searchReceipts = (list: ReceiptHit[]): string => JSON.stringify(list.map(({ image, meta }) => ({
+  image, shop: meta.shop ?? '', total: String(meta.total ?? ''), code: meta.code?.value ?? '', items: (meta.items ?? []).map((i) => i.name) })))
 
 const cache = new Map<string, ReceiptMeta | null>() // klíč: název + fid (změněný soubor se načte znovu)
 

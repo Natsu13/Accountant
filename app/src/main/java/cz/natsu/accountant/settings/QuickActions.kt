@@ -62,7 +62,7 @@ data class QuickActions(
 
     companion object {
         const val TPL = "tpl:"
-        val DEFAULT_SLOTS = listOf(ToolbarSlot("convert"), ToolbarSlot("notes"), ToolbarSlot("edit"), ToolbarSlot("more"))
+        val DEFAULT_SLOTS = listOf(ToolbarSlot("search"), ToolbarSlot("convert"), ToolbarSlot("notes"), ToolbarSlot("edit"), ToolbarSlot("more"))
         private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
         fun parse(s: String): QuickActions =

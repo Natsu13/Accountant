@@ -22,6 +22,9 @@ const PAGES: Page[] = [
   { path: '/lide', label: 'Lidé', icon: 'M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6m-8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6m0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5C15 14.17 10.33 13 8 13m8 0c-.29 0-.62.02-.97.05C16.19 13.89 17 15.02 17 16.5V19h6v-2.5c0-2.33-4.67-3.5-7-3.5' },
 ]
 
+/** Všechny stránky menu (bez Nastavení). */
+export const allPages: readonly Page[] = PAGES
+
 /** Je [path] v menu ta, na které uživatel je (i na jejích podstránkách)? [page] = první část adresy. */
 export const isOn = (page: string, path: string) => ('/' + page) === path || (path === '/ucty' && (page === 'typy' || page === 'import-banky')) || (path === '/kalendar' && page === 'vyhled') || (path === '/plany' && page === 'predplatne') || (path === '/pohyby' && page === 'uctenka') || (path === '/faktury' && (page === 'odberatele' || page === 'faktury-nastaveni')) || (path === '/nastaveni' && (page === 'synchronizace' || page === 'kurzy' || page === 'sprava')) || (path === '/' && page === '')
 

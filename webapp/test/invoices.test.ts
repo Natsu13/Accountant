@@ -187,3 +187,29 @@ describe('fakturační dlaždice přehledu', () => {
     expect(t('INV_RECENT').rows.map((r: { uid: string }) => r.uid)).toEqual(['I2', 'I1'])
   })
 })
+
+describe('hledání napříč aplikací', () => {
+  it('najde sekci i nastavení, názvy mají přednost', async () => {
+    const places = await import('../src/lib/places')
+    const pages = [{ path: '/rozpocty', label: 'Rozpočty', icon: '' }]
+    const findPlaces = (q: string, admin: boolean) => places.findPlaces(q, admin, pages)
+    expect(findPlaces('oddelov', false).map((p) => p.path)).toEqual(['/nastaveni/oddelovac'])
+    expect(findPlaces('rozpoc', false).map((p) => p.path)).toEqual(['/rozpocty', '/nastaveni/rozpocet'])
+    expect(findPlaces('pozvan', false)).toEqual([])
+    expect(findPlaces('pozvan', true).map((p) => p.path)).toEqual(['/sprava/pozvanky'])
+    expect(findPlaces('', true)).toEqual([])
+  })
+  it('najde fakturu podle položky a odběratele podle IČ', async () => {
+    const { WebModel } = await import('../src/lib/shared')
+    const m = new WebModel(JSON.stringify(records))
+    const find = (q: string) => JSON.parse(m.search(q, 5, true)) as { group: string; count: number; hits: { uid: string; amount: string | null }[] }[]
+    const inv = find('ALZA 8 500')
+    expect(inv.map((g) => [g.group, g.count, g.hits[0].uid])).toEqual([['INVOICE', 1, 'I1']])
+    expect(inv[0].hits[0].amount?.replace(/\s/g, ' ')).toBe('8 500,00 Kč')
+    expect(find('27082440').map((g) => g.group)).toEqual(['INVOICE', 'CLIENT'])
+    expect(find('neexistuje')).toEqual([])
+    const rc = JSON.stringify([{ image: 'u1.jpg', shop: 'Lidl', total: '99.90', code: '9876543210', items: ['Rohlík'] }])
+    m.setSearchReceipts(rc)
+    expect(find('98765432101').map((g) => [g.group, g.hits[0].uid])).toEqual([['RECEIPT', 'u1.jpg']])
+  })
+})

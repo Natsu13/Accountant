@@ -63,24 +63,17 @@ import cz.natsu.accountant.ui.rememberFinance
 import cz.natsu.accountant.ui.rememberSettings
 import kotlinx.coroutines.launch
 
-/**
- * Najít účtenku podle kódu, který je na ní vytištěný (čárový / QR): vyfotit kód, vybrat obrázek
- * nebo kód napsat. Ukáže, kde je fotka uložená, u kterých plateb a dluhů je a její položky.
- */
+/** Čtení kódu z papírové účtenky: vyfocením nebo z obrázku. */
+class ReceiptCodeScan(val busy: Boolean, val message: String?, val takePhoto: () -> Unit, val pickImage: () -> Unit)
+
+/** [onCode] dostane přečtený kód; z více kódů ten, ke kterému existuje uložená účtenka. */
 @Composable
-fun ReceiptSearchScreen(nav: NavController) {
+fun rememberReceiptCodeScan(onCode: (String) -> Unit): ReceiptCodeScan {
     val context = LocalContext.current
     val store = LocalContainer.current.receipts
-    val fin = rememberFinance()
     val scope = rememberCoroutineScope()
-    var query by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
-    var results by remember { mutableStateOf<List<Pair<String, ReceiptMeta>>?>(null) }
-
-    LaunchedEffect(query) {
-        results = if (query.isBlank()) null else store.findByCode(query)
-    }
 
     fun handle(uri: Uri) {
         busy = true
@@ -89,10 +82,7 @@ fun ReceiptSearchScreen(nav: NavController) {
             try {
                 val codes = store.readCodes(uri)
                 if (codes.isEmpty()) message = "Na obrázku se nenašel žádný kód. Vyfoť ho zblízka a ostře."
-                else {
-                    // Z více kódů ten, ke kterému existuje účtenka
-                    query = codes.firstOrNull { store.findByCode(it).isNotEmpty() } ?: codes.first()
-                }
+                else onCode(codes.firstOrNull { store.findByCode(it).isNotEmpty() } ?: codes.first())
             } catch (e: Exception) {
                 message = "Nepovedlo se: ${e.message}"
             }
@@ -103,26 +93,46 @@ fun ReceiptSearchScreen(nav: NavController) {
     val cameraUri = remember { FileProvider.getUriForFile(context, context.packageName + ".files", store.cameraFile()) }
     val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) handle(cameraUri) }
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let { handle(it) } }
+    return ReceiptCodeScan(busy, message, { takePicture.launch(cameraUri) },
+        { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
+}
 
-    AppScaffold(title = "Najít účtenku", onBack = { nav.popBackStack() }) { padding ->
+/**
+ * Najít účtenku podle kódu, který je na ní vytištěný (čárový / QR): vyfotit kód, vybrat obrázek
+ * nebo kód napsat. Ukáže, kde je fotka uložená, u kterých plateb a dluhů je a její položky.
+ * [file] = cesta k fotce: ukáže rovnou tuhle účtenku (z hledání v celé aplikaci).
+ */
+@Composable
+fun ReceiptSearchScreen(nav: NavController, file: String = "") {
+    val store = LocalContainer.current.receipts
+    val fin = rememberFinance()
+    var query by rememberSaveable { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<Pair<String, ReceiptMeta>>?>(null) }
+    val scan = rememberReceiptCodeScan { query = it }
+
+    LaunchedEffect(query, file) {
+        results = if (file.isNotEmpty()) store.all().filter { it.first == file } else if (query.isBlank()) null else store.findByCode(query)
+    }
+
+    AppScaffold(title = if (file.isNotEmpty()) "Účtenka" else "Najít účtenku", onBack = { nav.popBackStack() }) { padding ->
         LazyColumn(
             Modifier.padding(padding).imePadding(),
             contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (file.isEmpty()) {
             item {
                 Text("Vyfoť čárový nebo QR kód z papírové účtenky (nebo vyber obrázek) a najde se uložená fotka, " +
                     "platby a dluhy, ke kterým patří.", style = MaterialTheme.typography.bodyMedium)
             }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(enabled = !busy, onClick = { takePicture.launch(cameraUri) }, modifier = Modifier.weight(1f)) {
+                    OutlinedButton(enabled = !scan.busy, onClick = scan.takePhoto, modifier = Modifier.weight(1f)) {
                         Icon(Icons.Default.PhotoCamera, null); Spacer(Modifier.width(6.dp)); Text("Vyfotit kód")
                     }
-                    OutlinedButton(
-                        enabled = !busy, modifier = Modifier.weight(1f),
-                        onClick = { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                    ) { Icon(Icons.Default.PhotoLibrary, null); Spacer(Modifier.width(6.dp)); Text("Z obrázku") }
+                    OutlinedButton(enabled = !scan.busy, onClick = scan.pickImage, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Default.PhotoLibrary, null); Spacer(Modifier.width(6.dp)); Text("Z obrázku")
+                    }
                 }
             }
             item {
@@ -133,11 +143,13 @@ fun ReceiptSearchScreen(nav: NavController) {
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            if (busy) item { Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(); Text("  Hledám kód…") } }
-            message?.let { m -> item { Text(m, color = MaterialTheme.colorScheme.error) } }
+            if (scan.busy) item { Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(); Text("  Hledám kód…") } }
+            scan.message?.let { m -> item { Text(m, color = MaterialTheme.colorScheme.error) } }
+            }
             results?.let { list ->
                 if (list.isEmpty()) item {
-                    Text("Účtenka s tímhle kódem není uložená. (Kód se ukládá při čtení účtenky – starší účtenky " +
+                    if (file.isNotEmpty()) Text("Fotka účtenky už v telefonu není.")
+                    else Text("Účtenka s tímhle kódem není uložená. (Kód se ukládá při čtení účtenky – starší účtenky " +
                         "ho mít nemusí, pomůže u nich „Přečíst znovu“.)")
                 }
                 items(list, key = { it.first }) { (path, meta) -> ReceiptResult(nav, fin, path, meta) }

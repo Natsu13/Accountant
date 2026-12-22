@@ -25,6 +25,7 @@
   import BankImport from './screens/BankImport.svelte'
   import Sync from './screens/Sync.svelte'
   import Rates from './screens/Rates.svelte'
+  import Search from './screens/Search.svelte'
   import ReceiptSearch from './screens/ReceiptSearch.svelte'
   import Admin from './screens/Admin.svelte'
   import Invoices from './screens/Invoices.svelte'
@@ -46,7 +47,14 @@
   $effect(() => { const t = setInterval(() => (now = Date.now()), 1000); return () => clearInterval(t) })
   let v = $derived(app.vault)
   let syncTitle = $derived(v?.syncing ? 'Synchronizuji…' : v?.lastError ? `Chyba synchronizace: ${v.lastError}` : v?.lastSync ? `Synchronizováno ${formatDateTime(v.lastSync)} – synchronizovat` : 'Synchronizovat')
+  // Ctrl+K odkudkoliv otevře hledání
+  function hotkey(e: KeyboardEvent) {
+    if (!app.session || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'k') return
+    e.preventDefault(); go('/hledat')
+  }
 </script>
+
+<svelte:window onkeydown={hotkey} />
 
 {#if !app.session && app.locked}
   <Unlock />
@@ -65,6 +73,7 @@
           {#if v && v.pending > 0} · neodesláno {v.pending}{/if}
           {#if v && v.conflictLog.length} · <span class="err">konflikty {v.conflictLog.length}</span>{/if}
         </a>
+        <a class="icon-btn searchbtn" class:on={page === 'hledat'} href="#/hledat" title="Hledat (Ctrl+K)" aria-label="Hledat"><Icon name="search" size={20} /></a>
         <button class="icon-btn syncbtn" title={syncTitle} onclick={() => v?.sync()} aria-label={syncTitle}>
           <span class:spin={v?.syncing}><Icon name="sync" size={20} /></span>
           {#if !v?.syncing && v?.lastError}<span class="age bad" aria-hidden="true">✕</span>
@@ -121,6 +130,8 @@
         {:else if page === 'sprava'}
           {#if app.isAdmin}<Admin tab={(['uzivatele', 'pozvanky', 'prihlaseni'] as const).find((t) => t === app.route.split('/')[2]) ?? 'prehled'} />
           {:else}<p class="muted">Správa serveru je jen pro správce.</p>{/if}
+        {:else if page === 'hledat'}
+          <Search />
         {:else if page === 'uctenka'}
           <ReceiptSearch />
         {:else if page === 'kurzy'}
@@ -151,10 +162,11 @@
     .status .email { display: none; }
     .status .hb { padding: 7px 8px; } .status .hb span { display: none; }
     .status .statuslink { display: none; }
-    .status .syncbtn { margin-left: auto; }
+    .status .searchbtn { margin-left: auto; }
     .status .age { display: block; }
   }
   .syncbtn { position: relative; }
+  .searchbtn { color: inherit; } .searchbtn.on { color: var(--primary); }
   .age { display: none; position: absolute; right: -2px; bottom: 0; min-width: 16px; padding: 0 4px; border-radius: 8px;
     font-size: .62rem; font-weight: 700; line-height: 15px; text-align: center; white-space: nowrap;
     background: var(--surface-3); color: var(--text); pointer-events: none; }

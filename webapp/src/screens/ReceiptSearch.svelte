@@ -6,6 +6,8 @@
   import { canReadCodes, codeMatches, readCodes, receiptIndex, type ReceiptHit } from '../lib/receipts'
   import { formatMoney } from '../lib/money'
 
+  // /uctenka/<fotka> = rovnou jedna účtenka (z hledání v celé aplikaci)
+  let file = $derived(decodeURIComponent(app.route.split('/')[2] ?? ''))
   let fin = $derived(app.fin!)
   let comma = $derived(app.settings!.decimalComma)
   let query = $state(sessionStorage.getItem('rcpt.q') ?? '')
@@ -19,7 +21,7 @@
     receiptIndex(app.vault!, (d, n) => (loading = `Načítám uložené účtenky ${d}/${n}`))
       .then((x) => (index = x)).catch((e) => (message = 'Účtenky nejde načíst: ' + (e as Error).message)).finally(() => (loading = null))
   })
-  let results = $derived(index && query.trim() ? index.filter((h) => h.meta.code?.value && codeMatches(h.meta.code.value, query)) : null)
+  let results = $derived(index && file ? index.filter((h) => h.image === file) : index && query.trim() ? index.filter((h) => h.meta.code?.value && codeMatches(h.meta.code.value, query)) : null)
   let withCode = $derived(index?.filter((h) => h.meta.code?.value).length ?? 0)
 
   let scanning = $state(false)
@@ -48,7 +50,8 @@
 </script>
 
 <div class="col page">
-  <div class="row"><button class="icon-btn" aria-label="Zpět" onclick={() => go('/pohyby')}><Icon name="back" /></button><h1 class="grow">Najít účtenku</h1></div>
+  <div class="row"><button class="icon-btn" aria-label="Zpět" onclick={() => go(file ? '/hledat' : '/pohyby')}><Icon name="back" /></button><h1 class="grow">{file ? 'Účtenka' : 'Najít účtenku'}</h1></div>
+  {#if !file}
   <p class="muted">Napiš nebo vyfoť čárový či QR kód z papírové účtenky a najde se uložená fotka, platby a dluhy, ke kterým patří.</p>
   <div class="row wrap">
     <input class="input grow" placeholder="Kód z účtenky" bind:value={query} inputmode="text" autocomplete="off" />
@@ -57,11 +60,12 @@
         <input type="file" accept="image/*" capture="environment" hidden onchange={(e) => { scan(e.currentTarget.files?.[0]); e.currentTarget.value = '' }} /></label>
     {/if}
   </div>
-  {#if loading}<p class="small muted">{loading}</p>{:else if index}<p class="small muted">Uložených účtenek s kódem: {withCode}{#if !canReadCodes()}{' '}· čtení kódu z fotky tenhle prohlížeč neumí (funguje v Chrome na Androidu a macOS){/if}</p>{/if}
+  {/if}
+  {#if loading}<p class="small muted">{loading}</p>{:else if index && !file}<p class="small muted">Uložených účtenek s kódem: {withCode}{#if !canReadCodes()}{' '}· čtení kódu z fotky tenhle prohlížeč neumí (funguje v Chrome na Androidu a macOS){/if}</p>{/if}
   {#if message}<p class="err">{message}</p>{/if}
 
   {#if results && !results.length && !loading}
-    <p>Účtenka s tímhle kódem není uložená. (Kód se ukládá při čtení účtenky v telefonu – starší účtenky ho mít nemusí, pomůže u nich „Přečíst znovu“.)</p>
+    <p>{#if file}Fotka účtenky tu už není.{:else}Účtenka s tímhle kódem není uložená. (Kód se ukládá při čtení účtenky v telefonu – starší účtenky ho mít nemusí, pomůže u nich „Přečíst znovu“.){/if}</p>
   {/if}
   {#each results ?? [] as h (h.image)}
     {@const txs = fin.txs.filter((t) => t.receiptImage === h.image)}

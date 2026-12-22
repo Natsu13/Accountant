@@ -45,6 +45,11 @@ private fun Value.js() = JsValue(amount.dPlain(), currency)
 
 @JsExport
 object Shared {
+    /** Shoda sekce nebo nastavení s hledáním: 0 = v názvu, 1 = v dalších slovech, −1 = nic. */
+    fun placeRank(label: String, keywords: String, query: String): Int = cz.natsu.accountant.data.GlobalSearch.placeRank(label, keywords, query) ?: -1
+
+    fun receiptCodeMatches(stored: String, query: String): Boolean = cz.natsu.accountant.data.GlobalSearch.receiptCodeMatches(stored, query)
+
     /** Pole pro částku (evaluateAmount v aplikaci). */
     fun evaluateAmount(expr: String, currency: String, ctx: JsCalcContext): JsAmount {
         if (expr.isBlank()) return JsAmount(null, null, null)

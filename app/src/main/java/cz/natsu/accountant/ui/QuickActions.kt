@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.ShowChart
@@ -93,6 +94,7 @@ import cz.natsu.accountant.ui.screens.categoryTree
  * [required] akce nejdou odebrat (nanejvýš schovat do nabídky ⋮), ať se k nim dá vždy dostat.
  */
 enum class QuickAction(val key: String, val label: String, val icon: ImageVector, val route: String?, val required: Boolean = false) {
+    SEARCH("search", "Hledat", Icons.Default.Search, Routes.SEARCH, required = true),
     CONVERT("convert", "Převod měn", Icons.Default.CurrencyExchange, null),
     NOTES("notes", "Poznámky", Icons.Default.Calculate, Routes.NOTES),
     EXPENSE("expense", "Nový výdaj", Icons.Default.RemoveCircleOutline, Routes.txEdit(kind = TxKind.EXPENSE.name)),

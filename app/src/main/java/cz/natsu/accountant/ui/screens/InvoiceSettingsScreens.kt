@@ -95,7 +95,7 @@ private enum class SettingsTab(val label: String, val icon: ImageVector) {
 
 /** Nastavení fakturace rozdělené do záložek; přepíná je plovoucí lišta dole. */
 @Composable
-fun InvoiceSettingsScreen(nav: NavController) {
+fun InvoiceSettingsScreen(nav: NavController, initialTab: String = "") {
     val dao = LocalContainer.current.db.invoices()
     val suppliers = remember(dao) { dao.observeSuppliers() }.collectAsStateWithLifecycle(null).value
     val fin = rememberFinance()
@@ -106,7 +106,7 @@ fun InvoiceSettingsScreen(nav: NavController) {
     AppScaffold(title = "Fakturace – nastavení", onBack = { nav.popBackStack() }) { padding ->
         if (suppliers == null) { Loading(); return@AppScaffold }
         val sup = suppliers.firstOrNull()
-        var tab by rememberSaveable { mutableStateOf(SettingsTab.SUPPLIER) }
+        var tab by rememberSaveable { mutableStateOf(SettingsTab.entries.firstOrNull { it.name == initialTab } ?: SettingsTab.SUPPLIER) }
         var editSeries by remember { mutableStateOf<InvoiceSeries?>(null) }
         var fieldsDialog by remember { mutableStateOf(false) }
         // Rozepsané údaje dodavatele sdílí záložky Dodavatel, Doklady a Upomínky; ukládá je jedno tlačítko.

@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Subscriptions
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Description
@@ -82,6 +83,7 @@ import cz.natsu.accountant.ui.Routes
 import cz.natsu.accountant.ui.SectionTitle
 import cz.natsu.accountant.ui.rememberRates
 import cz.natsu.accountant.ui.rememberSettings
+import cz.natsu.accountant.ui.searchTarget
 import cz.natsu.accountant.ui.findActivity
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
@@ -102,6 +104,7 @@ fun MoreScreen(nav: NavController) {
     AppScaffold(title = "Více", onBack = { nav.popBackStack() }) { padding ->
         Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             SyncNowItem(nav)
+            MoreItem("Hledat", "Pohyby, položky účtenek, plány, faktury, poznámky, lidé – vše najednou", Icons.Default.Search) { nav.navigate(Routes.SEARCH) }
             SectionTitle("Plánování")
             MoreItem("Plánované pohyby", "Platby, příjmy a převody – opakované i jednorázové, výjimky, potvrzování", Icons.Default.EventRepeat) {
                 nav.navigate(Routes.PLANNED)
@@ -270,7 +273,7 @@ fun RatesScreen(nav: NavController) {
 }
 
 @Composable
-fun SettingsScreen(nav: NavController) {
+fun SettingsScreen(nav: NavController, focus: String = "") {
     val container = LocalContainer.current
     val s = rememberSettings()
     val rates = rememberRates()
@@ -292,13 +295,13 @@ fun SettingsScreen(nav: NavController) {
             }
             Dropdown(
                 "Výchozí měna", currencies, s.defaultCurrency, { "$it (${Currencies.symbol(it)})" },
-                { c -> container.settings.update { it.copy(defaultCurrency = c) } }, Modifier.fillMaxWidth(),
+                { c -> container.settings.update { it.copy(defaultCurrency = c) } }, Modifier.fillMaxWidth().searchTarget("currency", focus),
             )
             Text(
                 "Do výchozí měny se přepočítávají přehledy. Nový účet ji dostane předvyplněnou.",
                 style = MaterialTheme.typography.bodySmall,
             )
-            Text("Vzhled", style = MaterialTheme.typography.titleSmall)
+            Text("Vzhled", Modifier.fillMaxWidth().searchTarget("theme", focus), style = MaterialTheme.typography.titleSmall)
             cz.natsu.accountant.settings.ThemeMode.entries.forEach { mode ->
                 Row(
                     Modifier.fillMaxWidth().selectable(s.theme == mode) { container.settings.update { it.copy(theme = mode) } },
@@ -308,11 +311,11 @@ fun SettingsScreen(nav: NavController) {
                     Text(mode.label, Modifier.padding(start = 8.dp))
                 }
             }
-            if (android.os.Build.VERSION.SDK_INT >= 31) Row(verticalAlignment = Alignment.CenterVertically) {
+            if (android.os.Build.VERSION.SDK_INT >= 31) Row(Modifier.searchTarget("wallpaper", focus), verticalAlignment = Alignment.CenterVertically) {
                 Text("Barvy podle tapety", Modifier.weight(1f))
                 Switch(s.dynamicColor, { v -> container.settings.update { it.copy(dynamicColor = v) } })
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.searchTarget("calc", focus), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Plovoucí kalkulačka")
                     Text("Tlačítko na všech obrazovkách (dá se přetáhnout). Umí výpočty, měny, @id i \$součty.",
@@ -320,8 +323,8 @@ fun SettingsScreen(nav: NavController) {
                 }
                 Switch(s.floatingCalc, { v -> container.settings.update { it.copy(floatingCalc = v) } })
             }
-            AppIconPicker(s.appIcon) { key -> container.settings.update { it.copy(appIcon = key) } }
-            Text("Desetinný oddělovač", style = MaterialTheme.typography.titleSmall)
+            Column(Modifier.searchTarget("icon", focus)) { AppIconPicker(s.appIcon) { key -> container.settings.update { it.copy(appIcon = key) } } }
+            Text("Desetinný oddělovač", Modifier.fillMaxWidth().searchTarget("decimal", focus), style = MaterialTheme.typography.titleSmall)
             val options = listOf(
                 DecimalMode.SYSTEM to "Podle telefonu ($systemSep)",
                 DecimalMode.COMMA to "Čárka (12,50)",
@@ -342,7 +345,7 @@ fun SettingsScreen(nav: NavController) {
                 "Tečka funguje jako desetinná vždy. Při desetinné čárce odděluj argumenty funkcí středníkem: round(x; 2).",
                 style = MaterialTheme.typography.bodySmall,
             )
-            Text("Upozornění", style = MaterialTheme.typography.titleSmall)
+            Text("Upozornění", Modifier.fillMaxWidth().searchTarget("notifications", focus), style = MaterialTheme.typography.titleSmall)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Upozorňovat na plánované platby a příjmy", Modifier.weight(1f))
                 Switch(s.notifications, { v -> container.settings.update { it.copy(notifications = v) } })
@@ -353,7 +356,7 @@ fun SettingsScreen(nav: NavController) {
                 label = { Text("Výchozí počet dní předem") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
             )
-            Text("Rozpočty", style = MaterialTheme.typography.titleSmall)
+            Text("Rozpočty", Modifier.fillMaxWidth().searchTarget("budget", focus), style = MaterialTheme.typography.titleSmall)
             cz.natsu.accountant.ui.Dropdown(
                 "Rozpočtový měsíc začíná", (1..28).toList(), s.budgetStartDay,
                 { if (it == 1) "1. dne (kalendářní měsíc)" else "$it. dne v měsíci" },
@@ -361,14 +364,14 @@ fun SettingsScreen(nav: NavController) {
             )
             Text("Např. 15, když ti 15. chodí výplata: rozpočet pak běží od 15. do 14. dalšího měsíce.",
                 style = MaterialTheme.typography.bodySmall)
-            Text("Widget na ploše", style = MaterialTheme.typography.titleSmall)
+            Text("Widget na ploše", Modifier.fillMaxWidth().searchTarget("widget", focus), style = MaterialTheme.typography.titleSmall)
             cz.natsu.accountant.ui.AccountScopePicker(
                 cz.natsu.accountant.ui.AccountScope.decode(s.widgetAccounts),
                 { sc -> container.settings.update { it.copy(widgetAccounts = sc.encode()) } },
                 Modifier.fillMaxWidth(), label = "Účty ve widgetu",
             )
             Text("Widget ukáže součet těchto účtů a jejich nejbližší plánované pohyby.", style = MaterialTheme.typography.bodySmall)
-            Text("Zabezpečení", style = MaterialTheme.typography.titleSmall)
+            Text("Zabezpečení", Modifier.fillMaxWidth().searchTarget("lock", focus), style = MaterialTheme.typography.titleSmall)
             val context = LocalContext.current
             val lockAvailable = remember { cz.natsu.accountant.ui.AppLock.available(context) }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -388,7 +391,7 @@ fun SettingsScreen(nav: NavController) {
                     )
                 }, enabled = lockAvailable || s.appLock)
             }
-            Text("Barvy kalendáře – součet účtů v přehledu", style = MaterialTheme.typography.titleSmall)
+            Text("Barvy kalendáře – součet účtů v přehledu", Modifier.fillMaxWidth().searchTarget("calendar", focus), style = MaterialTheme.typography.titleSmall)
             var red by remember { mutableStateOf(s.totalRed?.let { Money.toInput(it, s.defaultCurrency, s.decimalComma) } ?: "") }
             var green by remember { mutableStateOf(s.totalGreen?.let { Money.toInput(it, s.defaultCurrency, s.decimalComma) } ?: "") }
             val ctx = rememberCalcContext()

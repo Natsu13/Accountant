@@ -19,7 +19,7 @@
 
   let fin = $derived(app.fin!)
   let comma = $derived(app.settings!.decimalComma)
-  let tab = $state<Tab>((sessionStorage.getItem('invset.tab') as Tab) || 'SUPPLIER')
+  let tab = $state<Tab>(TABS.find(([t]) => t === app.route.split('/')[2])?.[0] ?? ((sessionStorage.getItem('invset.tab') as Tab) || 'SUPPLIER'))
   $effect(() => sessionStorage.setItem('invset.tab', tab))
 
   // ---------- dodavatel (rozepsané údaje, ukládá jedno tlačítko) ----------

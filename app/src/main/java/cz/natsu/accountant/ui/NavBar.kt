@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -72,6 +73,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -83,11 +85,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -110,7 +114,7 @@ enum class NavSection(
     PLANNED("planned", "Plánované pohyby", "Plány", Icons.Default.EventRepeat, Routes.PLANNED, "Plánování"),
     BUDGETS("budgets", "Rozpočty", "Rozpočty", Icons.Default.Savings, Routes.BUDGETS, "Plánování"),
     GOALS("goals", "Spořicí cíle", "Cíle", Icons.Default.Flag, Routes.GOALS, "Plánování"),
-    RECURRING("recurring", "Opakované platby", "Opakované", Icons.Default.Search, Routes.RECURRING, "Plánování"),
+    RECURRING("recurring", "Opakované platby", "Opakované", Icons.Default.Autorenew, Routes.RECURRING, "Plánování"),
     SUBSCRIPTIONS("subscriptions", "Předplatné", "Předplatné", Icons.Default.Subscriptions, Routes.SUBSCRIPTIONS, "Plánování"),
     INVOICES("invoices", "Faktury", "Faktury", Icons.Default.Description, Routes.INVOICES, "Fakturace"),
     CLIENTS("clients", "Odběratelé", "Odběratelé", Icons.Default.Groups, Routes.INVOICE_CLIENTS, "Fakturace"),
@@ -120,6 +124,7 @@ enum class NavSection(
     REPORT("report", "Měsíční přehled", "Report", Icons.Default.Assessment, Routes.REPORT, "Přehledy"),
     MONTH_CLOSE("month_close", "Měsíční uzávěrka", "Uzávěrka", Icons.Default.TaskAlt, Routes.MONTH_CLOSE, "Přehledy"),
     PRICES("prices", "Ceny z účtenek", "Ceny", Icons.Default.ShoppingCart, Routes.PRICES, "Přehledy"),
+    SEARCH("search", "Hledat", "Hledat", Icons.Default.Search, Routes.SEARCH, "Nástroje"),
     NOTES("notes", "Poznámky", "Poznámky", Icons.Default.Calculate, Routes.NOTES, "Nástroje"),
     BANK_IMPORT("bank_import", "Import výpisu", "Import", Icons.Default.UploadFile, Routes.bankImport(), "Nástroje"),
     RATES("rates", "Kurzy měn", "Kurzy", Icons.Default.CurrencyExchange, Routes.RATES, "Nástroje"),
@@ -229,7 +234,10 @@ private fun MoreSheet(nav: NavController, pinned: List<NavSection>, current: Nav
                 if (q.isNotEmpty()) s.label.contains(q, true) || s.short.contains(q, true)
                 else s !in pinned
             }
-            if (shown.isEmpty()) Text("Nic nenalezeno", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (q.isNotEmpty()) TextButton(onClick = { close { nav.navigate(Routes.search(q)) } }, modifier = Modifier.padding(horizontal = 8.dp)) {
+                Icon(Icons.Default.Search, null, Modifier.size(18.dp)); Text(" Hledat „$q“ v pohybech, fakturách, poznámkách…")
+            }
+            if (shown.isEmpty()) Text("Žádná sekce", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             shown.groupBy { it.group }.forEach { (group, list) ->
                 SectionTitle(group)
                 list.chunked(4).forEach { row ->
@@ -249,21 +257,26 @@ private fun MoreSheet(nav: NavController, pinned: List<NavSection>, current: Nav
 }
 
 @Composable
-private fun Tile(s: NavSection, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun Tile(s: NavSection, selected: Boolean, modifier: Modifier, onClick: () -> Unit) = IconTile(s.label, s.icon, modifier,
+    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer, onClick = onClick)
+
+/** Dlaždice: ikona v zaobleném čtverci, pod ní název a případně [caption] menším písmem. */
+@Composable
+fun IconTile(
+    label: String, icon: ImageVector, modifier: Modifier, color: Color, caption: String? = null, size: Dp = 52.dp, onClick: () -> Unit,
+) {
     Column(
         modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(vertical = 10.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
-            modifier = Modifier.size(52.dp),
-        ) { Box(contentAlignment = Alignment.Center) { Icon(s.icon, null) } }
+        Surface(shape = RoundedCornerShape(16.dp), color = color, contentColor = contentColorFor(color), modifier = Modifier.size(size)) {
+            Box(contentAlignment = Alignment.Center) { Icon(icon, null) }
+        }
         Text(
-            s.label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, maxLines = 2,
+            label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, maxLines = 2,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp),
         )
+        if (caption != null) Text(caption, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
     }
 }
 

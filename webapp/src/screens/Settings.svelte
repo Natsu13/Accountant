@@ -11,6 +11,15 @@
   import DropZone from '../components/DropZone.svelte'
   import { APP_ICONS, applyTheme, themeMode, type ThemeMode } from '../lib/theme'
 
+  // #/nastaveni/<klíč> z hledání: odroluje na nastavení a na chvíli ho zvýrazní
+  $effect(() => {
+    const el = document.getElementById('set-' + app.route.split('/')[2])
+    if (!el) return
+    el.scrollIntoView({ block: 'center' }); el.classList.add('found')
+    const t = setTimeout(() => el.classList.remove('found'), 2000)
+    return () => { clearTimeout(t); el.classList.remove('found') }
+  })
+
   // --- vzhled: barva ikony se synchronizuje (telefon ji použije pro ikonu), světlý / tmavý režim jen tady
   let mode = $state<ThemeMode>(themeMode())
   function setMode(m: ThemeMode) { mode = m; localStorage.setItem('theme', m); applyTheme(app.settings!.appIcon, m) }
@@ -84,7 +93,7 @@
   <p class="muted small">Tato nastavení jsou společná pro web i aplikaci a synchronizují se.</p>
 
   <div class="section-title">Vzhled</div>
-  <div class="field"><span>Barva (ikona aplikace v telefonu a barvy webu)</span>
+  <div class="field" id="set-barva"><span>Barva (ikona aplikace v telefonu a barvy webu)</span>
     <div class="icons">
       {#each APP_ICONS as [key, name, color]}
         <button type="button" class="appicon" class:on={s.appIcon === key} title={name} aria-label={name} onclick={() => setSetting('appIcon', key)}
@@ -95,37 +104,37 @@
     </div>
     <span class="hint">{APP_ICONS.find((x) => x[0] === s.appIcon)?.[1]}{s.appIcon === 'DYNAMIC' ? ' – na webu modrá jako aplikace bez barev systému' : ''}. Telefon změní ikonu při dalším spuštění aplikace.</span>
   </div>
-  <div class="field"><span>Režim (jen tento prohlížeč)</span>
+  <div class="field" id="set-rezim"><span>Režim (jen tento prohlížeč)</span>
     <div class="seg">
       {#each [['system', 'Podle systému', 'auto'], ['light', 'Světlý', 'light'], ['dark', 'Tmavý', 'dark']] as [k, l, ic]}
         <button type="button" class:on={mode === k} onclick={() => setMode(k as ThemeMode)}><Icon name={ic as 'auto'} />{l}</button>
       {/each}
     </div>
   </div>
-  <div><button class="btn" onclick={() => (navUi.editing = true)}><Icon name="tune" />Upravit menu</button></div>
+  <div id="set-menu"><button class="btn" onclick={() => (navUi.editing = true)}><Icon name="tune" />Upravit menu</button></div>
 
   <div class="section-title">Peníze</div>
-  <Pick label="Výchozí měna" value={s.defaultCurrency} onchange={(v) => setSetting('defaultCurrency', v)} options={currencies.map((c) => ({ value: c, label: `${c} (${symbol(c)})` }))} />
-  <Pick label="Desetinný oddělovač" value={s.raw.decimalMode ?? 'SYSTEM'} onchange={(v) => setSetting('decimalMode', v)}
-    options={[{ value: 'SYSTEM', label: 'Podle systému' }, { value: 'COMMA', label: 'Čárka (12,50)' }, { value: 'DOT', label: 'Tečka (12.50)' }]} />
+  <div id="set-mena"><Pick label="Výchozí měna" value={s.defaultCurrency} onchange={(v) => setSetting('defaultCurrency', v)} options={currencies.map((c) => ({ value: c, label: `${c} (${symbol(c)})` }))} /></div>
+  <div id="set-oddelovac"><Pick label="Desetinný oddělovač" value={s.raw.decimalMode ?? 'SYSTEM'} onchange={(v) => setSetting('decimalMode', v)}
+    options={[{ value: 'SYSTEM', label: 'Podle systému' }, { value: 'COMMA', label: 'Čárka (12,50)' }, { value: 'DOT', label: 'Tečka (12.50)' }]} /></div>
 
-  <div class="section-title">Kurzy</div>
+  <div id="set-kurzy" class="section-title">Kurzy</div>
   <div><button class="btn" onclick={() => go('/kurzy')}><Icon name="showChart" />Kurzovní lístek a vývoj kurzů</button></div>
   <label class="switch"><input type="checkbox" checked={s.ratesPer100} onchange={(e) => setSetting('ratesPer100', String(e.currentTarget.checked))} />
     JPY, HUF… za 100 jednotek (jako na lístku ČNB)</label>
   <label class="switch"><input type="checkbox" checked={s.raw.autoRates === 'true'} onchange={(e) => setSetting('autoRates', String(e.currentTarget.checked))} />
     Aktualizovat kurzy automaticky (v aplikaci)</label>
 
-  <div class="section-title">Rozpočty</div>
+  <div id="set-rozpocet" class="section-title">Rozpočty</div>
   <label class="field"><span>Rozpočtový měsíc začíná dnem</span>
     <Pick value={String(s.budgetStartDay)} onchange={(v) => setSetting('budgetStartDay', v)} options={Array.from({ length: 28 }, (_, i) => ({ value: String(i + 1), label: `${i + 1}.` }))} />
     <span class="hint">Např. 15, když ti 15. chodí výplata: rozpočet pak běží od 15. do 14. dalšího měsíce.</span></label>
 
-  <div class="section-title">Plánované pohyby</div>
+  <div id="set-upozorneni" class="section-title">Plánované pohyby</div>
   <label class="field"><span>Upozornit dní předem (výchozí)</span>
     <input class="input" inputmode="numeric" value={String(s.reminderDays)} onchange={(e) => { const n = parseInt(e.currentTarget.value); if (n >= 0) setSetting('reminderDays', String(n)) }} /></label>
 
-  <div class="section-title">Barvy kalendáře – součet účtů</div>
+  <div id="set-kalendar" class="section-title">Barvy kalendáře – součet účtů</div>
   <AmountField bind:value={red} currency={s.defaultCurrency} label="Červená pod" hint="Prázdné = bez barev součtu" />
   <AmountField bind:value={green} currency={s.defaultCurrency} label="Zelená nad" hint="Mezi hranicemi přechod do oranžové" />
   <span class="muted small">Vlastní hranice jde nastavit i u každého účtu. Den se obarví podle nejhoršího z nich.</span>
@@ -145,18 +154,18 @@
   <div class="row wrap"><button class="btn" onclick={() => go('/synchronizace')}><Icon name="sync" />Stav a zařízení</button>
     <button class="btn" onclick={() => go('/synchronizace/zabezpeceni')}><Icon name="lock" />Zabezpečení a změna hesla</button></div>
 
-  <div class="section-title">Tento prohlížeč</div>
+  <div id="set-zamek" class="section-title">Tento prohlížeč</div>
   <label class="field"><span>Zamknout po nečinnosti</span>
     <Pick value={lockMinutes} onchange={(v) => (lockMinutes = v)} options={[{ value: '0', label: 'Nikdy' }, ...[1, 5, 15, 30, 60].map((m) => ({ value: String(m), label: `${m} min` }))]} />
     <span class="hint">Zamčený web zapomene klíč i data v paměti, odemkne se heslem. Platí jen pro tenhle prohlížeč.</span></label>
 
-  <div class="section-title">Export zálohy</div>
+  <div id="set-export" class="section-title">Export zálohy</div>
   <p class="muted small">ZIP se všemi daty a přílohami, stejný jako z aplikace – jde obnovit v telefonu (Více → Export a import) i tady na webu. Soubor není šifrovaný, ulož ho bezpečně.</p>
   <div class="row wrap"><button class="btn" disabled={!!exporting} onclick={runExport}><Icon name="download" />{exporting ?? 'Stáhnout zálohu'}</button>
     {#if exported}<span class="small inc">{exported}</span>{/if}</div>
   {#if exportErr}<p class="err">{exportErr}</p>{/if}
 
-  <div class="section-title">Import zálohy z aplikace</div>
+  <div id="set-import" class="section-title">Import zálohy z aplikace</div>
   <p class="muted small">ZIP z aplikace (Více → Export a import), nebo starší JSON. <b>Nahradí všechna data</b> – na webu i v telefonu po synchronizaci.</p>
   <DropZone accept=".zip,.json" label="Vybrat soubor zálohy" hint="ZIP nebo JSON" busy={!!importing} onfiles={([f]) => pick(f)} />
   {#if backup}
@@ -173,6 +182,8 @@
 </section>
 
 <style>
+  [id^="set-"] { border-radius: 8px; transition: background .4s, box-shadow .4s; }
+  :global(.found[id^="set-"]) { background: var(--primary-c); box-shadow: 0 0 0 6px var(--primary-c); }
   .icons { display: flex; flex-wrap: wrap; gap: 10px; }
   .appicon { width: 40px; height: 40px; border-radius: 12px; border: 0; cursor: pointer; color: #fff; display: grid; place-items: center;
     box-shadow: inset 0 0 0 1px #0002; transition: transform .12s, box-shadow .12s; }

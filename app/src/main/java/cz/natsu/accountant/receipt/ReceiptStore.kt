@@ -1,5 +1,6 @@
 package cz.natsu.accountant.receipt
 
+import cz.natsu.accountant.data.GlobalSearch
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -194,15 +195,15 @@ class ReceiptStore(private val context: Context) {
      * jeden obsahuje druhý – čtečka občas vynechá číslici na kraji). Nejnovější první.
      */
     suspend fun findByCode(code: String): List<Pair<String, ReceiptMeta>> = withContext(Dispatchers.IO) {
-        val q = code.filterNot { it.isWhitespace() }
-        if (q.isEmpty()) return@withContext emptyList()
+        if (code.isBlank()) return@withContext emptyList()
+        all().filter { (_, m) -> m.code?.value?.let { GlobalSearch.receiptCodeMatches(it, code) } == true }
+    }
+
+    /** Všechny přečtené účtenky (cesta k fotce a co se z ní přečetlo), nejnovější první. */
+    suspend fun all(): List<Pair<String, ReceiptMeta>> = withContext(Dispatchers.IO) {
         dir.listFiles { f -> f.isFile && f.name.endsWith(".jpg") }.orEmpty()
-            .sortedByDescending { it.lastModified() }
-            .mapNotNull { f -> ReceiptMetaFile.read(f.absolutePath)?.let { f.absolutePath to it } }
-            .filter { (_, m) ->
-                val v = m.code?.value?.filterNot { it.isWhitespace() } ?: return@filter false
-                v.equals(q, ignoreCase = true) || (minOf(v.length, q.length) >= 6 && (v.contains(q) || q.contains(v)))
-            }
+            .map { it to it.lastModified() }.sortedByDescending { it.second }
+            .mapNotNull { (f, _) -> ReceiptMetaFile.read(f.absolutePath)?.let { f.absolutePath to it } }
     }
 
     /** Uloží výřez kódu vedle fotky; vrací název souboru. */

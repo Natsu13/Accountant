@@ -20,6 +20,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 @JsExport
 class JsDebtSum(val sum: Double, val missing: Array<String>)
@@ -742,6 +744,34 @@ class WebModel(recordsJson: String) {
             }
         }).toString()
     }
+
+    // ---------- hledání ----------
+
+    /** Staví se až při prvním hledání. */
+    private val searchIndex by lazy {
+        GlobalSearch(fin, m.all("transaction_items"), m.all("notes"), m.all("invoices"), m.all("invoice_items"), m.all("invoice_clients"), m.all("goals"))
+    }
+
+    /** Přečtené účtenky pro hledání: JSON pole {image, shop, total, code, items}. */
+    fun setSearchReceipts(json: String) = searchIndex.setReceipts(Json.parseToJsonElement(json).jsonArray.map { it.jsonObject }.map { o ->
+        fun text(k: String) = o[k]?.jsonPrimitive?.contentOrNull.orEmpty()
+        SearchReceipt(text("image"), text("shop"), text("total"), text("code"), o["items"]?.jsonArray.orEmpty().map { it.jsonPrimitive.content })
+    })
+
+    /**
+     * Hledání napříč aplikací: JSON pole skupin {group, label, count, hits}; v každé skupině nejvýš [limit] nálezů.
+     */
+    fun search(query: String, limit: Int, decimalComma: Boolean): String = JsonArray(searchIndex.search(query, limit).map { r ->
+        buildJsonObject {
+            put("group", r.group.name); put("label", r.group.label); put("count", r.count)
+            put("hits", JsonArray(r.hits.map { h ->
+                buildJsonObject {
+                    put("uid", if (h.image != null) h.image else uid(h.id)); put("parentUid", uid(h.parentId)); put("title", h.title); put("subtitle", h.subtitle)
+                    put("snippet", h.snippet); put("sign", h.sign); put("amount", h.amount?.let { Money.format(it, h.currency, decimalComma) })
+                }
+            }))
+        }
+    }).toString()
 
     /** Den prvního záznamu (epoch day); -1 = nic. */
     fun netWorthFirstDay(): Int = NetWorth.firstDay(fin)?.toInt() ?: -1
