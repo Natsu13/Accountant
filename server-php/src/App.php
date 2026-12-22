@@ -12,7 +12,7 @@ use PDO;
  */
 final class App
 {
-    public const VERSION = '1.17';
+    public const VERSION = '1.18';
     public const API_VERSION = 1;
     private const UUID_RE = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/';
     private const FILE_ID_RE = '/^[0-9a-f]{64}$/';
@@ -294,6 +294,10 @@ final class App
             ['POST', '#^/v1/admin/update/check$#', 'updateCheck'],
             ['POST', '#^/v1/admin/update/install$#', 'updateInstall'],
             ['POST', '#^/v1/admin/update/rollback$#', 'updateRollback'],
+            ['POST', '#^/v1/admin/deploy-token$#', 'deployTokenCreate'],
+            ['DELETE', '#^/v1/admin/deploy-token$#', 'deployTokenDelete'],
+            ['GET', '#^/v1/deploy$#', 'deployStatus'],
+            ['POST', '#^/v1/deploy$#', 'deploy'],
             ['GET', '#^/v1/admin/invites$#', 'adminInvites'],
             ['POST', '#^/v1/admin/invites$#', 'adminInviteCreate'],
             ['DELETE', '#^/v1/admin/invites/(\d+)$#', 'adminInviteDelete'],
@@ -314,16 +318,23 @@ final class App
 
     // ---------- přihlášený uživatel ----------
 
-    /** @return array<string, mixed> */
-    private function auth(array $scopes = ['full']): array
+    /** Token z hlavičky Authorization, '' = chybí. */
+    private function bearer(): string
     {
         $h = $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '';
         if ($h === '' && function_exists('getallheaders')) {
             foreach (getallheaders() as $k => $val) if (strtolower((string)$k) === 'authorization') $h = (string)$val;
         }
-        if (stripos($h, 'bearer ') !== 0) throw new ApiError(401, 'unauthorized');
+        return stripos($h, 'bearer ') === 0 ? trim(substr($h, 7)) : '';
+    }
+
+    /** @return array<string, mixed> */
+    private function auth(array $scopes = ['full']): array
+    {
+        $token = $this->bearer();
+        if ($token === '') throw new ApiError(401, 'unauthorized');
         $row = $this->row('SELECT s.id AS session_id, s.scope, u.* FROM sessions s JOIN users u ON u.id = s.user_id '
-            . 'WHERE s.access_hash = ? AND s.access_exp > ?', [new Bin(Util::tokenHash(trim(substr($h, 7)))), time()]);
+            . 'WHERE s.access_hash = ? AND s.access_exp > ?', [new Bin(Util::tokenHash($token)), time()]);
         if ($row === null) throw new ApiError(401, 'unauthorized');
         if ($row['blocked']) throw new ApiError(403, 'blocked');
         if (!in_array($row['scope'], $scopes, true)) throw new ApiError(403, 'forbidden', 'relace pro obnovu smí jen změnit heslo');
@@ -1063,16 +1074,22 @@ final class App
     private function updateStatus(): array
     {
         $this->admin();
-        return (new Updater($this->cfg))->status();
+        $t = $this->deployToken();
+        return [...(new Updater($this->cfg))->status(), 'deploy' => $t ? ['created' => $t['created'], 'lastUsed' => $t['lastUsed']] : null];
     }
 
     private function updateCheck(): array
     {
         $this->admin();
+        return (new Updater($this->cfg))->stage($this->zipBody());
+    }
+
+    private function zipBody(): string
+    {
         $zip = (string)file_get_contents('php://input');
         if ($zip === '' && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0)
             throw new ApiError(413, 'too_large', 'Hosting tak velký soubor nepřijme (post_max_size = ' . ini_get('post_max_size') . ').');
-        return (new Updater($this->cfg))->stage($zip);
+        return $zip;
     }
 
     private function updateInstall(): array
@@ -1085,6 +1102,64 @@ final class App
     {
         $this->confirmPassword($this->admin());
         return (new Updater($this->cfg))->rollback();
+    }
+
+    // Token pro nasazení ze skriptu (scripts/pack_server.py deploy): umí jen zjistit verzi a nainstalovat podepsaný balík.
+    // Uložený je jen hash; platí, dokud je jeho autor správce.
+
+    /** @return array<string, mixed>|null */
+    private function deployToken(): ?array
+    {
+        $t = json_decode($this->setting('deployToken'), true);
+        return is_array($t) ? $t : null;
+    }
+
+    private function deployTokenCreate(): array
+    {
+        $u = $this->admin();
+        $this->confirmPassword($u);
+        $token = 'adt_' . Util::newToken();
+        $this->putSetting('deployToken', (string)json_encode(['hash' => bin2hex(Util::tokenHash($token)), 'user' => (int)$u['id'], 'created' => time(), 'lastUsed' => null]));
+        return ['token' => $token];
+    }
+
+    private function deployTokenDelete(): array
+    {
+        $this->admin();
+        $this->putSetting('deployToken', '');
+        return ['ok' => true];
+    }
+
+    /** @return array<string, mixed> */
+    private function deployer(): array
+    {
+        $t = $this->deployToken();
+        $given = $this->bearer();
+        if ($t && $given !== '' && hash_equals((string)$t['hash'], bin2hex(Util::tokenHash($given)))
+            && $this->one('SELECT 1 FROM users WHERE id = ? AND is_admin = 1 AND blocked = 0', [(int)$t['user']])) return $t;
+        if (!$this->allow('login:' . $this->clientIp(), 30, 60)) throw new ApiError(429, 'rate_limited');
+        throw new ApiError(401, 'unauthorized', 'Token pro nasazení neplatí.');
+    }
+
+    private function deployStatus(): array
+    {
+        $this->deployer();
+        return array_intersect_key((new Updater($this->cfg))->status(), array_flip(['target', 'version', 'problems', 'failed']));
+    }
+
+    private function deploy(): array
+    {
+        $t = $this->deployer();
+        $ok = false;
+        try {
+            $up = new Updater($this->cfg);
+            $out = $up->install((string)$up->stage($this->zipBody())['id']);
+            $ok = true;
+            return $out;
+        } finally {
+            $this->putSetting('deployToken', (string)json_encode([...$t, 'lastUsed' => time()]));
+            $this->log((int)$t['user'], $ok, 'deploy');
+        }
     }
 
     /** Ukradená relace nestačí: instalace mění program serveru, proto znovu heslo. @param array<string, mixed> $u */

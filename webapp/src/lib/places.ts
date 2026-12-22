@@ -47,6 +47,7 @@ const EXTRA: Place[] = [
 const ADMIN: Place[] = [
   setting('Správa serveru', '/sprava', 'settings', 'oznámení registrace kvóty'),
   setting('Aktualizace serveru', '/sprava', 'upload', 'správa nová verze webu zip nahrát'),
+  setting('Token pro nasazení', '/sprava', 'lock', 'správa aktualizace serveru skript automaticky'),
   setting('Uživatelé serveru', '/sprava/uzivatele', 'people', 'správa místo'),
   setting('Pozvánky', '/sprava/pozvanky', 'personAdd', 'správa registrace'),
 ]

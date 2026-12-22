@@ -15,7 +15,7 @@ HERE = Path(__file__).resolve()
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE.parents[2] / "server/tests"))
 from test_php import PHP, PHP_ARGS, free_port  # noqa: E402
-from test_update import check, edit, keys  # noqa: E402,F401
+from test_update import check, deploy_checks, edit, keys, run_deploy  # noqa: E402,F401
 import pack_server  # noqa: E402
 from accountant_server import crypto  # noqa: E402
 from accountant_server import __version__ as BASE  # noqa: E402
@@ -75,7 +75,7 @@ def install(c, a, t, data):
 def test_install_and_rollback(srv, keys):
     root, c, a, t = srv
     st = c.get("/v1/admin/update", headers=t).json()
-    assert st == {"target": "php", "version": BASE, "problems": [], "previous": None, "failed": None}
+    assert st == {"target": "php", "version": BASE, "problems": [], "previous": None, "failed": None, "deploy": None}
     config = (root / "config.php").read_bytes()
     (root / "public/moje.txt").write_text("vlastni soubor")
 
@@ -147,3 +147,13 @@ def test_failed_write_keeps_old_version(srv, keys):
     assert r.status_code == 500 and r.json()["error"] == "write_failed"
     assert version(c) == BASE and c.get("/").text == "web puvodni"
     assert before == {p: p.read_bytes() for d in ("src", "public") for p in (root / d).rglob("*") if p.is_file()}
+
+
+def test_deploy_token(srv, keys, tmp_path, monkeypatch, capsys):
+    _, c, a, t = srv
+    pack_server.keygen(tmp_path / "foreign")
+    tok = deploy_checks(c, a, t, pack(keys), pack_server.package("php", "99.0", files(), tmp_path / "foreign"))
+    run_deploy(tmp_path, monkeypatch, str(c.base_url).rstrip("/"), tok, "web", pack(keys))
+    assert "hotovo, běží 99.0" in capsys.readouterr().out and version(c) == "99.0"
+    kinds = [(x["kind"], x["ok"]) for x in c.get("/v1/admin/logins", headers=t).json()["logins"]]
+    assert ("deploy", 0) in kinds and ("deploy", 1) in kinds

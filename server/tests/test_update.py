@@ -234,3 +234,81 @@ def test_live_child_ends_with_supervisor(live):
             return
         time.sleep(0.2)
     raise AssertionError("server běží dál i bez dohledu")
+
+
+# ---------- token pro nasazení ----------
+
+def deploy_checks(c, a, t, good, bad):
+    """Společné pro oba servery: vytvoření, meze a zrušení tokenu. Vrátí platný token."""
+    auth = {"authKey": crypto.b64e(a.auth)}
+    assert c.get("/v1/admin/update", headers=t).json()["deploy"] is None
+    assert c.get("/v1/deploy").status_code == 401 and c.get("/v1/deploy", headers={"Authorization": "Bearer"}).status_code == 401
+    assert c.get("/v1/deploy", headers=t).status_code == 401  # relace správce není token
+    assert c.post("/v1/admin/deploy-token", json={"authKey": crypto.b64e(b"x" * 32)}, headers=t).json()["error"] == "bad_password"
+    other = Acct("jiny@example.cz")
+    o = h(register(c, other)["accessToken"])
+    assert c.post("/v1/admin/deploy-token", json={"authKey": crypto.b64e(other.auth)}, headers=o).status_code == 403
+    assert c.request("DELETE", "/v1/admin/deploy-token", headers=o).status_code == 403
+
+    old = c.post("/v1/admin/deploy-token", json=auth, headers=t).json()["token"]
+    tok = c.post("/v1/admin/deploy-token", json=auth, headers=t).json()["token"]
+    assert c.get("/v1/deploy", headers=h(old)).status_code == 401  # nový nahradil starý
+    st = c.get("/v1/deploy", headers=h(tok)).json()
+    assert set(st) == {"target", "version", "problems", "failed"} and st["problems"] == []
+    # nikam jinam token nepustí
+    for m, p in (("GET", "/v1/account"), ("GET", "/v1/admin/users"), ("GET", "/v1/admin/update"), ("PUT", "/v1/admin/settings"),
+                 ("POST", "/v1/admin/update/rollback"), ("POST", "/v1/admin/deploy-token")):
+        assert c.request(m, p, headers=h(tok), json=auth if m != "GET" else None).status_code == 401, p
+    assert c.post("/v1/deploy", content=bad, headers=h(tok)).json()["error"] == "bad_signature"
+    assert c.post("/v1/deploy", content=good, headers=h(old)).status_code == 401
+
+    c.request("DELETE", "/v1/admin/deploy-token", headers=t)
+    assert c.get("/v1/deploy", headers=h(tok)).status_code == 401
+    return c.post("/v1/admin/deploy-token", json=auth, headers=t).json()["token"]
+
+
+def test_deploy_token(srv, keys, tmp_path):
+    cfg, c, a, t, restarts = srv
+    pack_server.keygen(tmp_path / "foreign")
+    tok = deploy_checks(c, a, t, pack(keys), pack_server.package("python", "99.0", files(), tmp_path / "foreign"))
+    assert tok not in (cfg.data_path / "accountant.db").read_bytes().decode("latin1")
+    # autor přestal být správcem → token neplatí
+    from accountant_server import db
+    con = db.connect(cfg)
+    for col, off, on in (("is_admin", 0, 1), ("blocked", 1, 0)):
+        con.execute(f"UPDATE users SET {col} = ? WHERE email = ?", (off, a.email))
+        assert c.get("/v1/deploy", headers=h(tok)).status_code == 401
+        con.execute(f"UPDATE users SET {col} = ? WHERE email = ?", (on, a.email))
+    con.close()
+    assert c.post("/v1/deploy", content=pack(keys), headers=h(tok)).json() == {"ok": True, "version": "99.0"}
+    kinds = [(x["kind"], x["ok"]) for x in c.get("/v1/admin/logins", headers=t).json()["logins"]]
+    assert ("deploy", 0) in kinds and ("deploy", 1) in kinds
+    assert c.get("/v1/admin/update", headers=t).json()["deploy"]["lastUsed"]
+
+
+def run_deploy(tmp_path, monkeypatch, base, tok, name, data):
+    """Nasazení skriptem: balík 99.0 místo verze ze zdrojáků."""
+    root = tmp_path / "root"
+    (root / "server/accountant_server").mkdir(parents=True)
+    (root / "server/accountant_server/__init__.py").write_text('__version__ = "99.0"\n')
+    monkeypatch.setattr(pack_server, "ROOT", root)
+    (root / f"accountant-server-{name}-99.0.zip").write_bytes(data)
+    (root / "token").write_text(f"{base}/ {tok}\n")
+    pack_server.deploy(root, root / "token", wait=40)
+
+
+def test_live_deploy_script(live, keys, tmp_path, monkeypatch, capsys):
+    live.wait(updater.__version__)
+    a = Acct("a@example.cz")
+    t = h(register(live.c, a)["accessToken"])
+    tok = live.c.post("/v1/admin/deploy-token", json={"authKey": crypto.b64e(a.auth)}, headers=t).json()["token"]
+    base = str(live.c.base_url).rstrip("/")
+    run_deploy(tmp_path, monkeypatch, base, tok, "python", pack(keys))
+    out = capsys.readouterr().out
+    assert "hotovo, běží 99.0" in out and tok not in out
+    (tmp_path / "t2").write_text(f"http://example.cz {tok}")
+    with pytest.raises(SystemExit, match="HTTPS"):
+        pack_server.deploy(tmp_path, tmp_path / "t2")
+    (tmp_path / "t3").write_text(f"{base} adt_spatny")
+    with pytest.raises(SystemExit, match="neplatí"):
+        pack_server.deploy(tmp_path, tmp_path / "t3")

@@ -136,6 +136,10 @@ class UpdateRollback(BaseModel):
     authKey: str
 
 
+class DeployTokenCreate(BaseModel):
+    authKey: str
+
+
 class InviteCreate(BaseModel):
     note: str = ""
     days: int = 14
@@ -490,16 +494,20 @@ def create_app(cfg: Config, restart=None) -> FastAPI:
 
     @app.get("/v1/admin/update")
     def update_status(user=Depends(admin)):
-        return update_call(upd.status)
+        t = deploy_token()
+        return {**update_call(upd.status), "deploy": {"created": t["created"], "lastUsed": t["lastUsed"]} if t else None}
 
-    @app.post("/v1/admin/update/check")
-    async def update_check(req: Request, user=Depends(admin)):
+    async def zip_body(req: Request) -> bytes:
         data = bytearray()
         async for chunk in req.stream():
             data += chunk
             if len(data) > updater.MAX_ZIP:
                 raise ApiError(413, "too_large", "Balík je moc velký.")
-        return await run_in_threadpool(update_call, upd.stage, bytes(data))
+        return bytes(data)
+
+    @app.post("/v1/admin/update/check")
+    async def update_check(req: Request, user=Depends(admin)):
+        return await run_in_threadpool(update_call, upd.stage, await zip_body(req))
 
     @app.post("/v1/admin/update/install")
     def update_install(body: UpdateInstall, req: Request, user=Depends(admin)):
@@ -510,6 +518,58 @@ def create_app(cfg: Config, restart=None) -> FastAPI:
     def update_rollback(body: UpdateRollback, req: Request, user=Depends(admin)):
         confirm_password(user, body.authKey, req)
         return update_call(upd.rollback)
+
+    # Token pro nasazení ze skriptu (scripts/pack_server.py deploy): umí jen zjistit verzi a nainstalovat podepsaný balík.
+    # Uložený je jen hash; platí, dokud je jeho autor správce.
+    def deploy_token() -> dict | None:
+        raw = setting("deployToken")
+        return json.loads(raw) if raw else None
+
+    def save_deploy_token(t: dict | None) -> None:
+        con().execute("INSERT INTO server_settings (key, value) VALUES ('deployToken',?) "
+                      "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (json.dumps(t) if t else "",))
+
+    @app.post("/v1/admin/deploy-token")
+    def deploy_token_create(body: DeployTokenCreate, req: Request, user=Depends(admin)):
+        confirm_password(user, body.authKey, req)
+        token = "adt_" + security.new_token()
+        save_deploy_token({"hash": security.token_hash(token).hex(), "user": user["id"], "created": db.now(), "lastUsed": None})
+        return {"token": token}
+
+    @app.delete("/v1/admin/deploy-token")
+    def deploy_token_delete(user=Depends(admin)):
+        save_deploy_token(None)
+        return {"ok": True}
+
+    def deployer(req: Request, authorization: str | None = Header(default=None)) -> dict:
+        t = deploy_token()
+        given = authorization[7:].strip() if authorization and authorization.lower().startswith("bearer ") else ""
+        if t and given and security.equal(security.token_hash(given).hex().encode(), t["hash"].encode()):
+            if con().execute("SELECT 1 FROM users WHERE id = ? AND is_admin = 1 AND blocked = 0", (t["user"],)).fetchone():
+                return t
+        if not login_ip.allow(client_ip(req)):
+            raise ApiError(429, "rate_limited")
+        raise ApiError(401, "unauthorized", "Token pro nasazení neplatí.")
+
+    @app.get("/v1/deploy")
+    def deploy_status(token=Depends(deployer)):
+        s = update_call(upd.status)
+        return {k: s[k] for k in ("target", "version", "problems", "failed")}
+
+    @app.post("/v1/deploy")
+    async def deploy(req: Request, token=Depends(deployer)):
+        data = await zip_body(req)
+
+        def run() -> dict:
+            ok = False
+            try:
+                out = update_call(lambda: upd.install(upd.stage(data)["id"]))
+                ok = True
+                return out
+            finally:
+                save_deploy_token({**token, "lastUsed": db.now()})
+                log(token["user"], req, ok, "deploy")
+        return await run_in_threadpool(run)
 
     @app.get("/v1/admin/invites")
     def admin_invites(user=Depends(admin)):

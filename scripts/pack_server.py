@@ -1,6 +1,7 @@
 """Sestaví podepsané balíky serveru a webu pro nasazení (FTP i přetažení do Správy serveru).
 
     server/.venv/Scripts/python scripts/pack_server.py keygen    jednou: podpisové klíče mimo repozitář
+    server/.venv/Scripts/python scripts/pack_server.py deploy    nahraje balík na server (token ze Správy serveru)
     server/.venv/Scripts/python scripts/pack_server.py           balíky do build/deploy/ (--build = nejdřív sestaví web)
 
 Výsledek: accountant-server-web-<verze>.zip (PHP) a accountant-server-python-<verze>.zip (Python).
@@ -25,6 +26,9 @@ import subprocess
 import sys
 import tarfile
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -140,6 +144,67 @@ def pack(out: pathlib.Path) -> None:
         print(f"{out / name}  {len(data)} B")
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Přesměrování by poslalo token jinam."""
+
+    def redirect_request(self, *args):
+        return None
+
+
+def deploy(out: pathlib.Path, credentials: pathlib.Path, wait: float = 120) -> None:
+    """Nahraje balík běžící verze zdrojáků na server a počká, až v ní naběhne. [credentials] = řádek „adresa token“."""
+    if not credentials.is_file():
+        raise SystemExit(f"chybí {credentials} – vytvoř ve Správě serveru token pro nasazení a ulož ho sem")
+    parts = credentials.read_text(encoding="utf-8-sig").split()
+    if len(parts) != 2:
+        raise SystemExit(f"{credentials}: čekám jeden řádek „adresa token“")
+    base, token = parts[0].rstrip("/"), parts[1]
+    u = urllib.parse.urlsplit(base)
+    if u.scheme != "https" and u.hostname not in ("127.0.0.1", "localhost"):
+        raise SystemExit("token se posílá jen přes HTTPS")
+    opener = urllib.request.build_opener(NoRedirect)
+
+    def call(data: bytes | None = None) -> dict:
+        req = urllib.request.Request(base + "/v1/deploy", data=data, headers={
+            "Authorization": "Bearer " + token, "Content-Type": "application/octet-stream", "User-Agent": "accountant-deploy"})
+        with opener.open(req, timeout=120) as r:
+            return json.loads(r.read())
+
+    def explain(e: urllib.error.HTTPError) -> str:
+        try:
+            return json.loads(e.read())["message"]
+        except (ValueError, KeyError, TypeError):
+            return f"HTTP {e.code}"
+
+    try:
+        st = call()
+        if st["problems"]:
+            raise SystemExit("server aktualizovat nejde: " + " ".join(st["problems"]))
+        version = re.search(r'"([^"]+)"', (ROOT / "server/accountant_server/__init__.py").read_text(encoding="utf-8")).group(1)
+        path = out / f"accountant-server-{'web' if st['target'] == 'php' else 'python'}-{version}.zip"
+        if not path.is_file():
+            raise SystemExit(f"chybí {path} – nejdřív ho sestav")
+        print(f"{base}: {st['version']} → {version}")
+        call(path.read_bytes())
+    except urllib.error.HTTPError as e:
+        raise SystemExit("server balík nepřijal: " + explain(e))
+    except urllib.error.URLError as e:
+        raise SystemExit(f"server není dostupný: {e.reason}")
+    end = time.monotonic() + wait
+    while time.monotonic() < end:
+        time.sleep(1)
+        try:
+            st = call()
+        except (OSError, ValueError):  # restartuje se
+            continue
+        if st["failed"]:
+            raise SystemExit(f"verze {st['failed']['version']} se nespustila, běží dál {st['version']}")
+        if st["version"] == version:
+            print(f"hotovo, běží {version}")
+            return
+    raise SystemExit("server v nové verzi nenaběhl – zkontroluj ho")
+
+
 def build_web() -> None:
     gradle = str(ROOT / ("gradlew.bat" if os.name == "nt" else "gradlew"))
     npm = shutil.which("npm") or "npm"
@@ -149,7 +214,7 @@ def build_web() -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("cmd", nargs="?", choices=("pack", "keygen"), default="pack")
+    ap.add_argument("cmd", nargs="?", choices=("pack", "keygen", "deploy"), default="pack")
     ap.add_argument("--build", action="store_true", help="nejdřív sestavit web")
     ap.add_argument("--out", type=pathlib.Path, default=ROOT / "build/deploy")
     a = ap.parse_args()
@@ -157,6 +222,9 @@ def main() -> None:
         pem, ed = keygen(key_dir())
         print(f"Soukromé klíče: {key_dir()} – zálohuj je a nikomu nedávej.\n\n"
               f"Updater.php PUBLIC_KEY:\n{pem}\n\nconfig.py UPDATE_KEY:\n{ed}")
+        return
+    if a.cmd == "deploy":
+        deploy(a.out, key_dir() / "deploy-token.txt")
         return
     if a.build:
         build_web()

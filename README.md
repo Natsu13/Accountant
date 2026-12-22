@@ -105,6 +105,7 @@ potvrdit heslem. Data ani nastavení se nezmění a předchozí verze jde vráti
 
 ```sh
 python scripts/pack_server.py --build    # → build/deploy/accountant-server-web-<verze>.zip a …-python-<verze>.zip
+python scripts/pack_server.py deploy     # nahraje balík na server (token ze Správy serveru, od verze 1.18)
 ```
 
 Server přijme jen balíky podepsané klíčem, kterému věří. S vlastním serverem si klíče vytvoříš příkazem

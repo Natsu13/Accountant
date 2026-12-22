@@ -71,6 +71,8 @@ export class Api {
   adminUpdateCheck = async (zip: Blob) => (await this.raw('POST', '/v1/admin/update/check', zip)).json() as Promise<Json>
   adminUpdateInstall = (id: string, authKey: string) => this.call('POST', '/v1/admin/update/install', { id, authKey })
   adminUpdateRollback = (authKey: string) => this.call('POST', '/v1/admin/update/rollback', { authKey })
+  deployTokenCreate = (authKey: string) => this.call('POST', '/v1/admin/deploy-token', { authKey })
+  deployTokenDelete = () => this.call('DELETE', '/v1/admin/deploy-token')
   adminInvites = () => this.call('GET', '/v1/admin/invites')
   adminInviteCreate = (note: string, days: number) => this.call('POST', '/v1/admin/invites', { note, days })
   adminInviteDelete = (id: number) => this.call('DELETE', `/v1/admin/invites/${id}`)
