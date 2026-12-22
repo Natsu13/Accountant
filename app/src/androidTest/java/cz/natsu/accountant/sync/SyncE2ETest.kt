@@ -146,6 +146,32 @@ class SyncE2ETest {
 
     /** Obě zařízení zapíšou pohyb se stejným ID (alias): nic se neztratí a ID se na obou shodnou. */
     /** Nastavení párování z notifikací (banky, pravidla účtů, slova) mezi zařízeními, účty přes uid. */
+    @Test fun closedMonthsShared() = runBlocking {
+        a = Device("a", withShared = true); b = Device("b", withShared = true)
+        val email = "e2e-${UUID.randomUUID()}@test.cz"
+        a.auth.register(server!!, email, "heslo heslo", "A")
+        a.settings.update { it.copy(closedMonths = "2026-11", closeChecked = "2026-11:1") }
+        a.sync()
+        b.auth.login(server, email, "heslo heslo", "B"); b.sync()
+        assertEquals("2026-11", b.settings.settings.value.closedMonths)
+        assertEquals("", b.settings.settings.value.closeChecked)
+
+        // znovu otevřený měsíc se přenese zpět
+        b.settings.update { it.copy(closedMonths = "") }
+        b.sync(); a.sync()
+        assertEquals("", a.settings.settings.value.closedMonths)
+        assertEquals(false, a.shared.isDirty(SharedSync.SETTINGS_UID))
+
+        // aktualizace z verze, která klíč neznala: hodnota je jen v základu a nesmí se smazat
+        a.settings.update { it.copy(closedMonths = "2026-10") }
+        a.sync(); b.sync()
+        b.settings.update { it.copy(closedMonths = "") }
+        ctx.getSharedPreferences("sync_test_shared_b", android.content.Context.MODE_PRIVATE).edit().remove("closedMonths.adopted").commit()
+        val upgraded = SharedSync(ctx, b.settings, b.notices, "sync_test_shared_b")
+        assertEquals("2026-10", b.settings.settings.value.closedMonths)
+        assertEquals(false, upgraded.isDirty(SharedSync.SETTINGS_UID))
+    }
+
     @Test fun bankNoticeSettings() = runBlocking {
         a.db.close(); b.db.close()
         a = Device("na", withShared = true); b = Device("nb", withShared = true)

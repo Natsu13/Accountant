@@ -100,6 +100,16 @@ class ReminderWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
             notified += key
             if (level == "100") notified += "budget:${b.category.id}:$month:${s.budgetStartDay}:80"
         }
+        // Měsíční uzávěrka: jednou připomenout začátkem nového období
+        cz.natsu.accountant.data.MonthClose.shouldRemind(fin, today, s.budgetStartDay,
+            cz.natsu.accountant.data.MonthClose.closedMonths(s.closedMonths))?.let { m ->
+            val key = "close:$m"
+            if (key !in notified) {
+                notify(key.hashCode(), "Měsíční uzávěrka: ${cz.natsu.accountant.data.MonthlyReport.monthName(m)}",
+                    "Zkontroluj kategorie, nepotvrzené termíny a zůstatky", route = cz.natsu.accountant.ui.Routes.MONTH_CLOSE)
+                notified += key
+            }
+        }
         // Výhled: součet účtů v přehledu klesne do 30 dní pod hranici (jen když dnes ještě nad ní je)
         s.totalRed?.let { red ->
             val accs = fin.accounts.filter { it.inOverview && !it.archived }
@@ -161,9 +171,15 @@ class ReminderWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
     }
 
     @Suppress("MissingPermission")
-    private fun notify(id: Int, title: String, text: String, occurrence: cz.natsu.accountant.data.Occurrence? = null) {
+    private fun notify(id: Int, title: String, text: String, occurrence: cz.natsu.accountant.data.Occurrence? = null,
+        route: String? = null) {
         val intent = PendingIntent.getActivity(
-            applicationContext, 0, Intent(applicationContext, MainActivity::class.java),
+            // vlastní číslo požadavku, ať cesta nepřepíše záměr ostatních oznámení
+            applicationContext, if (route == null) 0 else id,
+            Intent(applicationContext, MainActivity::class.java).also {
+                if (route != null) it.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    .putExtra(MainActivity.EXTRA_ROUTE, route)
+            },
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val n = NotificationCompat.Builder(applicationContext, CHANNEL)

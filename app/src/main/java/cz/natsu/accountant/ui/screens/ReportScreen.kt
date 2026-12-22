@@ -52,7 +52,7 @@ import java.time.YearMonth
 
 /** Měsíční přehled: náhled HTML, uložení, sdílení a otevření v prohlížeči. */
 @Composable
-fun ReportScreen(nav: NavController) {
+fun ReportScreen(nav: NavController, startMonth: String = "") {
     val fin = rememberFinance()
     val s = rememberSettings()
     val rates = rememberRates() ?: NoRates
@@ -61,7 +61,7 @@ fun ReportScreen(nav: NavController) {
     val scope = rememberCoroutineScope()
     val today = remember { LocalDate.now() }
     val current = remember(s.budgetStartDay) { Budgets.monthOf(today, s.budgetStartDay) }
-    var monthText by rememberSaveable { mutableStateOf(current.toString()) }
+    var monthText by rememberSaveable { mutableStateOf(startMonth.ifBlank { current.toString() }) }
     val month = YearMonth.parse(monthText)
     var message by remember { mutableStateOf<String?>(null) }
     val next = Budgets.period(month.plusMonths(1), s.budgetStartDay)

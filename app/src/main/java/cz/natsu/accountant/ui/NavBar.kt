@@ -59,6 +59,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -117,6 +118,7 @@ enum class NavSection(
     NET_WORTH("networth", "Vývoj majetku", "Majetek", Icons.AutoMirrored.Filled.TrendingUp, Routes.NET_WORTH, "Přehledy"),
     FLOW("flow", "Tok peněz", "Tok", Icons.Default.AccountTree, Routes.FLOW, "Přehledy"),
     REPORT("report", "Měsíční přehled", "Report", Icons.Default.Assessment, Routes.REPORT, "Přehledy"),
+    MONTH_CLOSE("month_close", "Měsíční uzávěrka", "Uzávěrka", Icons.Default.TaskAlt, Routes.MONTH_CLOSE, "Přehledy"),
     PRICES("prices", "Ceny z účtenek", "Ceny", Icons.Default.ShoppingCart, Routes.PRICES, "Přehledy"),
     NOTES("notes", "Poznámky", "Poznámky", Icons.Default.Calculate, Routes.NOTES, "Nástroje"),
     BANK_IMPORT("bank_import", "Import výpisu", "Import", Icons.Default.UploadFile, Routes.bankImport(), "Nástroje"),

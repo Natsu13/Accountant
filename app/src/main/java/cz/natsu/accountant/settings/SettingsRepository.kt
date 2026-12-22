@@ -58,6 +58,9 @@ data class AppSettings(
     val appIcon: String = "DEFAULT",
     /** Dolní lišta – klíče sekcí v pořadí (čárkami); prázdné = výchozí. Zbytek je pod „Více“. */
     val navBar: String = "",
+    /** Uzavřené měsíce („2026-11,2026-10“) a účty zkontrolované v rozdělané uzávěrce – viz MonthClose. */
+    val closedMonths: String = "",
+    val closeChecked: String = "",
 ) {
     val quick: QuickActions get() = QuickActions.parse(quickActions)
 
@@ -111,6 +114,8 @@ class SettingsRepository(context: Context, prefsName: String = "settings") {
             put("floatingCalc", s.floatingCalc.toString())
             put("appIcon", s.appIcon)
             if (s.navBar.isNotBlank()) put("navBar", s.navBar)
+            if (s.closedMonths.isNotBlank()) put("closedMonths", s.closedMonths)
+            if (s.closeChecked.isNotBlank()) put("closeChecked", s.closeChecked)
         }
 
         fun fromMap(m: Map<String, String>): AppSettings {
@@ -140,6 +145,8 @@ class SettingsRepository(context: Context, prefsName: String = "settings") {
                 floatingCalc = m["floatingCalc"]?.toBooleanStrictOrNull() ?: d.floatingCalc,
                 appIcon = m["appIcon"] ?: d.appIcon,
                 navBar = m["navBar"] ?: d.navBar,
+                closedMonths = m["closedMonths"] ?: d.closedMonths,
+                closeChecked = m["closeChecked"] ?: d.closeChecked,
             )
         }
     }

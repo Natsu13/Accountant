@@ -9,7 +9,8 @@
   import { confirmOccurrence, setException, type Occ } from '../lib/plans'
   import AmountField from './AmountField.svelte'
 
-  let { o, onopen, showActions = true }: { o: Occ; onopen?: () => void; showActions?: boolean } = $props()
+  // confirmOnDate = potvrzení předvyplní den termínu místo dneška (uzávěrka: platba má zůstat ve svém měsíci)
+  let { o, onopen, showActions = true, confirmOnDate = false }: { o: Occ; onopen?: () => void; showActions?: boolean; confirmOnDate?: boolean } = $props()
   let fin = $derived(app.fin!)
   let comma = $derived(app.settings!.decimalComma)
   let p = $derived(fin.planned.find((x) => x.uid === o.planUid)!)
@@ -29,7 +30,7 @@
   let err = $state<string | null>(null)
   function show(k: typeof panel) {
     err = null
-    if (k === 'confirm') { expr = live ? p.expression : o.amount != null ? toInput(o.amount, cur, comma) : ''; date = isoDay(today()) }
+    if (k === 'confirm') { expr = live ? p.expression : o.amount != null ? toInput(o.amount, cur, comma) : ''; date = isoDay(confirmOnDate && o.date < toEpochDay(today()) ? fromEpochDay(o.date) : today()) }
     if (k === 'move') date = isoDay(fromEpochDay(o.date))
     if (k === 'amount') expr = o.amount != null ? toInput(o.amount, cur, comma) : ''
     panel = panel === k ? null : k

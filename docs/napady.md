@@ -74,8 +74,9 @@ API jiných bank až na konci.
   (účtenky po položkách i dluhy už existují, chybí propojení). **Rozhodnuto:** ovládání skryté pod podržením
   položky – „Přiřadit osobě“ (celá položka nebo jen část: počet kusů / částka) a nastavení jednotky ze seznamu
   (ks, kg, l, …) a počtu.
-- **Měsíční uzávěrka:** 1. den v měsíci průvodce – pohyby bez kategorie, nepotvrzené termíny, překročené
-  rozpočty, kontrola zůstatku proti bance; na konci shrnutí měsíce.
+- ~~**Měsíční uzávěrka**~~ – hotovo (Více → Měsíční uzávěrka, web: Uzávěrka): pohyby bez kategorie s návrhem podle obchodníka,
+  nepotvrzené termíny, kontrola zůstatků, rozpočty, shrnutí a uzavření měsíce; připomínka prvních 7 dní období.
+  Uzavření se synchronizuje mezi telefonem a webem (rozdělaná kontrola zůstatků ne) a nic nezamyká.
 - **Osobní inflace:** z cen na účtenkách spočítat meziroční zdražení vlastního košíku a porovnat s inflací ČSÚ.
 - **Výlety a projekty:** štítek s rozpočtem a měnou (např. „Chorvatsko 2027“); během cesty kolik zbývá,
   na konci přehled za co.

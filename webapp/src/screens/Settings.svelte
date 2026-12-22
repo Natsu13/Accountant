@@ -6,6 +6,7 @@
   import { evaluateAmount } from '../lib/calc'
   import { ALL_CURRENCIES, COMMON, symbol, toInput } from '../lib/money'
   import { setSetting } from '../lib/records'
+  import { navUi } from '../lib/nav.svelte'
   import AmountField from '../components/AmountField.svelte'
   import DropZone from '../components/DropZone.svelte'
   import { APP_ICONS, applyTheme, themeMode, type ThemeMode } from '../lib/theme'
@@ -101,6 +102,7 @@
       {/each}
     </div>
   </div>
+  <div><button class="btn" onclick={() => (navUi.editing = true)}><Icon name="tune" />Upravit menu</button></div>
 
   <div class="section-title">Peníze</div>
   <Pick label="Výchozí měna" value={s.defaultCurrency} onchange={(v) => setSetting('defaultCurrency', v)} options={currencies.map((c) => ({ value: c, label: `${c} (${symbol(c)})` }))} />

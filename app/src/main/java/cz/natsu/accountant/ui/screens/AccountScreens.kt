@@ -316,7 +316,7 @@ fun AccountDetailScreen(nav: NavController, id: Long) {
 
 /** Zadáš skutečný zůstatek, aplikace dopočítá rozdíl a uloží ho jako „Oprava zůstatku“. */
 @Composable
-private fun AdjustBalanceDialog(account: Account, fin: FinanceState, onDismiss: () -> Unit) {
+internal fun AdjustBalanceDialog(account: Account, fin: FinanceState, onSaved: () -> Unit = {}, onDismiss: () -> Unit) {
     val container = LocalContainer.current
     val scope = rememberCoroutineScope()
     val s = rememberSettings()
@@ -339,7 +339,7 @@ private fun AdjustBalanceDialog(account: Account, fin: FinanceState, onDismiss: 
         confirmButton = {
             TextButton(enabled = eval.minor != null, onClick = {
                 val diff = eval.minor!! - current
-                if (diff == 0L) { onDismiss(); return@TextButton }
+                if (diff == 0L) { onSaved(); onDismiss(); return@TextButton }
                 scope.launch {
                     try {
                         val repo = container.finance
@@ -351,6 +351,7 @@ private fun AdjustBalanceDialog(account: Account, fin: FinanceState, onDismiss: 
                             ),
                             emptyList(),
                         )
+                        onSaved()
                         onDismiss()
                     } catch (e: Exception) {
                         error = e.message

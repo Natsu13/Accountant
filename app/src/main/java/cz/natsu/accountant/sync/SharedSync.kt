@@ -35,12 +35,24 @@ class SharedSync(
         val SHARED_KEYS = listOf(
             "defaultCurrency", "decimalMode", "budgetStartDay", "accountGroup", "accountSort", "autoRates", "ratesPer100",
             "totalGreen", "totalRed", "thresholdsSet", "optimistic", "reminderDays", "calendarAccounts", "appIcon",
+            "closedMonths",
         )
+        private const val CLOSED_MONTHS_ADOPTED = "closedMonths.adopted"
         private const val ALIAS_PREFS = "item_aliases"
         private const val ALIAS_KEY = "aliases"
     }
 
     private val prefs = context.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+
+    init {
+        // Verze bez uzávěrky si mohla „closedMonths“ z webu uložit jen do základu. Bez převzetí by chybějící
+        // lokální hodnota vypadala jako smazání a uzavřené měsíce by zmizely i na webu.
+        if (!prefs.getBoolean(CLOSED_MONTHS_ADOPTED, false)) {
+            val months = (base(SETTINGS_UID)?.get("closedMonths") as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content
+            if (!months.isNullOrBlank() && settings.settings.value.closedMonths.isBlank()) settings.update { it.copy(closedMonths = months) }
+            prefs.edit().putBoolean(CLOSED_MONTHS_ADOPTED, true).apply()
+        }
+    }
 
     fun seq(uid: String) = prefs.getLong("$uid.seq", 0)
     private fun base(uid: String): Map<String, JsonElement>? =
@@ -48,7 +60,7 @@ class SharedSync(
     fun localTime(uid: String) = prefs.getLong("$uid.time", 0)
 
     /** Po odhlášení nebo přechodu na jiný server se začíná znovu. */
-    fun reset() = prefs.edit().clear().apply()
+    fun reset() = prefs.edit().clear().putBoolean(CLOSED_MONTHS_ADOPTED, true).apply()
 
     /** Zaznamená čas lokální změny (volá se při změně nastavení nebo názvů položek). */
     fun touch(uid: String) {

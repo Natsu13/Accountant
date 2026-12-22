@@ -48,7 +48,7 @@ Veškeré dešifrování, výpočty a editace běží v klientech.
 | `defaultCurrency`, `budgetStartDay`, `decimalMode` | `appLock`, `theme`, `dynamicColor` |
 | `accountGroup`, `accountSort`, `autoRates` | `floatingCalc`, `notifications` |
 | `totalGreen`, `totalRed`, `thresholdsSet`, `optimistic`, `overview` | `autoBackup`, `backupFolder` |
-| `reminderDays`, `calendarAccounts`, `appIcon` (barva ikony, na webu i barvy rozhraní; v telefonu se ikona změní při dalším spuštění) | `widgetAccounts`, `quickActions`, nastavení synchronizace |
+| `reminderDays`, `calendarAccounts`, `closedMonths` (uzavřené měsíce), `webNav` (rozložení menu na webu, telefon ho jen zachovává), `appIcon` (barva ikony, na webu i barvy rozhraní; v telefonu se ikona změní při dalším spuštění) | `widgetAccounts`, `quickActions`, nastavení synchronizace |
 
 Sdílená nastavení se synchronizují jako jeden záznam `settings` se slučováním po polích.
 Dashboard má dvě rozložení: **telefon** a **velká obrazovka** (web, tablet). Každé se synchronizuje mezi

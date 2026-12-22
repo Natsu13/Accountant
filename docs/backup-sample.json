@@ -109,7 +109,9 @@
             "receiptImage": "/data/user/0/cz.natsu.accountant/files/receipts/r1.jpg",
             "attachments": "/data/user/0/cz.natsu.accountant/files/receipts/a1.pdf\n/data/user/0/cz.natsu.accountant/files/receipts/a2.png",
             "tags": "",
-            "externalId": null
+            "externalId": null,
+            "source": null,
+            "personId": null
         },
         {
             "id": 7,
@@ -129,7 +131,9 @@
             "receiptImage": null,
             "attachments": "",
             "tags": "",
-            "externalId": null
+            "externalId": null,
+            "source": null,
+            "personId": null
         }
     ],
     "transactionItems": [
@@ -143,7 +147,10 @@
             "sortOrder": 0,
             "receiptBox": null,
             "quantity": 1.0,
-            "unit": null
+            "unit": null,
+            "personId": null,
+            "personAmount": null,
+            "personExpression": ""
         }
     ],
     "persons": [
@@ -173,7 +180,8 @@
             "receiptImage": null,
             "dueDate": null,
             "tags": "",
-            "importId": null
+            "importId": null,
+            "source": null
         }
     ],
     "debtSubItems": [],
@@ -209,7 +217,9 @@
             "tags": "",
             "toAccountId": 3,
             "followsPlanId": null,
-            "followDays": 0
+            "followDays": 0,
+            "shares": "",
+            "payer": ""
         }
     ],
     "plannedSubItems": [],

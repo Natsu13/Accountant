@@ -752,6 +752,31 @@ class WebModel(recordsJson: String) {
             JsonArray(listOf(JsonPrimitive(it.day), JsonPrimitive(it.accounts), JsonPrimitive(it.debts)))
         }).toString()
 
+    /** Poslední skončené rozpočtové období (to se uzavírá): [rok, měsíc]. */
+    fun monthCloseLast(startDay: Int): Array<Int> = MonthClose.lastFinished(todayDate(), startDay).let { arrayOf(it.year, it.monthValue) }
+
+    /**
+     * Měsíční uzávěrka jako JSON: uncategorized = [{uid, suggest}], waiting = [[uid plánu, původní den]],
+     * income / expense a největší výdajová kategorie (top = {uid, amount} nebo null) v [currency].
+     */
+    fun monthClose(year: Int, month: Int, startDay: Int, ctx: JsCalcContext, currency: String): String {
+        val f = fin
+        val range = Budgets.period(yearMonth(year, month), startDay)
+        val totals = MonthlyReport.totals(f, range, ctx.toCtx().rates, currency)
+        return buildJsonObject {
+            put("uncategorized", JsonArray(MonthClose.uncategorized(f, range).map { t ->
+                buildJsonObject { put("uid", uid(t.id)); put("suggest", uid(MonthClose.suggestCategory(t, f))) }
+            }))
+            put("waiting", JsonArray(MonthClose.waiting(occFor(range.start, range.endInclusive, ctx), range, todayDate()).map { o ->
+                JsonArray(listOf(JsonPrimitive(uid(o.planned.id)), JsonPrimitive(o.original.toEpochDay())))
+            }))
+            put("income", totals.income); put("expense", totals.expense)
+            put("top", totals.byCategory.maxByOrNull { it.value }?.takeIf { it.value > 0 }?.let { (c, v) ->
+                buildJsonObject { put("uid", uid(c)); put("amount", v) }
+            } ?: JsonNull)
+        }.toString()
+    }
+
     /** Komu patřil poslední příjem se stejným názvem (uid osoby). */
     fun guessPayer(title: String, accountUid: String): String? =
         uid(Repayments.guessPayer(title, id("accounts", accountUid) ?: -1, fin.transactions)?.takeIf { fin.personById[it] != null })

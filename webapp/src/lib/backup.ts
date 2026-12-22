@@ -44,7 +44,7 @@ const FILE_COLUMNS: Record<string, string[]> = { transactions: ['receiptImage'],
 const FILE_LIST_COLUMNS: Record<string, string[]> = { transactions: ['attachments'] }
 /** SharedSync.SHARED_KEYS */
 export const SHARED_KEYS = ['defaultCurrency', 'decimalMode', 'budgetStartDay', 'accountGroup', 'accountSort', 'autoRates', 'ratesPer100',
-  'totalGreen', 'totalRed', 'thresholdsSet', 'optimistic', 'reminderDays', 'calendarAccounts', 'appIcon']
+  'totalGreen', 'totalRed', 'thresholdsSet', 'optimistic', 'reminderDays', 'calendarAccounts', 'appIcon', 'closedMonths']
 
 export interface BackupRecord { collection: string; uid: string; fields: Fields }
 export interface ParsedBackup { records: BackupRecord[]; settings: Record<string, string>; images: Map<string, Uint8Array>; counts: Record<string, number>; exportedAt: number | null }

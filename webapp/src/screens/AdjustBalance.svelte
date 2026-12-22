@@ -9,7 +9,7 @@
   import { put, suggestAlias } from '../lib/records'
   import AmountField from '../components/AmountField.svelte'
 
-  let { account, onclose }: { account: Account; onclose: () => void } = $props()
+  let { account, onclose, onsaved }: { account: Account; onclose: () => void; onsaved?: () => void } = $props()
   let fin = $derived(app.fin!)
   let comma = $derived(app.settings!.decimalComma)
   let value = $state(untrack(() => toInput(app.fin!.balance(account.uid), account.currency, app.settings!.decimalComma)))
@@ -17,12 +17,14 @@
   let diff = $derived(ev.minor == null ? null : ev.minor - fin.balance(account.uid))
 
   function save() {
-    if (diff == null || diff === 0) { onclose(); return }
+    if (diff == null) return
+    if (diff === 0) { onsaved?.(); onclose(); return }
     put('transactions', null, {
       alias: suggestAlias('oprava_' + account.alias), kind: 'ADJUSTMENT', accountId: account.uid, toAccountId: null,
       amount: diff, toAmount: null, categoryId: null, timestamp: Date.now(), title: 'Oprava zůstatku', note: '', expression: value,
       plannedId: null, occurrenceDate: null, receiptImage: null, attachments: '', tags: '', externalId: null,
     })
+    onsaved?.()
     onclose()
   }
 </script>

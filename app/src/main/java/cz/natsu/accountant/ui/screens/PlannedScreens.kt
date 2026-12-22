@@ -151,8 +151,12 @@ fun occurrenceWhen(o: Occurrence): String =
 
 // ---------------- Řádek výskytu (přehled, kalendář, detail) ----------------
 
+/** [confirmOnDate] = potvrzení předvyplní den termínu místo dneška (uzávěrka: platba má zůstat ve svém měsíci). */
 @Composable
-fun OccurrenceRow(o: Occurrence, fin: FinanceState, decimalComma: Boolean, onOpen: (() -> Unit)?, showActions: Boolean = true) {
+fun OccurrenceRow(
+    o: Occurrence, fin: FinanceState, decimalComma: Boolean, onOpen: (() -> Unit)?, showActions: Boolean = true,
+    confirmOnDate: Boolean = false,
+) {
     val container = LocalContainer.current
     val scope = rememberCoroutineScope()
     val t = today()
@@ -256,7 +260,7 @@ fun OccurrenceRow(o: Occurrence, fin: FinanceState, decimalComma: Boolean, onOpe
         )
     }
 
-    if (confirm) ConfirmOccurrenceDialog(o, cur) { confirm = false }
+    if (confirm) ConfirmOccurrenceDialog(o, cur, confirmOnDate) { confirm = false }
     if (move) MoveDialog(o) { move = false }
     if (changeAmount) AmountDialog(o, cur) { changeAmount = false }
     if (pair) PairDialog(o, fin, cur, decimalComma) { pair = false }
@@ -301,7 +305,7 @@ private fun PairDialog(o: Occurrence, fin: FinanceState, currency: String, dc: B
 }
 
 @Composable
-private fun ConfirmOccurrenceDialog(o: Occurrence, currency: String, onDismiss: () -> Unit) {
+private fun ConfirmOccurrenceDialog(o: Occurrence, currency: String, onDate: Boolean, onDismiss: () -> Unit) {
     val container = LocalContainer.current
     val scope = rememberCoroutineScope()
     val s = rememberSettings()
@@ -311,7 +315,10 @@ private fun ConfirmOccurrenceDialog(o: Occurrence, currency: String, onDismiss: 
     var expr by remember {
         mutableStateOf(if (live) o.planned.expression else o.amount?.let { Money.toInput(it, currency, s.decimalComma) } ?: "")
     }
-    var timestamp by remember { mutableStateOf(System.currentTimeMillis()) }
+    var timestamp by remember {
+        mutableStateOf(if (onDate && o.date < today()) o.date.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            else System.currentTimeMillis())
+    }
     val currentRates = rememberRates()
     // Po termínu jde u cizí měny použít kurz ze dne splatnosti
     val due = o.dueDay()

@@ -79,6 +79,7 @@ object Routes {
     const val RECURRING = "recurring"
     const val SUBSCRIPTIONS = "subscriptions"
     const val NET_WORTH = "networth"
+    const val MONTH_CLOSE = "month-close"
     const val REPORT = "report"
     const val FLOW = "flow"
     const val PRICES = "prices"
@@ -94,6 +95,8 @@ object Routes {
     const val SYNC_STATUS = "sync/status"
     const val SYNC_SECURITY = "sync/security"
 
+    /** [month] = „2026-11“; prázdné = aktuální období. */
+    fun report(month: String) = "report?month=$month"
     fun rate(code: String) = "rate/$code"
     fun account(id: Long) = "account/$id"
     fun accountEdit(id: Long = 0) = "account/edit/$id"
@@ -213,11 +216,14 @@ fun AppRoot(openRoute: String? = null, onRouteOpened: () -> Unit = {}) {
                 navArgument("q") { type = NavType.StringType; defaultValue = "" },
                 navArgument("exact") { type = NavType.BoolType; defaultValue = false },
             )) { cz.natsu.accountant.ui.screens.PriceDetailScreen(nav, it.arguments!!.getString("q")!!, it.arguments!!.getBoolean("exact")) }
-            composable(Routes.REPORT) { cz.natsu.accountant.ui.screens.ReportScreen(nav) }
+            composable("report?month={month}", listOf(navArgument("month") { type = NavType.StringType; defaultValue = "" })) {
+                cz.natsu.accountant.ui.screens.ReportScreen(nav, it.arguments!!.getString("month").orEmpty())
+            }
             composable(Routes.FLOW) { cz.natsu.accountant.ui.screens.FlowScreen(nav) }
             composable(Routes.RECURRING) { cz.natsu.accountant.ui.screens.RecurringScreen(nav) }
             composable(Routes.SUBSCRIPTIONS) { cz.natsu.accountant.ui.screens.SubscriptionsScreen(nav) }
             composable(Routes.NET_WORTH) { cz.natsu.accountant.ui.screens.NetWorthScreen(nav) }
+            composable(Routes.MONTH_CLOSE) { cz.natsu.accountant.ui.screens.MonthCloseScreen(nav) }
             composable(Routes.GOALS) { cz.natsu.accountant.ui.screens.GoalsScreen(nav) }
             composable(Routes.INVOICES) { cz.natsu.accountant.ui.screens.InvoicesScreen(nav) }
             composable("invoice/{id}", listOf(navArgument("id") { type = NavType.LongType })) {
