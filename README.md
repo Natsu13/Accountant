@@ -47,11 +47,44 @@ mezi telefony a webem, a to šifrovaně (end-to-end): server obsah nikdy nevidí
 
 Snímky jsou z emulátoru s testovacími daty.
 
-## Synchronizace a webová verze
+## Zprovoznění a používání
 
-Synchronizace je volitelná a potřebuje vlastní server: [`server/`](server/) (Python, jde i přes Docker),
-nebo [`server-php/`](server-php/) pro běžný PHP webhosting (stejné API i data).
-Nejrychlejší cesta na serveru s doménou a Dockerem:
+Aplikace funguje sama, bez účtu a bez internetu. Synchronizaci si můžeš zapnout kdykoli později.
+
+### 1. Aplikace
+
+1. Stáhni `Accountant-<verze>.apk` z [Releases](../../releases) a v telefonu ho otevři (Android 8+, instalaci z neznámého zdroje je potřeba povolit).
+2. Založ si účty (hotovost, banka, spoření) s dnešním zůstatkem.
+3. Zapisuj pohyby ručně, vyfoť účtenku, nebo naimportuj výpis z banky.
+4. Do **Plánů** dej nájem, předplatné a výplatu. Kalendář a výhled zůstatku pak ukážou, jak vyjdeš.
+
+Novější verzi nainstaluj přes tu stávající, data zůstanou.
+
+### 2. Synchronizace a web
+
+Synchronizace je volitelná a šifrovaná: data se zašifrují v zařízení a server je nepřečte.
+
+1. V aplikaci otevři **Více → Synchronizace** a vyber server: oficiální `https://accountant.natsu.cz`, nebo **Vlastní server** a jeho adresu.
+2. Zvol **Nový účet**, zadej e-mail a heslo.
+3. Ulož si **klíč pro obnovení**. Bez hesla i bez klíče data nikdo neobnoví, ani správce serveru.
+4. Na dalším telefonu zvol **Přihlásit**. Data v něm se spojí s daty na serveru.
+5. V počítači otevři adresu serveru (např. <https://accountant.natsu.cz>) a přihlas se stejným e-mailem a heslem.
+
+Účet se zakládá v aplikaci, na webu se jen přihlašuje. Web umí skoro totéž co aplikace, kromě skenování účtenek fotoaparátem.
+
+### 3. Vlastní server
+
+| Kde | Co použít | Návod |
+|---|---|---|
+| Běžný webhosting s PHP 8.1+ | [`server-php/`](server-php/) + web, nahrává se přes FTP | [server-php/README.md](server-php/README.md) |
+| VPS, NAS, Raspberry Pi | [`server/`](server/) (Python nebo Docker) | [server/README.md](server/README.md) |
+
+Oba servery mají stejné API i data, jde mezi nimi přejít zkopírováním složky `data/`. Na internetu je nutné HTTPS.
+
+**PHP hosting:** sestav web (viz [Sestavení](#sestavení)), obsah `webapp/dist/` zkopíruj do `server-php/public/`, z `config.example.php`
+udělej `config.php` a vše nahraj na hosting.
+
+**Docker:**
 
 ```bash
 git clone https://github.com/Natsu13/Accountant.git
@@ -60,17 +93,22 @@ cd Accountant/server
 docker compose up -d
 ```
 
-Nejjednodušší je **oficiální server** `https://accountant.natsu.cz` (v aplikaci **Více → Synchronizace**, je první v nabídce; web je na stejné adrese).
-S vlastním serverem: **Více → Synchronizace → Vlastní server** → `https://tvoje-domena` → **Nový účet**.
-Ulož si **klíč pro obnovení**: bez hesla i bez klíče data obnovit nejde. První účet je správce serveru.
+Že server běží, poznáš na `https://tvoje-domena/.well-known/accountant`. První založený účet je **správce serveru**.
 
-Webová verze (`webapp/`, Svelte) umí skoro totéž co aplikace (kromě skenování účtenek fotoaparátem) a běží na stejné adrese jako server.
-Celý návod (zkouška v domácí síti, HTTPS, web, služba systemd, konfigurace, zálohy):
-[`server/README.md`](server/README.md).
+### 4. Správa a aktualizace serveru
 
-## Instalace
+Správce má na webu **Nastavení → Správa serveru**: místo na disku, uživatele a kvóty, registraci a pozvánky, oznámení a log přihlášení.
 
-APK je v [Releases](../../releases). Průběžné buildy z každého pushe jsou v [Actions](../../actions) → běh → Artifacts.
+Od verze 1.17 se tam server i web aktualizují přetažením podepsaného zipu: karta **Aktualizace serveru a webu** → přetáhnout zip →
+potvrdit heslem. Data ani nastavení se nezmění a předchozí verze jde vrátit tlačítkem **Vrátit**. Balíky dělá
+[`scripts/pack_server.py`](scripts/pack_server.py):
+
+```sh
+python scripts/pack_server.py --build    # → build/deploy/accountant-server-web-<verze>.zip a …-python-<verze>.zip
+```
+
+Server přijme jen balíky podepsané klíčem, kterému věří. S vlastním serverem si klíče vytvoříš příkazem
+`python scripts/pack_server.py keygen` a veřejné části vložíš do kódu serveru (kam, příkaz vypíše).
 
 ## Sestavení
 

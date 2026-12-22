@@ -84,7 +84,7 @@ aktualizací přednost. Nové knihovny aktualizace neinstaluje; kdyby je verze p
 
 Přijme se jen balík podepsaný klíčem vydavatele (`update_key`, výchozí je klíč tohoto projektu) a ne starší než běžící
 verze; instalaci správce potvrdí heslem. `update_key = ""` aktualizace ze správy vypne. Kdo si server upravuje, vytvoří
-si vlastní klíče (`python scripts/pack_server.py keygen`), veřejný dá do konfigurace a balíky si podepisuje sám.
+si vlastní klíče (`python scripts/pack_server.py keygen`), veřejné části vloží do kódu (kam, vypíše příkaz) a balíky si podepisuje sám.
 
 Server musí běžet přes `accountant-server serve` (tak ho spouští i Docker a služba níže).
 

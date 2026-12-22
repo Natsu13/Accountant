@@ -47,7 +47,7 @@ Potřebuje rozšíření PHP `zip` a `openssl` a právo zápisu do složky aplik
 
 Přijme se jen balík podepsaný klíčem vydavatele (`update_key`, výchozí je klíč tohoto projektu) a ne starší než běžící
 verze; instalaci správce potvrdí heslem. `update_key = ''` aktualizace ze správy vypne. Kdo si server upravuje, vytvoří
-si vlastní klíče (`python scripts/pack_server.py keygen`), veřejný dá do konfigurace a balíky si podepisuje sám.
+si vlastní klíče (`python scripts/pack_server.py keygen`), veřejné části vloží do kódu (kam, vypíše příkaz) a balíky si podepisuje sám.
 
 **Přes FTP:** nahraj obsah zipu přes stávající soubory; `config.php` a `data/` nemaž. Takhle se nahrává i první verze,
 která aktualizace ze správy umí, a tudy se server opraví, kdyby se po aktualizaci nerozběhl.
