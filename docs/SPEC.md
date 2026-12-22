@@ -105,6 +105,8 @@ Jeden mechanismus pro platby i příjmy, liší se znaménkem. Každý plánovan
   nepotvrzený očekávaný příjem,
   pokles projektovaného zůstatku pod hranici.
 - **Widget na plochu** (Glance): celková částka a nejbližší platby.
+- **Rychlé zadání** (22. 12. 2026): dlaždice `QuickEntryTile` → okénko `QuickEntryActivity`; rozbor textu `QuickEntry` ve sdíleném modulu.
+  Se zapnutým zámkem aplikace se okénko nejdřív ověří (výzva až po získání fokusu, dřív ji systém zruší).
 - **Rozpočty** (hotovo 8. 12. 2026): měsíční limit u výdajové kategorie (včetně podkategorií), Více → Rozpočty
   (měsíce, pruhy, zbývá/přečerpáno, odhad tempa od 10. dne), dlaždice „Rozpočty“, upozornění při 80 % a 100 % (DB v16). Rozpočtový měsíc může začínat N. dnem (Nastavení → Rozpočty, např. 15 = výplata).
 - **Import výpisu z banky** (8. 12. 2026): PDF Air Bank (pdfbox-android), Více → Import výpisu nebo ikona u účtu.

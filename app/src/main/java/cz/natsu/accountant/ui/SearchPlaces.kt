@@ -73,6 +73,7 @@ object SearchPlaces {
         add(setting("Upozornění na plány", Icons.Default.NotificationsActive, "notifications", "notifikace oznámení připomenutí dní předem"))
         add(setting("Začátek rozpočtového měsíce", Icons.Default.Savings, "budget", "výplata den rozpočty"))
         add(setting("Widget na ploše", Icons.Default.Widgets, "widget", "účty"))
+        add(setting("Rychlé zadání (dlaždice)", Icons.Default.Bolt, "quicktile", "rychlé nastavení lišta výdaj"))
         add(setting("Zamykat aplikaci", Icons.Default.Lock, "lock", "zámek otisk pin zabezpečení"))
         add(setting("Barvy kalendáře", Icons.Default.CalendarMonth, "calendar", "červená zelená hranice součet"))
         add(SearchPlace("Párování z notifikací", Icons.Default.NotificationsActive, Routes.BANK_NOTICES, "banka oznámení", true))

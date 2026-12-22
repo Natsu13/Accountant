@@ -39,6 +39,27 @@
             android:exported="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density"
             android:windowSoftInputMode="adjustResize" />
+        <!-- Rychlé zadání: dlaždice v rychlém nastavení a okénko, které otevře -->
+        <activity
+            android:name=".quick.QuickEntryActivity"
+            android:exported="false"
+            android:label="@string/quick_entry"
+            android:theme="@style/Theme.Accountant.Overlay"
+            android:taskAffinity=""
+            android:launchMode="singleTask"
+            android:excludeFromRecents="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density"
+            android:windowSoftInputMode="adjustResize|stateVisible" />
+        <service
+            android:name=".quick.QuickEntryTile"
+            android:exported="true"
+            android:icon="@drawable/ic_quick_entry"
+            android:label="@string/quick_entry"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
         <!-- Ikona aplikace: zapnutý je vždy jen jeden alias (viz AppIcons). -->
         <activity-alias
             android:name=".IconDefault"

@@ -83,8 +83,8 @@ API jiných bank až na konci.
 - ~~**Upozornění na neobvyklé**~~ – hotovo (`Unusual.kt`, Více → Neobvyklé platby, web: Neobvyklé): zdražení pravidelné platby
   (i bez plánu, když byla třikrát stejná), stejná platba dvakrát ve stejný nebo další den, útrata v kategorii aspoň o polovinu nad průměrem
   šesti období. Telefon každou věc oznámí jednou, web ukazuje počet v menu; skrytí tlačítkem „V pořádku“ se synchronizuje.
-- **Rychlé zadání:** dlaždice v rychlém nastavení Androidu – napíšeš „oběd 150“ a zapíše se výdaj se
-  správnou kategorií.
+- ~~**Rychlé zadání**~~ – hotovo (`QuickEntry.kt`, Nastavení → Rychlé zadání → Přidat dlaždici): dlaždice v rychlém nastavení
+  otevře okénko, napíšeš „oběd 150“ a zapíše se výdaj; kategorie a účet podle minula, jdou změnit. Umí i výpočet, měnu a příjem s plusem.
 - **Roční přehled:** hotovo (`YearlyReport.kt`, Více → Roční přehled, na webu Statistiky → Roční přehled).
 - **Vývoj majetku:** graf součtu všech účtů v čase (čisté jmění) včetně dluhů od lidí. **Rozhodnuto: ano.**
 - **Záruky a doklady:** u položky účtenky datum konce záruky a upozornění před koncem; hledání „kde mám účtenku

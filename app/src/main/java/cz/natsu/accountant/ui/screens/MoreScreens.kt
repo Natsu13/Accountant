@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.NotificationImportant
@@ -375,6 +376,20 @@ fun SettingsScreen(nav: NavController, focus: String = "") {
                 Modifier.fillMaxWidth(), label = "Účty ve widgetu",
             )
             Text("Widget ukáže součet těchto účtů a jejich nejbližší plánované pohyby.", style = MaterialTheme.typography.bodySmall)
+            Text("Rychlé zadání", Modifier.fillMaxWidth().searchTarget("quicktile", focus), style = MaterialTheme.typography.titleSmall)
+            Text(
+                "Dlaždice v rychlém nastavení telefonu: napíšeš „oběd 150“ a zapíše se výdaj, kategorie a účet podle minula." +
+                    if (android.os.Build.VERSION.SDK_INT < 33) " Přidáš ji v úpravách rychlého nastavení (tužka)." else "",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                val tileContext = LocalContext.current
+                ActionButton(Icons.Default.Add, "Přidat dlaždici", primary = false) {
+                    cz.natsu.accountant.quick.QuickEntryTile.requestAdd(tileContext) {
+                        android.widget.Toast.makeText(tileContext, it, android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
             Text("Zabezpečení", Modifier.fillMaxWidth().searchTarget("lock", focus), style = MaterialTheme.typography.titleSmall)
             val context = LocalContext.current
             val lockAvailable = remember { cz.natsu.accountant.ui.AppLock.available(context) }

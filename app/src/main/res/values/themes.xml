@@ -2,4 +2,10 @@
     <style name="Theme.Accountant" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">#F8F9FC</item>
     </style>
+    <!-- Okénko nad jinou aplikací (rychlé zadání); barvy řeší Compose. -->
+    <style name="Theme.Accountant.Overlay" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
 </resources>
