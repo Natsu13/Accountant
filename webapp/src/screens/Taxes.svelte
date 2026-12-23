@@ -5,7 +5,7 @@
   import { app, go } from '../lib/state.svelte'
   import { today } from '../lib/dates'
 
-  interface Row { label: string; value: string; note: string; strong: boolean; invoice: string | null }
+  interface Row { label: string; value: string; note: string; strong: boolean; invoice: string | null; doc: string | null }
   interface Section { title: string; notes: string[]; rows: Row[] }
   interface Report { supplier: string; suppliers: { value: string; label: string }[]; periods: string[]; period: number; income: Section[]; vat: Section[]; text: string }
 
@@ -34,6 +34,7 @@
         <span class="num" class:strong={w.strong}>{w.value}</span>
       {/snippet}
       {#if w.invoice}<button class="list-row" title="Otevřít fakturu" onclick={() => go('/faktury/' + w.invoice)}>{@render body()}</button>
+      {:else if w.doc}<button class="list-row" title="Otevřít doklad" onclick={() => go('/prijate/' + w.doc)}>{@render body()}</button>
       {:else}<div class="row">{@render body()}</div>{/if}
     {/each}
     {#each x.notes as t}<span class="muted small">{t}</span>{/each}
@@ -42,7 +43,8 @@
 
 <section class="col tax">
   <div class="row wrap"><h1 class="grow">Daně a DPH</h1>
-    {#if r}<button class="btn primary" onclick={() => go('/priznani')}><Icon name="file" />Přiznání a ČSSZ</button>
+    {#if r}<button class="btn primary" onclick={() => go('/prijate')}><Icon name="file" />Přijaté doklady</button>
+      <button class="btn" onclick={() => go('/priznani')}><Icon name="file" />Přiznání a ČSSZ</button>
       <button class="btn" onclick={download}><Icon name="download" />Stáhnout</button>{/if}
     <button class="btn" onclick={() => go('/faktury-nastaveni/SUPPLIER')}><Icon name="tune" />Nastavení</button></div>
   {#if !r}

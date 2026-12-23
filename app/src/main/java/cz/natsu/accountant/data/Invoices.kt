@@ -81,7 +81,14 @@ interface InvoiceDao {
     @Insert suspend fun insertClients(v: List<InvoiceClient>)
     @Insert suspend fun insertInvoices(v: List<Invoice>)
     @RoomTransaction
-    suspend fun clearAll() { clearItems(); clearInvoices(); clearSeries(); clearClients(); clearSuppliers() }
+    suspend fun clearAll() { clearReceived(); clearItems(); clearInvoices(); clearSeries(); clearClients(); clearSuppliers() }
+    @Query("DELETE FROM received_docs") suspend fun clearReceived()
+    @Query("SELECT * FROM received_docs ORDER BY taxDate DESC, id DESC") fun observeReceived(): Flow<List<ReceivedDoc>>
+    @Query("SELECT * FROM received_docs") suspend fun allReceived(): List<ReceivedDoc>
+    @Insert suspend fun insertReceived(v: ReceivedDoc): Long
+    @Insert suspend fun insertReceived(v: List<ReceivedDoc>)
+    @Update suspend fun updateReceived(v: ReceivedDoc)
+    @Delete suspend fun deleteReceived(v: ReceivedDoc)
     @Query("DELETE FROM invoice_items") suspend fun clearItems()
     @Query("DELETE FROM invoices") suspend fun clearInvoices()
     @Query("DELETE FROM invoice_series") suspend fun clearSeries()

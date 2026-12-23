@@ -12,7 +12,7 @@ export const BACKUP_TABLES: [string, string][] = [
   ['debtItems', 'debt_items'], ['debtSubItems', 'debt_sub_items'], ['debtHistory', 'debt_history'], ['plannedSubItems', 'planned_sub_items'],
   ['plannedExceptions', 'planned_exceptions'], ['priceChanges', 'planned_price_changes'], ['goals', 'goals'], ['trips', 'trips'], ['dashboard', 'dashboard_widgets'],
   ['invoiceSuppliers', 'invoice_suppliers'], ['invoiceSeries', 'invoice_series'],
-  ['invoiceClients', 'invoice_clients'], ['invoices', 'invoices'], ['invoiceItems', 'invoice_items'],
+  ['invoiceClients', 'invoice_clients'], ['invoices', 'invoices'], ['invoiceItems', 'invoice_items'], ['receivedDocs', 'received_docs'],
 ]
 
 /** SyncSchema.REFS */
@@ -38,6 +38,7 @@ const REFS: Record<string, Record<string, string>> = {
     repeatPlannedId: 'planned', plannedId: 'planned',
   },
   invoice_items: { invoiceId: 'invoices' },
+  received_docs: { supplierId: 'invoice_suppliers', transactionId: 'transactions' },
 }
 const WIDGET_CONFIG_REFS: Record<string, string> = { accountId: 'accounts', noteId: 'notes', personId: 'persons', tripId: 'trips' }
 const FILE_COLUMNS: Record<string, string[]> = { transactions: ['receiptImage'], debt_items: ['receiptImage'], debt_imports: ['storedPath'] }

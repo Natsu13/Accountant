@@ -160,6 +160,7 @@ class RecordModel {
             "invoice_clients" to InvoiceClient.serializer(),
             "invoices" to Invoice.serializer(),
             "invoice_items" to InvoiceItem.serializer(),
+            "received_docs" to ReceivedDoc.serializer(),
         )
     }
 }

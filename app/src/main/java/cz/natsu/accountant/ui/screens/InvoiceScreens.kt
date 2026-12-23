@@ -108,6 +108,7 @@ import cz.natsu.accountant.data.InvoiceSeries
 import cz.natsu.accountant.data.InvoiceState
 import cz.natsu.accountant.data.InvoiceStatus
 import cz.natsu.accountant.data.InvoiceSupplier
+import cz.natsu.accountant.data.ReceivedDoc
 import cz.natsu.accountant.data.PaymentAccounts
 import cz.natsu.accountant.data.PaymentMethod
 import cz.natsu.accountant.data.Spayd
@@ -141,6 +142,7 @@ internal class InvoiceData(
     val clients: List<InvoiceClient>,
     val invoices: List<Invoice>,
     items: List<InvoiceItem>,
+    val received: List<ReceivedDoc> = emptyList(),
 ) {
     val itemsByInvoice: Map<Long, List<InvoiceItem>> = items.groupBy { it.invoiceId }
     val clientById = clients.associateBy { it.id }
@@ -161,8 +163,9 @@ internal fun rememberInvoiceData(): InvoiceData? {
     val clients = remember(dao) { dao.observeClients() }.collectAsStateWithLifecycle(null).value
     val invoices = remember(dao) { dao.observeInvoices() }.collectAsStateWithLifecycle(null).value
     val items = remember(dao) { dao.observeAllItems() }.collectAsStateWithLifecycle(null).value
-    if (suppliers == null || series == null || clients == null || invoices == null || items == null) return null
-    return remember(suppliers, series, clients, invoices, items) { InvoiceData(suppliers, series, clients, invoices, items) }
+    val received = remember(dao) { dao.observeReceived() }.collectAsStateWithLifecycle(null).value
+    if (suppliers == null || series == null || clients == null || invoices == null || items == null || received == null) return null
+    return remember(suppliers, series, clients, invoices, items, received) { InvoiceData(suppliers, series, clients, invoices, items, received) }
 }
 
 private val zone: ZoneId get() = ZoneId.systemDefault()

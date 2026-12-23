@@ -88,7 +88,7 @@ class TaxReportTest {
         assertTrue(none.vatSections(2026, 0).isEmpty())
         assertEquals(listOf("Daň z příjmů 2026", "Obrat pro DPH 2026"), none.incomeSections(2026).map { it.title })
         val p = report(payer, emptyList(), emptyMap())
-        assertEquals(1, p.incomeSections(2026).size); assertEquals(3, p.vatSections(2026, 0).size)
+        assertEquals(1, p.incomeSections(2026).size); assertEquals(6, p.vatSections(2026, 0).size)
         assertTrue(report(sup.copy(taxExpenses = -1), emptyList(), emptyMap()).incomeSections(2026)[0].rows.none { "základ" in it.label })
         assertTrue("Daň celkem" in TaxReport.text("Daně", p.vatSections(2026, 0)))
     }

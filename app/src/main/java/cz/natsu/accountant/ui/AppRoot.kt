@@ -98,6 +98,8 @@ object Routes {
     const val WARRANTIES = "warranties"
     const val TAXES = "taxes"
     const val TAX_RETURN = "taxReturn"
+    const val RECEIVED = "received"
+    fun receivedDoc(id: Long = 0) = "received/$id"
     fun priceDetail(q: String, exact: Boolean) = "prices/detail?q=${android.net.Uri.encode(q)}&exact=$exact"
     fun goalEdit(id: Long = 0) = "goal/edit/$id"
     fun trip(id: Long) = "trip/$id"
@@ -253,6 +255,8 @@ fun AppRoot(openRoute: String? = null, onRouteOpened: () -> Unit = {}) {
             composable(Routes.NET_WORTH) { cz.natsu.accountant.ui.screens.NetWorthScreen(nav) }
             composable(Routes.MONTH_CLOSE) { cz.natsu.accountant.ui.screens.MonthCloseScreen(nav) }
             composable(Routes.TAXES) { cz.natsu.accountant.ui.screens.TaxScreen(nav) }
+            composable(Routes.RECEIVED) { cz.natsu.accountant.ui.screens.ReceivedDocsScreen(nav) }
+            composable("received/{id}", listOf(navArgument("id") { type = NavType.LongType })) { cz.natsu.accountant.ui.screens.ReceivedDocScreen(nav, it.arguments!!.getLong("id")) }
             composable(Routes.TAX_RETURN) { cz.natsu.accountant.ui.screens.TaxReturnScreen(nav) }
             composable(Routes.WARRANTIES) { cz.natsu.accountant.ui.screens.WarrantiesScreen(nav) }
             composable(Routes.UNUSUAL) { cz.natsu.accountant.ui.screens.UnusualScreen(nav) }

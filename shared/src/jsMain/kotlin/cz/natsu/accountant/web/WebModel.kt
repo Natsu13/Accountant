@@ -1011,7 +1011,7 @@ class WebModel(recordsJson: String) {
     /** Podklad pro daně ([TaxReport]): {supplier, suppliers, periods, period, income, vat, text}; prázdné = není dodavatel. [period] -1 = aktuální. */
     fun taxReport(supplierUid: String?, year: Int, period: Int, rates: (String) -> String?, decimalComma: Boolean): String {
         val sup = supplierUid?.let { u -> inv.suppliers.firstOrNull { uid(it.id) == u } } ?: inv.suppliers.firstOrNull() ?: return ""
-        val r = TaxReport(sup, inv.invoices, { inv.supplier(it)?.id == sup.id }, { inv.items(it) }, { inv.client(it) }, fin, jsRates(rates), decimalComma)
+        val r = TaxReport(sup, inv.invoices, { inv.supplier(it)?.id == sup.id }, { inv.items(it) }, { inv.client(it) }, fin, jsRates(rates), decimalComma, received)
         val p = if (period < 0) r.periodOf(todayDate().toEpochDay()) else period.coerceAtMost(r.periods - 1)
         val income = r.incomeSections(year)
         val vat = r.vatSections(year, p)
@@ -1019,7 +1019,7 @@ class WebModel(recordsJson: String) {
             buildJsonObject {
                 put("title", s.title); put("notes", JsonArray(s.notes.map(::JsonPrimitive)))
                 put("rows", JsonArray(s.rows.map { x ->
-                    buildJsonObject { put("label", x.label); put("value", x.value); put("note", x.note); put("strong", x.strong); put("invoice", uid(x.invoiceId)) }
+                    buildJsonObject { put("label", x.label); put("value", x.value); put("note", x.note); put("strong", x.strong); put("invoice", uid(x.invoiceId)); put("doc", uid(x.docId)) }
                 }))
             }
         })
@@ -1033,7 +1033,7 @@ class WebModel(recordsJson: String) {
 
     private fun taxReturn(supplierUid: String?, rates: (String) -> String?, decimalComma: Boolean): TaxReturn? {
         val sup = supplierUid?.let { u -> inv.suppliers.firstOrNull { uid(it.id) == u } } ?: inv.suppliers.firstOrNull() ?: return null
-        val r = TaxReport(sup, inv.invoices, { inv.supplier(it)?.id == sup.id }, { inv.items(it) }, { inv.client(it) }, fin, jsRates(rates), decimalComma)
+        val r = TaxReport(sup, inv.invoices, { inv.supplier(it)?.id == sup.id }, { inv.items(it) }, { inv.client(it) }, fin, jsRates(rates), decimalComma, received)
         return TaxReturn(sup, r.income(TaxReturn.YEAR), sup.taxData)
     }
 
@@ -1069,6 +1069,62 @@ class WebModel(recordsJson: String) {
 
     /** Nová hodnota taxData po změně jednoho pole formuláře. */
     fun taxReturnSet(data: String, key: String, value: String): String = TaxReturn.set(data, TaxReturn.YEAR, key, value)
+
+    // ---------- přijaté doklady ----------
+
+    private val received: List<ReceivedDoc> get() = m.all("received_docs")
+
+    fun receivedKinds(): String = JsonArray(ReceivedDocs.KINDS.map { (v, l) -> JsonArray(listOf(JsonPrimitive(v), JsonPrimitive(l))) }).toString()
+    /** Částka z textu v haléřích; null = nesmysl. */
+    fun receivedAmount(s: String): Double? = ReceivedDocs.parse(s)?.toDouble()
+    fun receivedInput(minor: Double): String = ReceivedDocs.input(minor.toLong())
+    fun receivedVat(base: Double, rate: Int): Double = ReceivedDocs.vatOf(base.toLong(), rate).toDouble()
+
+    /** Seznam od nejnovějších: [{uid, supplier, partner, number, taxDate, paid, total, totalText}]. */
+    fun receivedList(decimalComma: Boolean): String = JsonArray(received.sortedWith(compareByDescending<ReceivedDoc> { it.taxDate }.thenByDescending { it.createdAt }).map { d ->
+        buildJsonObject {
+            put("uid", uid(d.id)); put("supplier", uid(d.supplierId)); put("partner", d.partner); put("number", d.number); put("taxDate", d.taxDate.toInt())
+            put("paid", ReceivedDocs.paidDay(d, fin)?.toInt()); put("total", d.total.toDouble()); put("totalText", Money.format(d.total, "CZK", decimalComma))
+        }
+    }).toString()
+
+    /** Kontrola rozepsaného dokladu ([fields] jako záznam bez odkazů) a možné platby: {errors, warnings, total, payments: [{uid, day, label}]}. */
+    fun receivedCheck(fields: String, uid: String?, payer: Boolean, decimalComma: Boolean): String {
+        val f = JsonObject((Json.parseToJsonElement(fields) as JsonObject) - setOf("id", "supplierId", "transactionId"))
+        val d = Json { ignoreUnknownKeys = true }.decodeFromJsonElement(ReceivedDoc.serializer(), f).copy(id = uid?.let { m.idOf("received_docs", it) } ?: -1L)
+        val c = ReceivedDocs.check(d, payer, received)
+        return buildJsonObject {
+            put("errors", JsonArray(c.errors.map(::JsonPrimitive))); put("warnings", JsonArray(c.warnings.map(::JsonPrimitive)))
+            put("total", Money.format(d.total, "CZK", decimalComma))
+            put("payments", JsonArray(ReceivedDocs.payments(d, fin, received).take(10).map(::payment)))
+        }.toString()
+    }
+    private fun payment(t: Transaction) = buildJsonObject {
+        val day = ReceivedDocs.payDay(t); val x = dateOfEpochDay(day)
+        put("uid", uid(t.id)); put("day", day.toInt()); put("label", "${x.dayOfMonth}. ${x.monthValue}. ${x.year} · ${t.title}")
+    }
+    /** Popis spárované platby; null = pohyb už není. */
+    fun receivedPayment(txUid: String): String? = fin.transactions.firstOrNull { uid(it.id) == txUid }?.let { payment(it).toString() }
+
+    private fun receivedImport(filesJson: String): Pair<List<ReceivedDocs.Import>, List<String>> {
+        val files = (Json.parseToJsonElement(filesJson) as JsonArray).map { f -> (f as JsonArray).let { it[0].jsonPrimitive.content to it[1].jsonPrimitive.content } }
+        val p = InvoiceImport.parse(files)
+        return ReceivedDocs.import(p.docs, inv.suppliers, received, fin) to p.errors
+    }
+    fun receivedImportPlan(filesJson: String, decimalComma: Boolean): String = receivedImport(filesJson).let { (rows, errors) ->
+        buildJsonObject {
+            put("errors", JsonArray(errors.map(::JsonPrimitive)))
+            put("rows", JsonArray(rows.map { r ->
+                buildJsonObject {
+                    put("partner", r.doc.partner); put("number", r.doc.number); put("taxDate", r.doc.taxDate.toInt()); put("total", Money.format(r.doc.total, "CZK", decimalComma))
+                    put("notes", JsonArray(r.notes.map(::JsonPrimitive))); put("skip", r.skip)
+                }
+            }))
+        }.toString()
+    }
+    /** Pole záznamů received_docs pro vybrané řádky náhledu. */
+    fun receivedImportBuild(filesJson: String, selected: Array<Int>): String =
+        JsonArray(receivedImport(filesJson).first.filterIndexed { i, r -> i in selected && r.skip == null }.map { m.encode("received_docs", it.doc) }).toString()
 
     /** Možnosti výdajů u daně z příjmů: [[hodnota, popis]]. */
     fun taxExpenseOptions(): String = JsonArray(TaxExpenses.OPTIONS.map { (v, l) -> JsonArray(listOf(JsonPrimitive(v), JsonPrimitive(l))) }).toString()

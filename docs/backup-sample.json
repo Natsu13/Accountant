@@ -286,5 +286,6 @@
     "invoiceClients": [],
     "invoices": [],
     "invoiceItems": [],
+    "receivedDocs": [],
     "receipts": {}
 }

@@ -115,9 +115,9 @@ class WarrantyMigration : androidx.room.migration.AutoMigrationSpec {
         AccountType::class, Account::class, Transaction::class, TransactionItem::class, Category::class,
         Person::class, DebtItem::class, DebtSubItem::class, DebtHistory::class, DebtImport::class,
         PlannedPayment::class, PlannedSubItem::class, PlannedException::class, PlannedPriceChange::class, cz.natsu.accountant.rates.RatePoint::class, Note::class, DashboardWidget::class, Goal::class, Trip::class,
-        InvoiceSupplier::class, InvoiceSeries::class, InvoiceClient::class, Invoice::class, InvoiceItem::class,
+        InvoiceSupplier::class, InvoiceSeries::class, InvoiceClient::class, Invoice::class, InvoiceItem::class, ReceivedDoc::class,
     ],
-    version = 38,
+    version = 39,
     autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5),
         AutoMigration(from = 5, to = 6),
@@ -152,6 +152,7 @@ class WarrantyMigration : androidx.room.migration.AutoMigrationSpec {
         AutoMigration(from = 35, to = 36), // Transaction.foreignAmount/foreignCurrency/foreignEstimate (skutečný kurz)
         AutoMigration(from = 36, to = 37), // InvoiceSupplier.taxExpenses/vatMonths/taxTag (podklad pro daně)
         AutoMigration(from = 37, to = 38), // InvoiceSupplier.taxData (přiznání a přehled pro ČSSZ)
+        AutoMigration(from = 38, to = 39), // přijaté doklady
     ],
 )
 @TypeConverters(Converters::class)

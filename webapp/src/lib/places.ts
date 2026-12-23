@@ -38,6 +38,7 @@ const EXTRA: Place[] = [
   setting('Import zálohy', '/nastaveni/import', 'upload', 'obnovit zip json'),
   setting('Zabezpečení a změna hesla', '/synchronizace/zabezpeceni', 'lock', 'klíč otisk šifrování'),
   setting('Typy účtů', '/typy', 'tune', 'šablony pole'),
+  section('Přijaté doklady', '/prijate', 'file', 'odpočet dph na vstupu nákupy výdaje účtenka isdoc dodavatel'),
   section('Přiznání k dani a ČSSZ', '/priznani', 'file', 'daň z příjmů daňové přiznání přehled osvč sociální pojištění xml epo finanční úřad'),
   section('Export faktur', '/faktury-export', 'download', 'hromadný pdf zip excel csv isdoc pohoda účetní'),
   section('Import faktur', '/faktury-import', 'upload', 'fakturoid isdoc peppol ubl převod'),

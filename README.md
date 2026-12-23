@@ -27,7 +27,8 @@ mezi telefony a webem, a to šifrovaně (end-to-end): server obsah nikdy nevidí
 - **Výlety a projekty** – rozpočet na dovolenou nebo rekonstrukci v libovolné měně, kolik zbývá na den a za co to bylo. Částky i v měně cílové země a vlastní přehled s dlaždicemi (dnešní částka, kurz, rychlý převod). Kdo ti za výlet dluží a vyúčtování jen za něj k odeslání (PDF s QR platbou).
 - **Skutečný kurz** – u platby v cizí měně vidíš kurz banky, kurz ČNB a kolik tě přepočet stál; součet i u předplatného a výletu.
 - **Import a export faktur** – převod z Fakturoidu (XML), ISDOC a Peppol UBL; hromadný export za období do PDF, Excelu, CSV, ISDOC a Pohody.
-- **Daně a DPH** – podklad pro přiznání z faktur: příjmy, výdaje paušálem nebo skutečné, obrat k limitu, DPH na výstupu a rozpis pro kontrolní hlášení.
+- **Daně a DPH** – podklad pro přiznání z faktur: příjmy, výdaje paušálem nebo skutečné, obrat k limitu, DPH na výstupu, odpočet a rozpis pro kontrolní hlášení.
+- **Přijaté doklady** – faktury a účtenky za podnikání, ručně nebo z ISDOC a Peppol UBL, spárování s platbou; počítá se z nich odpočet DPH a skutečné výdaje.
 - **Přiznání k dani a přehled pro ČSSZ** – z faktur a krátkého formuláře spočítá daň z příjmů a důchodové pojištění a uloží soubory XML pro finanční úřad (EPO) a ČSSZ. Nic neodesílá.
 - **Import výpisu** – PDF Air Bank a CSV libovolné banky; párování s ručně zapsanými a plánovanými pohyby,
   převody mezi vlastními účty, kontrola zůstatku, učení kategorií.

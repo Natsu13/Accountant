@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Card
@@ -68,7 +69,7 @@ fun TaxScreen(nav: NavController) {
     val report = remember(d, fin, rates, supplier, s.decimalComma) {
         if (d == null || supplier == null) null
         else TaxReport(supplier, d.invoices, { d.supplier(it)?.id == supplier.id }, d::items,
-            { i -> InvoiceFlow.party(i.clientSnapshot) ?: i.clientId?.let { d.clientById[it] }?.let(InvoiceParty::of) }, fin, rates, s.decimalComma)
+            { i -> InvoiceFlow.party(i.clientSnapshot) ?: i.clientId?.let { d.clientById[it] }?.let(InvoiceParty::of) }, fin, rates, s.decimalComma, d.received)
     }
     val period = report?.let { (chosen ?: it.periodOf(today.toEpochDay())).coerceIn(0, it.periods - 1) } ?: 0
     val income = remember(report, year) { report?.incomeSections(year).orEmpty() }
@@ -100,7 +101,12 @@ fun TaxScreen(nav: NavController) {
                     IconButton({ year++ }, enabled = year < today.year) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Další rok") }
                 }
             }
-            item { ActionButton(Icons.Default.Description, "Přiznání a přehled pro ČSSZ", Modifier.fillMaxWidth()) { nav.navigate(Routes.TAX_RETURN) } }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ActionButton(Icons.Default.Receipt, "Přijaté doklady", Modifier.weight(1f)) { nav.navigate(Routes.RECEIVED) }
+                    ActionButton(Icons.Default.Description, "Přiznání a ČSSZ", Modifier.weight(1f), primary = false) { nav.navigate(Routes.TAX_RETURN) }
+                }
+            }
             items(income) { TaxSection(it, nav) }
             if (vat.isNotEmpty()) item {
                 Dropdown("Období DPH", (0 until report.periods).toList(), period, { report.periodLabel(year, it) }, { chosen = it }, Modifier.fillMaxWidth())
@@ -116,7 +122,8 @@ internal fun TaxSection(sec: TaxReport.Section, nav: NavController) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(sec.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
             sec.rows.forEach { r ->
-                val open = r.invoiceId?.let { id -> Modifier.clickable { nav.navigate(Routes.invoice(id)) } } ?: Modifier
+                val open = r.invoiceId?.let { id -> Modifier.clickable { nav.navigate(Routes.invoice(id)) } }
+                    ?: r.docId?.let { id -> Modifier.clickable { nav.navigate(Routes.receivedDoc(id)) } } ?: Modifier
                 Row(open.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     val weight = if (r.strong) FontWeight.Bold else null
                     Column(Modifier.weight(1f).padding(end = 8.dp)) {

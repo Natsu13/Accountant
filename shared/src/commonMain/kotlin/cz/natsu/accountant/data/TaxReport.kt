@@ -22,8 +22,8 @@ object TaxExpenses {
 }
 
 /**
- * Podklad pro daně z faktur a označených pohybů: příjmy a výdaje za rok, DPH na výstupu a rozpis pro kontrolní hlášení.
- * Všechno v Kč. Není to daňové přiznání – daň, slevy, pojistné ani odpočet DPH z přijatých dokladů se nepočítají.
+ * Podklad pro daně z faktur, přijatých dokladů a označených pohybů: příjmy a výdaje za rok, DPH na výstupu i odpočet a rozpis pro kontrolní hlášení.
+ * Všechno v Kč. Daň z příjmů a pojistné počítá [TaxReturn].
  */
 class TaxReport(
     private val supplier: InvoiceSupplier,
@@ -34,9 +34,10 @@ class TaxReport(
     private val fin: FinanceState,
     private val rates: RateProvider,
     private val decimalComma: Boolean,
+    received: List<ReceivedDoc> = emptyList(),
 ) {
-    /** Řádek přehledu; [invoiceId] = klepnutím se otevře faktura. */
-    data class Row(val label: String, val value: String, val note: String = "", val strong: Boolean = false, val invoiceId: Long? = null)
+    /** Řádek přehledu; klepnutím se otevře faktura [invoiceId] nebo přijatý doklad [docId]. */
+    data class Row(val label: String, val value: String, val note: String = "", val strong: Boolean = false, val invoiceId: Long? = null, val docId: Long? = null)
     data class Section(val title: String, val rows: List<Row>, val notes: List<String> = emptyList())
 
     data class Income(
@@ -44,6 +45,10 @@ class TaxReport(
         /** Uhrazené zálohové faktury, které se nepočítají. */
         val paidProformas: Int,
         val missing: Set<String>,
+        /** Část [taggedExpenses] z uhrazených přijatých dokladů. */
+        val documents: Long = 0,
+        /** Platby se štítkem, které vypadají jako úhrada nespárovaného dokladu. */
+        val doubled: Int = 0,
     ) {
         val income get() = invoiced + other
         val base get() = income - expenses
@@ -54,11 +59,14 @@ class TaxReport(
         val base get() = rows.sumOf { it.base }
         val vat get() = rows.sumOf { it.vat }
     }
+    /** Odpočet za období. [own] = daň, kterou přiznávám za dodavatele, [b2] jmenovitě, [b3] souhrnně. */
+    data class Deduction(val b1: List<ReceivedDoc>, val a2: List<ReceivedDoc>, val b2: List<ReceivedDoc>, val b3: List<ReceivedDoc>, val own: Long, val total: Long)
     data class Vat(val rows: List<VatRow>, val a4: List<VatDoc>, val a5: List<VatDoc>, val zero: List<VatDoc>, val missing: Set<String>)
 
     private val mine = invoices.filter { isMine(it) && it.status == InvoiceStatus.ISSUED }
     private val byId = mine.associateBy { it.id }
-    private val linkedTx = invoices.mapNotNull { it.paymentTxId }.toSet()
+    private val docs = received.filter { it.supplierId == null || it.supplierId == supplier.id }
+    private val linkedTx = (invoices.mapNotNull { it.paymentTxId } + received.mapNotNull { it.transactionId }).toSet()
 
     private fun czk(minor: Long, currency: String): Long? = if (currency == "CZK") minor else try {
         Money.toMinor(convert(Money.fromMinor(minor, currency), currency, "CZK", rates), "CZK")
@@ -86,11 +94,16 @@ class TaxReport(
         val invoiced = mine.filter { i -> incomeDay(i)?.let(::yearOf) == year }.sumOf { i ->
             czk(InvoiceMath.totals(items(i.id), i.vatMode).base, i) ?: 0L.also { missing += i.currency }
         }
-        fun tagged(kind: TxKind) = fin.transactions.filter {
+        fun taggedList(kind: TxKind) = fin.transactions.filter {
             it.kind == kind && it.id !in linkedTx && supplier.taxTag.isNotBlank() && Tags.has(it.tags, supplier.taxTag) && dateOfMillis(it.timestamp).year == year
-        }.sumOf { t -> czk(t.amount, fin.currencyOf(t)) ?: 0L.also { missing += fin.currencyOf(t) } }
+        }
+        fun tagged(kind: TxKind) = taggedList(kind).sumOf { t -> czk(t.amount, fin.currencyOf(t)) ?: 0L.also { missing += fin.currencyOf(t) } }
         val other = tagged(TxKind.INCOME)
-        val taggedExpenses = tagged(TxKind.EXPENSE)
+        val paid = docs.filter { d -> ReceivedDocs.paidDay(d, fin)?.let(::yearOf) == year }
+        val documents = paid.sumOf { ReceivedDocs.expense(it, supplier.vatPayer) }
+        val taggedExpenses = tagged(TxKind.EXPENSE) + documents
+        val loose = taggedList(TxKind.EXPENSE)
+        val doubled = paid.count { d -> d.transactionId == null && loose.any { t -> kotlin.math.abs(t.amount - d.total) <= 100 && fin.currencyOf(t) == "CZK" && kotlin.math.abs(ReceivedDocs.payDay(t) - d.paidDate!!) <= 10 } }
         val total = invoiced + other
         val expenses = when (supplier.taxExpenses) {
             TaxExpenses.ACTUAL -> taggedExpenses
@@ -98,7 +111,7 @@ class TaxReport(
             else -> total.coerceIn(0, TaxExpenses.INCOME_CAP) * supplier.taxExpenses / 100
         }
         val proformas = mine.count { it.kind == InvoiceKind.PROFORMA && it.paidDate?.let(::yearOf) == year }
-        return Income(invoiced, other, taggedExpenses, expenses, proformas, missing)
+        return Income(invoiced, other, taggedExpenses, expenses, proformas, missing, documents, doubled)
     }
 
     /** Obrat z faktur podle DUZP v kalendářním roce (kvůli registraci k DPH). */
@@ -137,9 +150,20 @@ class TaxReport(
         return Vat(rows, a4, a5, zero, missing)
     }
 
+    /** Odpočet DPH a daň přiznaná za dodavatele (přenesená povinnost, plnění z EU a ciziny). */
+    fun deduction(year: Int, index: Int): Deduction {
+        val l = docs.filter { it.vat != 0L && yearOf(it.vatDay) == year && periodOf(it.vatDay) == index }.sortedBy { it.taxDate }
+        val domestic = if (supplier.vatPayer) l.filter { it.kind == ReceivedDocs.DOMESTIC } else emptyList()
+        val (b2, b3) = domestic.partition { ReceivedDocs.czechDic(it.dic) && kotlin.math.abs(it.total) > CONTROL_LIMIT }
+        return Deduction(l.filter { it.kind == ReceivedDocs.REVERSE }, l.filter { it.kind == ReceivedDocs.FOREIGN }, b2, b3,
+            l.filter { it.selfAssessed }.sumOf { it.vat }, l.sumOf { ReceivedDocs.deduction(it, supplier.vatPayer) })
+    }
+
     private fun money(v: Long) = Money.format(v, "CZK", decimalComma)
     private fun day(d: Long) = dateOfEpochDay(d).let { "${it.dayOfMonth}. ${it.monthValue}. ${it.year}" }
     private fun missingNote(m: Set<String>) = if (m.isEmpty()) emptyList() else listOf("Chybí kurz: ${m.joinToString(", ")} – tyhle částky v součtu nejsou.")
+
+    private fun expenseNote(tag: String) = "uhrazené přijaté doklady" + if (tag.isEmpty()) "" else " a pohyby se štítkem #$tag"
 
     fun incomeSections(year: Int): List<Section> {
         val r = income(year)
@@ -152,16 +176,17 @@ class TaxReport(
             add(Row("Příjmy celkem", money(r.income), strong = true))
             if (!flatTax) {
                 add(Row(if (actual) "Skutečné výdaje" else "Výdaje ${supplier.taxExpenses} %", money(r.expenses),
-                    if (actual) "pohyby se štítkem #$tag" else "nejvýš ${money(TaxExpenses.INCOME_CAP / 100 * supplier.taxExpenses)}"))
+                    if (actual) expenseNote(tag) else "nejvýš ${money(TaxExpenses.INCOME_CAP / 100 * supplier.taxExpenses)}"))
                 add(Row("Dílčí základ daně", money(r.base), "příjmy − výdaje", strong = true))
-                if (!actual && r.taggedExpenses > 0) add(Row("Pro srovnání skutečné výdaje", money(r.taggedExpenses), "pohyby se štítkem #$tag"))
+                if (!actual && r.taggedExpenses > 0) add(Row("Pro srovnání skutečné výdaje", money(r.taggedExpenses), expenseNote(tag)))
             }
         }
         val notes = buildList {
             if (flatTax) add("Paušální daň: hlídej, aby příjmy nepřekročily limit svého pásma (nejvýš ${money(TaxExpenses.INCOME_CAP)}).")
-            else add("Daň, slevy ani pojistné se nepočítají, závisí i na jiných příjmech.")
-            if (actual && tag.isEmpty()) add("Vyplň štítek pro podnikání v nastavení fakturace, jinak se výdaje nenajdou.")
-            if (actual && supplier.vatPayer) add("Výdaje jsou včetně DPH, aplikace zatím neeviduje daň na přijatých dokladech.")
+            else add("Daň, slevy a pojistné spočítá přiznání a přehled pro ČSSZ.")
+            if (r.documents != 0L) add("Z přijatých dokladů je to ${money(r.documents)}" + if (supplier.vatPayer) ", po odpočtu DPH." else ".")
+            if (actual && supplier.vatPayer && r.taggedExpenses > r.documents) add("Pohyby bez přijatého dokladu se počítají včetně DPH.")
+            if (r.doubled > 0) add("U ${r.doubled} přijatých dokladů je i stejná platba se štítkem #$tag. Spáruj je, ať se výdaj nepočítá dvakrát.")
             if (r.paidProformas > 0) add("Uhrazené zálohové faktury (${r.paidProformas}) se nepočítají, počítá se až konečná faktura.")
             addAll(missingNote(r.missing))
         }
@@ -177,19 +202,42 @@ class TaxReport(
     /** DPH za období; prázdné, když dodavatel není plátce a žádný doklad s DPH v období není. */
     fun vatSections(year: Int, index: Int): List<Section> {
         val v = vat(year, index)
-        if (!supplier.vatPayer && v.rows.isEmpty() && v.zero.isEmpty()) return emptyList()
+        val x = deduction(year, index)
+        if (!supplier.vatPayer && v.rows.isEmpty() && v.zero.isEmpty() && x.own == 0L) return emptyList()
         fun rateText(rows: List<VatRow>) = rows.joinToString(", ") { "${it.rate} %" }
         fun doc(d: VatDoc, text: String) = Row(d.invoice.number, text, listOf(client(d.invoice)?.name.orEmpty(), d.dic, day(d.invoice.taxDate), rateText(d.rows))
             .filter(String::isNotBlank).joinToString(" · "), invoiceId = d.invoice.id)
         fun pair(base: Long, vat: Long) = "${money(base)} + ${money(vat)}"
+        fun part(r: ReceivedDoc, v: Long) = ReceivedDocs.part(v, r.percent)
+        fun received(r: ReceivedDoc, base: Long, vat: Long) = Row(r.number, pair(base, vat),
+            listOf(r.partner, r.dic, day(r.taxDate), if (r.percent < 100) "poměr ${r.percent} %" else "").filter(String::isNotBlank).joinToString(" · "), docId = r.id)
+        val output = v.rows.sumOf { it.vat }
+        val result = output + x.own - x.total
         return buildList {
+            add(Section("DPH za ${periodLabel(year, index).replaceFirstChar { it.lowercase() }}", listOfNotNull(
+                Row("Daň na výstupu", money(output)), Row("Daň přiznaná za dodavatele", money(x.own), "přenesená daň a nákupy z EU a ciziny").takeIf { x.own != 0L },
+                Row("Odpočet", money(-x.total), "z přijatých dokladů").takeIf { supplier.vatPayer },
+                Row(if (result < 0) "Nadměrný odpočet" else "K zaplacení", money(kotlin.math.abs(result)), strong = true),
+            ), listOf(if (supplier.vatPayer) "V přiznání se částky zaokrouhlují na celé koruny, výsledek se může o pár korun lišit."
+                else "Nejsi plátce: daň z nákupů z EU a ciziny přiznáváš jako identifikovaná osoba, odpočet nemáš.")))
             add(Section("DPH na výstupu", v.rows.flatMap { r -> listOf(Row("Základ ${r.rate} %", money(r.base)), Row("Daň ${r.rate} %", money(r.vat))) } +
                 Row("Daň celkem", money(v.rows.sumOf { it.vat }), strong = true),
-                listOf("Odpočet z přijatých dokladů aplikace neeviduje, odečti si ho zvlášť.") + missingNote(v.missing)))
+                missingNote(v.missing)))
             add(Section("Kontrolní hlášení – A.4", v.a4.map { doc(it, pair(it.base, it.vat)) }.ifEmpty { listOf(Row("Žádný doklad", "")) },
                 listOf("Doklady nad 10 000 Kč včetně daně pro odběratele s českým DIČ (základ + daň).")))
             add(Section("Kontrolní hlášení – A.5", listOf(Row("Souhrn (${v.a5.size})", pair(v.a5.sumOf { it.base }, v.a5.sumOf { it.vat }), strong = true)) +
                 v.a5.map { doc(it, pair(it.base, it.vat)) }, listOf("Ostatní zdaněné doklady, uvádí se jen součet.")))
+            if (x.a2.isNotEmpty()) add(Section("Kontrolní hlášení – A.2", x.a2.map { received(it, it.base21 + it.base12, it.vat) },
+                listOf("Nákupy, u kterých daň přiznáváš ty. Dovoz zboží ze třetích zemí sem nepatří.")))
+            if (x.b1.isNotEmpty()) add(Section("Kontrolní hlášení – B.1", x.b1.map { received(it, it.base21 + it.base12, it.vat) },
+                listOf("Tuzemská přenesená daň. Do hlášení doplň i kód předmětu plnění.")))
+            if (supplier.vatPayer) {
+                add(Section("Kontrolní hlášení – B.2", x.b2.map { received(it, part(it, it.base21 + it.base12), part(it, it.vat)) }.ifEmpty { listOf(Row("Žádný doklad", "")) },
+                    listOf("Přijaté doklady nad 10 000 Kč včetně daně s českým DIČ, u kterých uplatňuješ odpočet." + if (x.b2.any { it.percent < 100 }) " U poměrného odpočtu zaškrtni „použit poměr“." else "")))
+                add(Section("Kontrolní hlášení – B.3", listOf(Row("Souhrn (${x.b3.size})", pair(x.b3.sumOf { part(it, it.base21 + it.base12) }, x.b3.sumOf { part(it, it.vat) }), strong = true)) +
+                    x.b3.map { received(it, part(it, it.base21 + it.base12), part(it, it.vat)) },
+                    listOf("Ostatní doklady s odpočtem, uvádí se jen součet.") + if (x.b3.any { kotlin.math.abs(it.total) > CONTROL_LIMIT }) listOf("Některý doklad je nad 10 000 Kč a chybí mu české DIČ, patří do B.2.") else emptyList()))
+            }
             if (v.zero.isNotEmpty()) add(Section("Bez daně (0 %)", v.zero.map { doc(it, money(it.base)) },
                 listOf("Zkontroluj, kam patří: osvobozené plnění, dodání do EU (souhrnné hlášení) nebo přenesená daňová povinnost.")))
         }

@@ -81,7 +81,7 @@ fun TaxReturnScreen(nav: NavController) {
     val income = remember(d, fin, rates, supplier?.copy(taxData = ""), s.decimalComma) {
         if (d == null || supplier == null) null
         else TaxReport(supplier, d.invoices, { d.supplier(it)?.id == supplier.id }, d::items,
-            { i -> InvoiceFlow.party(i.clientSnapshot) ?: i.clientId?.let { d.clientById[it] }?.let(InvoiceParty::of) }, fin, rates, s.decimalComma).income(TaxReturn.YEAR)
+            { i -> InvoiceFlow.party(i.clientSnapshot) ?: i.clientId?.let { d.clientById[it] }?.let(InvoiceParty::of) }, fin, rates, s.decimalComma, d.received).income(TaxReturn.YEAR)
     }
     val r = remember(income, data) { if (income == null || supplier == null) null else TaxReturn(supplier, income, data) }
 

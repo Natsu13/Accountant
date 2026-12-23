@@ -19,6 +19,7 @@
   import Forecast from './screens/Forecast.svelte'
   import Taxes from './screens/Taxes.svelte'
   import TaxReturn from './screens/TaxReturn.svelte'
+  import ReceivedDocs from './screens/ReceivedDocs.svelte'
   import InvoiceExport from './screens/InvoiceExport.svelte'
   import InvoiceImport from './screens/InvoiceImport.svelte'
   import MonthClose from './screens/MonthClose.svelte'
@@ -138,6 +139,8 @@
           <MonthClose />
         {:else if page === 'neobvykle'}
           <Unusual />
+        {:else if page === 'prijate'}
+          <ReceivedDocs />
         {:else if page === 'priznani'}
           <TaxReturn />
         {:else if page === 'dane'}

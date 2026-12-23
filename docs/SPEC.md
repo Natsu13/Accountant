@@ -132,6 +132,10 @@ Jeden mechanismus pro platby i příjmy, liší se znaménkem. Každý plánovan
   ISDOC (i ISDOCX a ZIP), Peppol UBL. Doklad je duplicitní podle dodavatele, druhu a čísla; odběratel se hledá podle IČ, DIČ, pak názvu; cizí dodavatel a doklad k platbě se nepřevede.
   Součet se vždy porovná se souborem: rozdíl do 1 jednotky měny dorovná položka „Zaokrouhlení“ (do DPH se nepočítá), větší je „Ke kontrole“. Export: PDF (Android spojí přes
   PDFBox, web tiskne), PDF v ZIPu (jen Android), XLSX, CSV, ISDOC v ZIPu, Pohoda XML (version_2, ověřeno proti XSD). Koncepty nikdy, stornované ne do ISDOC a Pohody.
+- **Přijaté doklady a odpočet DPH** (23. 12. 2026): tabulka `received_docs` (DB 39), logika `ReceivedDocs` ve sdíleném modulu, obrazovky `ReceivedDocScreens.kt`, web
+  `ReceivedDocs.svelte`. Částky vždy v Kč podle sazeb 21 / 12 / bez daně. Druh: běžný (B.2 nad 10 000 Kč s českým DIČ, jinak B.3), přenesená daň (B.1), z EU a ciziny (A.2),
+  bez odpočtu. Období DPH podle `claimDate`, jinak DUZP; výdaj podle dne úhrady, u plátce bez DPH. `transactionId` = platba, ta se do výdajů podruhé nepočítá.
+  `percent` krátí odpočet i výdaj. Import přes `InvoiceImport.parse`. Neumí krácený odpočet (koeficient), dovoz zboží a XML pro DPH.
 - **Přiznání k dani a přehled pro ČSSZ** (23. 12. 2026): `TaxReturn` ve sdíleném modulu (formulář, výpočet, kontroly i oba soubory XML), úřady v `TaxOffices`,
   obrazovka `TaxReturnScreen.kt`, web `TaxReturn.svelte` (oba jen vykreslí `form()`). Vyplněné údaje jsou v `InvoiceSupplier.taxData` (JSON, DB 38), roční klíče mají
   předponu roku („2026.dary“). Sazby, limity a formáty jsou jen pro rok 2026 (`TaxReturn.YEAR`): DPFDP7 01.01 z EPO a OSVC2026 z ČSSZ. EPO zatím bere jen roky 2024 a 2025.
@@ -139,7 +143,7 @@ Jeden mechanismus pro platby i příjmy, liší se znaménkem. Každý plánovan
 - **Daně a DPH** (23. 12. 2026): `TaxReport` ve sdíleném modulu, obrazovka `TaxScreen.kt`, web `Taxes.svelte`; nastavení u dodavatele `taxExpenses`
   (80/60/40/30 = paušál, 0 = skutečné, -1 = paušální daň), `vatMonths` (1/3), `taxTag` (DB 37). Příjem = uhrazené faktury bez DPH podle data úhrady + příjmy
   se štítkem, které nejsou úhradou faktury; dobropis jen k uhrazené faktuře; zálohové faktury ne. Paušál nejvýš z 2 mil. Kč. DPH podle DUZP v Kč kurzem faktury;
-  A.4 = český DIČ a doklad nad 10 000 Kč včetně daně, jinak A.5; sazba 0 % zvlášť. Nepočítá daň, slevy, pojistné ani odpočet DPH.
+  A.4 = český DIČ a doklad nad 10 000 Kč včetně daně, jinak A.5; sazba 0 % zvlášť. Odpočet viz přijaté doklady, daň a pojistné viz přiznání.
 - **Výlety a projekty** (22. 12. 2026): tabulka `trips` (DB 35), pohyby se přiřazují jen štítkem (`tag`), rozpočet a termín nepovinné; příjmy se štítkem
   útratu snižují, převody se nepočítají, měny podle dnešního kurzu ČNB. `autoTag`: nový výdaj v termínu (editor, rychlé zadání, oznámení banky)
   dostane štítek sám, potvrzení plánu a import výpisu ne.

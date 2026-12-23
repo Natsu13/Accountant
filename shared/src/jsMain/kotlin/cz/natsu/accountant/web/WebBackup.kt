@@ -19,7 +19,7 @@ internal object WebBackup {
         "planned_sub_items" to "plannedSubItems", "planned_exceptions" to "plannedExceptions", "planned_price_changes" to "priceChanges",
         "goals" to "goals", "trips" to "trips", "dashboard_widgets" to "dashboard",
         "invoice_suppliers" to "invoiceSuppliers", "invoice_series" to "invoiceSeries",
-        "invoice_clients" to "invoiceClients", "invoices" to "invoices", "invoice_items" to "invoiceItems",
+        "invoice_clients" to "invoiceClients", "invoices" to "invoices", "invoice_items" to "invoiceItems", "received_docs" to "receivedDocs",
     )
     private val WIDGET_REFS = mapOf("accountId" to "accounts", "noteId" to "notes", "personId" to "persons", "tripId" to "trips")
     private val JSON = Json { encodeDefaults = true }
