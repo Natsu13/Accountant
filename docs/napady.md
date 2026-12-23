@@ -55,8 +55,8 @@ s možností odpojit by zabránil podobným překvapením. Štítek i pro pohyby
 - **Přehled předplatného:** souhrn všech opakovaných výdajů za měsíc a rok, seřazený podle ceny, se zdražením za
   poslední rok (data už jsou v historii cen). **Rozhodnuto: ano.** K předplatnému jde zapsat, kdo se na něm
   podílí a kolik mi dluží (např. sdílená rodinná licence) → měsíčně vznikne dluh dané osoby.
-- **Dolní lišta:** sekce otevřené tlačítkem z jiné sekce (Kalendář → Plány) otevírat jako tab, ať je chování
-  stejné jako z „Více“.
+- ~~**Dolní lišta:** sekce otevřené tlačítkem z jiné sekce (Kalendář → Plány) otevírat jako tab, ať je chování
+  stejné jako z „Více“.~~ (hotovo, `switchTab`; Zpět vede na přehled)
 - **Rychlé potvrzení z oznámení:** u připomínky splatnosti tlačítka „Zaplaceno“ a „Jiná částka“ přímo v oznámení.
   **Rozhodnuto:** i pro zachycenou platbu z banky – vlastní oznámení se zjištěnými údaji (částka, obchodník, účet)
   a tlačítky (Zapsat / Upravit / Zahodit); po 30 minutách se samo smaže (timeoutAfter), ať tam nestraší.
@@ -108,4 +108,4 @@ API jiných bank až na konci.
   potvrzení, smazání vs. úprava) – většina výše popsaných chyb by se chytila automaticky.
 - ~~**Test editoru pohybu:** unit test, že uložení zachová všechna pole, která editor neukazuje (aby se oprava
   `7bfe03e` nerozbila při přidání nového sloupce).~~ (hotovo, `EditorSaveTest`)
-- **Kontrola sekcí v liště:** test na přepínání tabů po otevření sekce z jiné sekce (oprava `1d2d00d`).
+- ~~**Kontrola sekcí v liště:** test na přepínání tabů po otevření sekce z jiné sekce (oprava `1d2d00d`).~~ (hotovo, `SwitchTabTest` v androidTest)

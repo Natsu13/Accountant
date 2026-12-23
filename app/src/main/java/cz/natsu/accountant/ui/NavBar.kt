@@ -165,6 +165,10 @@ fun rememberNavBarSave(container: cz.natsu.accountant.AppContainer): (List<NavSe
     container.settings.update { it.copy(navBar = fixed.joinToString(",") { s -> s.key }) }
 }
 
+/**
+ * Otevře sekci jako tab: z lišty, z nabídky Více i tlačítkem v jiné sekci (Kalendář → Plány). Původní sekce si pamatuje stav, Zpět vede na přehled.
+ * Obyčejné navigate patří tam, kde má Zpět vrátit na výchozí místo (hledání, uzávěrka → měsíční přehled) nebo sekce dostává parametry.
+ */
 fun NavController.switchTab(route: String) {
     val home = graph.findStartDestination()
     val start = home.id

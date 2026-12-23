@@ -120,6 +120,7 @@ import cz.natsu.accountant.ui.Dropdown
 import cz.natsu.accountant.ui.Loading
 import cz.natsu.accountant.ui.LocalContainer
 import cz.natsu.accountant.ui.Routes
+import cz.natsu.accountant.ui.switchTab
 import cz.natsu.accountant.ui.evaluateAmount
 import cz.natsu.accountant.ui.rememberCalcContext
 import cz.natsu.accountant.ui.rememberFinance
@@ -203,7 +204,7 @@ fun InvoicesScreen(nav: NavController) {
     AppScaffold(
         title = "Faktury", onBack = { nav.popBackStack() },
         actions = {
-            IconButton(onClick = { nav.navigate(Routes.INVOICE_CLIENTS) }) { Icon(Icons.Default.People, "Odběratelé") }
+            IconButton(onClick = { nav.switchTab(Routes.INVOICE_CLIENTS) }) { Icon(Icons.Default.People, "Odběratelé") }
             IconButton(onClick = { nav.navigate(Routes.INVOICE_SETTINGS) }) { Icon(Icons.Default.Settings, "Nastavení fakturace") }
         },
         fab = {

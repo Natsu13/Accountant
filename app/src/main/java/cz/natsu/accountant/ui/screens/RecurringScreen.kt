@@ -43,6 +43,7 @@ import cz.natsu.accountant.ui.ColorDot
 import cz.natsu.accountant.ui.Loading
 import cz.natsu.accountant.ui.LocalContainer
 import cz.natsu.accountant.ui.Routes
+import cz.natsu.accountant.ui.switchTab
 import cz.natsu.accountant.ui.rememberFinance
 import cz.natsu.accountant.ui.rememberSettings
 import kotlinx.coroutines.launch
@@ -83,7 +84,7 @@ internal fun RecurringBanner(nav: NavController, modifier: Modifier = Modifier) 
         Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("V historii je ${list.size} ${if (list.size in 2..4) "pravidelné pohyby" else if (list.size == 1) "pravidelný pohyb" else "pravidelných pohybů"} bez plánu",
                 Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            TextButton(onClick = { nav.navigate(Routes.RECURRING) }) { Text("Ukázat") }
+            TextButton(onClick = { nav.switchTab(Routes.RECURRING) }) { Text("Ukázat") }
         }
     }
 }

@@ -109,6 +109,7 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import cz.natsu.accountant.ui.MoneyText
 import cz.natsu.accountant.ui.Routes
+import cz.natsu.accountant.ui.switchTab
 import cz.natsu.accountant.ui.SectionTitle
 import cz.natsu.accountant.ui.evaluateAmount
 import cz.natsu.accountant.ui.rememberCalcContext
@@ -572,7 +573,7 @@ fun PlannedListScreen(nav: NavController) {
         title = "Plánované pohyby",
         onBack = { nav.popBackStack() },
         actions = {
-            IconButton(onClick = { nav.navigate(Routes.SUBSCRIPTIONS) }) { Icon(Icons.Default.Subscriptions, "Předplatné – přehled") }
+            IconButton(onClick = { nav.switchTab(Routes.SUBSCRIPTIONS) }) { Icon(Icons.Default.Subscriptions, "Předplatné – přehled") }
         },
         fab = { FloatingActionButton(onClick = { nav.navigate(Routes.plannedEdit()) }) { Icon(Icons.Default.Add, "Nový plán") } },
     ) { padding ->

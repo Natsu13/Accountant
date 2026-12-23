@@ -69,6 +69,7 @@ import cz.natsu.accountant.ui.AppScaffold
 import cz.natsu.accountant.ui.Dropdown
 import cz.natsu.accountant.ui.LocalContainer
 import cz.natsu.accountant.ui.Routes
+import cz.natsu.accountant.ui.switchTab
 import cz.natsu.accountant.ui.SectionTitle
 import cz.natsu.accountant.ui.formatDay
 import cz.natsu.accountant.ui.rememberFinance
@@ -141,7 +142,7 @@ fun CalendarScreen(nav: NavController) {
         title = "Kalendář",
         tab = true,
         actions = {
-            IconButton(onClick = { nav.navigate(Routes.PLANNED) }) { Icon(Icons.Default.EventRepeat, "Plánované pohyby") }
+            IconButton(onClick = { nav.switchTab(Routes.PLANNED) }) { Icon(Icons.Default.EventRepeat, "Plánované pohyby") }
         },
     ) { padding ->
         val listState = androidx.compose.foundation.lazy.rememberLazyListState()
