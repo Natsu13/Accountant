@@ -82,6 +82,8 @@ object Routes {
     fun invoiceSettings(tab: String) = "$INVOICE_SETTINGS?tab=$tab"
     const val INVOICE_TEMPLATE_PREVIEW = "invoices/settings/preview"
     const val INVOICE_CLIENTS = "invoices/clients"
+    const val INVOICE_EXPORT = "invoices/export"
+    const val INVOICE_IMPORT = "invoices/import"
     fun clientEdit(id: Long = 0) = "invoices/client/edit/$id"
     fun client(id: Long) = "invoices/client/$id"
     const val RECURRING = "recurring"
@@ -269,6 +271,8 @@ fun AppRoot(openRoute: String? = null, onRouteOpened: () -> Unit = {}) {
             composable("invoices/settings?tab={tab}", listOf(navArgument("tab") { type = NavType.StringType; defaultValue = "" })) {
                 cz.natsu.accountant.ui.screens.InvoiceSettingsScreen(nav, it.arguments!!.getString("tab").orEmpty())
             }
+            composable(Routes.INVOICE_EXPORT) { cz.natsu.accountant.ui.screens.InvoiceExportScreen(nav) }
+            composable(Routes.INVOICE_IMPORT) { cz.natsu.accountant.ui.screens.InvoiceImportScreen(nav) }
             composable(Routes.INVOICE_CLIENTS) { cz.natsu.accountant.ui.screens.InvoiceClientsScreen(nav) }
             composable("invoices/client/{id}", listOf(navArgument("id") { type = NavType.LongType })) {
                 cz.natsu.accountant.ui.screens.InvoiceClientDetailScreen(nav, it.arguments!!.getLong("id"))

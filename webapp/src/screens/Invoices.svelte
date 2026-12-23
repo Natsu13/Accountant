@@ -174,6 +174,8 @@
   <section class="list col">
     <div class="row wrap"><h1 class="grow">Faktury</h1>
       <button class="icon-btn" title="Odběratelé" aria-label="Odběratelé" onclick={() => go('/odberatele')}><Icon name="people" /></button>
+      <button class="icon-btn" title="Exportovat faktury" aria-label="Exportovat faktury" onclick={() => go('/faktury-export')}><Icon name="download" /></button>
+      <button class="icon-btn" title="Importovat faktury" aria-label="Importovat faktury" onclick={() => go('/faktury-import')}><Icon name="upload" /></button>
       <button class="icon-btn" title="Nastavení fakturace" aria-label="Nastavení fakturace" onclick={() => go('/faktury-nastaveni')}><Icon name="settings" /></button>
       {#if hasSupplier}<button class="btn primary" onclick={() => go('/faktury/nova')}><Icon name="add" />Faktura</button>{/if}</div>
     {#if !hasSupplier}

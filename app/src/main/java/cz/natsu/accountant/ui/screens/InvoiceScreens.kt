@@ -38,6 +38,8 @@ import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Link
@@ -206,6 +208,14 @@ fun InvoicesScreen(nav: NavController) {
         actions = {
             IconButton(onClick = { nav.switchTab(Routes.INVOICE_CLIENTS) }) { Icon(Icons.Default.People, "Odběratelé") }
             IconButton(onClick = { nav.navigate(Routes.INVOICE_SETTINGS) }) { Icon(Icons.Default.Settings, "Nastavení fakturace") }
+            var menu by remember { mutableStateOf(false) }
+            IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Další akce") }
+            androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
+                androidx.compose.material3.DropdownMenuItem({ Text("Exportovat faktury") }, { menu = false; nav.navigate(Routes.INVOICE_EXPORT) },
+                    leadingIcon = { Icon(Icons.Default.FileDownload, null) })
+                androidx.compose.material3.DropdownMenuItem({ Text("Importovat faktury") }, { menu = false; nav.navigate(Routes.INVOICE_IMPORT) },
+                    leadingIcon = { Icon(Icons.Default.FileUpload, null) })
+            }
         },
         fab = {
             if (d != null && d.suppliers.isNotEmpty()) FloatingActionButton(onClick = { nav.navigate(Routes.invoiceEdit()) }) {

@@ -127,6 +127,11 @@ Jeden mechanismus pro platby i příjmy, liší se znaménkem. Každý plánovan
 - **Scénáře výhledu „co když“** (23. 12. 2026): `Scenario.kt` ve sdíleném modulu, karta ve výhledu (`ScenarioUi.kt`, web `ScenarioCard.svelte`).
   Změny: nový výdaj / příjem ve výchozí měně (jednorázově, týdně, měsíčně, ročně, s koncem) a vynechaný plán v období. Původní výhled
   zůstává v grafu čárkovaně, souhrn ukazuje rozdíl. Žije jen na obrazovce – nezapisuje se do dat ani nesynchronizuje, dlaždice a upozornění ho neznají.
+- **Import a hromadný export faktur** (23. 12. 2026): sdílené `InvoiceImport` (parse → plan → build), `InvoiceExport` a malý parser `Xml`; Android `InvoiceTransferScreens.kt`
+  + `InvoiceFiles.kt`, web `InvoiceImport.svelte`, `InvoiceExport.svelte`, `lib/zip.ts`. Import: Fakturoid XML (pole podle jejich API, na názvu `client-name`/`client_name` nezáleží),
+  ISDOC (i ISDOCX a ZIP), Peppol UBL. Doklad je duplicitní podle dodavatele, druhu a čísla; odběratel se hledá podle IČ, DIČ, pak názvu; cizí dodavatel a doklad k platbě se nepřevede.
+  Součet se vždy porovná se souborem: rozdíl do 1 jednotky měny dorovná položka „Zaokrouhlení“ (do DPH se nepočítá), větší je „Ke kontrole“. Export: PDF (Android spojí přes
+  PDFBox, web tiskne), PDF v ZIPu (jen Android), XLSX, CSV, ISDOC v ZIPu, Pohoda XML (version_2, ověřeno proti XSD). Koncepty nikdy, stornované ne do ISDOC a Pohody.
 - **Daně a DPH** (23. 12. 2026): `TaxReport` ve sdíleném modulu, obrazovka `TaxScreen.kt`, web `Taxes.svelte`; nastavení u dodavatele `taxExpenses`
   (80/60/40/30 = paušál, 0 = skutečné, -1 = paušální daň), `vatMonths` (1/3), `taxTag` (DB 37). Příjem = uhrazené faktury bez DPH podle data úhrady + příjmy
   se štítkem, které nejsou úhradou faktury; dobropis jen k uhrazené faktuře; zálohové faktury ne. Paušál nejvýš z 2 mil. Kč. DPH podle DUZP v Kč kurzem faktury;

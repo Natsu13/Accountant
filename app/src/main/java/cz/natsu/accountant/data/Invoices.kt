@@ -47,6 +47,17 @@ interface InvoiceDao {
         return id
     }
 
+    /** Uloží faktury z importu najednou; dočasná záporná id nahradí skutečnými. */
+    @RoomTransaction
+    suspend fun importInvoices(b: InvoiceImport.Batch) {
+        val clients = b.clients.associate { it.id to insertClient(it.copy(id = 0)) }
+        val ids = HashMap<Long, Long>()
+        for ((i, items) in b.invoices)
+            ids[i.id] = saveInvoice(i.copy(id = 0, clientId = clients[i.clientId] ?: i.clientId, relatedInvoiceId = ids[i.relatedInvoiceId] ?: i.relatedInvoiceId), items)
+    }
+
+    @Query("UPDATE invoices SET locked = 1 WHERE id IN (:ids) AND status = 'ISSUED'") suspend fun lockInvoices(ids: List<Long>)
+
     /** Založí dodavatele i s výchozími číselnými řadami. */
     @RoomTransaction
     suspend fun createSupplier(v: InvoiceSupplier): Long {

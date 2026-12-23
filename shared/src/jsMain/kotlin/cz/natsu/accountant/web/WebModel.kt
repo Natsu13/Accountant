@@ -372,6 +372,79 @@ class WebModel(recordsJson: String) {
         return m.encode("invoices", InvoiceFlow.issue(i, sup, client, se, nums)).toString()
     }
 
+    // ---------- hromadný export a import ----------
+
+    private fun exportFilter(json: String): InvoiceExport.Filter {
+        val o = Json.parseToJsonElement(json).jsonObject
+        fun list(k: String) = o[k]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
+        return InvoiceExport.Filter(o["from"]!!.jsonPrimitive.content.toLong(), o["to"]!!.jsonPrimitive.content.toLong(), InvoiceExport.DateBy.valueOf(o["by"]!!.jsonPrimitive.content),
+            list("states").map(InvoiceState::valueOf).toSet(), list("clients").mapNotNull { id("invoice_clients", it) }.toSet(), list("kinds").map(InvoiceKind::valueOf).toSet())
+    }
+
+    /** Formáty exportu: [[jméno, název, popis]]. */
+    fun invoiceExportFormats(): String = JsonArray(InvoiceExport.Format.entries.map { f -> JsonArray(listOf(f.name, f.label, f.hint).map(::JsonPrimitive)) }).toString()
+
+    /** Co se vyexportuje: {uids, name, sums}. */
+    fun invoiceExportInfo(filterJson: String, format: String, today: Int, decimalComma: Boolean): String {
+        val f = exportFilter(filterJson); val t = InvoiceExport.Format.valueOf(format)
+        val list = InvoiceExport.select(inv.invoices, f, t, today.toLong())
+        return buildJsonObject {
+            put("uids", JsonArray(list.map { JsonPrimitive(uid(it.id)) })); put("name", InvoiceExport.fileName(t, f))
+            put("sums", list.groupBy { it.currency }.map { (c, l) -> Money.format(l.sumOf { inv.total(it) }, c, decimalComma) }.joinToString(" + "))
+        }.toString()
+    }
+
+    /** Obsah exportu jako [[název, text]]: u PDF jsou to HTML dokumenty, u ZIPu a Excelu soubory k zabalení. */
+    fun invoiceExport(filterJson: String, format: String, today: Int, decimalComma: Boolean, qrImage: (String) -> String): String {
+        val t = InvoiceExport.Format.valueOf(format); val f = exportFilter(filterJson); val day = today.toLong()
+        val pdf = t == InvoiceExport.Format.PDF || t == InvoiceExport.Format.PDF_ZIP
+        val docs = InvoiceExport.select(inv.invoices, f, t, day).map { docInput(it, day, decimalComma, if (pdf) qrImage else { _ -> "" }).first }
+        val files = when (t) {
+            InvoiceExport.Format.PDF, InvoiceExport.Format.PDF_ZIP -> docs.map { it.invoice.number to InvoiceDocument.html(InvoiceTemplates.forSupplier(inv.supplier(it.invoice)), it) }
+            InvoiceExport.Format.XLSX -> InvoiceExport.xlsx(docs, day)
+            InvoiceExport.Format.CSV -> listOf("" to InvoiceExport.csv(docs, day))
+            InvoiceExport.Format.ISDOC -> InvoiceExport.isdoc(docs) { i -> i.relatedInvoiceId?.let { r -> inv.invoices.firstOrNull { it.id == r } } }
+            InvoiceExport.Format.POHODA -> listOf("" to InvoiceExport.pohoda(docs, "accountant-${nowMillis()}"))
+        }
+        return JsonArray(files.map { (n, x) -> JsonArray(listOf(JsonPrimitive(n), JsonPrimitive(x))) }).toString()
+    }
+
+    private fun importRows(filesJson: String): Pair<List<InvoiceImport.Row>, List<String>> {
+        val p = InvoiceImport.parse(Json.parseToJsonElement(filesJson).jsonArray.map { it.jsonArray[0].jsonPrimitive.content to it.jsonArray[1].jsonPrimitive.content })
+        return InvoiceImport.plan(p.docs, inv.suppliers, inv.clients.values.toList(), inv.invoices) to p.errors
+    }
+
+    /** Náhled importu ([filesJson] = [[název, text]]): {rows, errors, unknownPaid}. */
+    fun invoiceImportPlan(filesJson: String, decimalComma: Boolean): String {
+        val (rows, errors) = importRows(filesJson)
+        return buildJsonObject {
+            put("errors", JsonArray(errors.map(::JsonPrimitive)))
+            put("rows", JsonArray(rows.map { r ->
+                val i = r.doc.invoice
+                buildJsonObject {
+                    put("number", i.number); put("kind", i.kind.label); put("client", r.doc.client.name.ifBlank { "Bez odběratele" }); put("newClient", r.clientId == null && r.doc.client.name.isNotBlank())
+                    put("issueDate", i.issueDate.toInt()); put("paid", i.paidDate != null); put("paidKnown", r.doc.paidKnown)
+                    put("total", Money.format(InvoiceMath.totals(r.doc.items, i.vatMode).total, i.currency, decimalComma))
+                    put("state", r.state.name); put("stateLabel", r.state.label); put("selectable", r.selectable); put("notes", JsonArray(r.notes.map(::JsonPrimitive)))
+                }
+            }))
+        }.toString()
+    }
+
+    /** Záznamy k uložení pro vybrané řádky náhledu: [[tabulka, uid, pole]]. */
+    fun invoiceImportBuild(filesJson: String, selected: Array<Int>, markPaid: Boolean, today: Int, newUid: () -> String): String {
+        val rows = importRows(filesJson).first.filterIndexed { i, _ -> i in selected }
+        val b = InvoiceImport.build(rows, series, inv.clients.values.toList(), inv.invoices, PaymentAccounts.list(fin.accounts, fin.types), markPaid, today.toLong())
+        // dočasná záporná id → id nových uid v modelu, aby šly odkazy převést zpátky na uid
+        val clients = b.clients.associate { it.id to newUid() }; val invoices = b.invoices.associate { it.first.id to newUid() }
+        val cid = clients.mapValues { m.idOf("invoice_clients", it.value) }; val iid = invoices.mapValues { m.idOf("invoices", it.value) }
+        fun put(table: String, uid: String, fields: JsonObject) = JsonArray(listOf(JsonPrimitive(table), JsonPrimitive(uid), fields))
+        return JsonArray(b.clients.map { put("invoice_clients", clients.getValue(it.id), m.encode("invoice_clients", it)) } + b.invoices.flatMap { (i, items) ->
+            val saved = i.copy(id = iid.getValue(i.id), clientId = cid[i.clientId] ?: i.clientId, relatedInvoiceId = iid[i.relatedInvoiceId] ?: i.relatedInvoiceId)
+            listOf(put("invoices", invoices.getValue(i.id), m.encode("invoices", saved))) + items.map { put("invoice_items", newUid(), m.encode("invoice_items", it.copy(invoiceId = saved.id))) }
+        }).toString()
+    }
+
     // ---------- odběratelé a nastavení ----------
 
     /** Souhrn faktur odběratele a graf za 12 měsíců (vystaveno × uhrazeno, v Kč přes kurz na faktuře). */

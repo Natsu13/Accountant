@@ -18,6 +18,8 @@
   import Calendar from './screens/Calendar.svelte'
   import Forecast from './screens/Forecast.svelte'
   import Taxes from './screens/Taxes.svelte'
+  import InvoiceExport from './screens/InvoiceExport.svelte'
+  import InvoiceImport from './screens/InvoiceImport.svelte'
   import MonthClose from './screens/MonthClose.svelte'
   import Unusual from './screens/Unusual.svelte'
   import Warranties from './screens/Warranties.svelte'
@@ -113,6 +115,10 @@
           <Invoices />
         {:else if page === 'odberatele'}
           <Clients />
+        {:else if page === 'faktury-export'}
+          <InvoiceExport />
+        {:else if page === 'faktury-import'}
+          <InvoiceImport />
         {:else if page === 'faktury-nastaveni'}
           <InvoiceSettings />
         {:else if page === 'rozpocty'}

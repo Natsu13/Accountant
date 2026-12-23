@@ -119,7 +119,8 @@ class TaxReport(
         val docs = mine.filter { it.kind != InvoiceKind.PROFORMA && it.vatMode != VatMode.NONE && yearOf(it.taxDate) == year && periodOf(it.taxDate) == index }
             .sortedBy { it.taxDate }
             .mapNotNull { i ->
-                val t = InvoiceMath.totals(items(i.id), i.vatMode)
+                // dorovnání haléřů z importu není zdanitelné plnění
+                val t = InvoiceMath.totals(items(i.id).filter { it.vatRate != 0 || it.name != InvoiceImport.ROUNDING }, i.vatMode)
                 val rows = t.vatRows.map { r ->
                     val base = czk(r.base, i); val vat = czk(r.vat, i)
                     if (base == null || vat == null) { missing += i.currency; return@mapNotNull null }

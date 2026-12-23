@@ -38,6 +38,8 @@ const EXTRA: Place[] = [
   setting('Import zálohy', '/nastaveni/import', 'upload', 'obnovit zip json'),
   setting('Zabezpečení a změna hesla', '/synchronizace/zabezpeceni', 'lock', 'klíč otisk šifrování'),
   setting('Typy účtů', '/typy', 'tune', 'šablony pole'),
+  section('Export faktur', '/faktury-export', 'download', 'hromadný pdf zip excel csv isdoc pohoda účetní'),
+  section('Import faktur', '/faktury-import', 'upload', 'fakturoid isdoc peppol ubl převod'),
   setting('Dodavatel na fakturách', '/faktury-nastaveni/SUPPLIER', 'people', 'nastavení fakturace dph plátce ič adresa'),
   setting('Číselné řady faktur', '/faktury-nastaveni/DOCS', 'file', 'nastavení fakturace doklady splatnost číslování'),
   setting('Vzhled faktur', '/faktury-nastaveni/LOOK', 'palette', 'nastavení fakturace šablona logo barva'),

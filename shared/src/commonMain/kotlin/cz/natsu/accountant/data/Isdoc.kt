@@ -82,7 +82,7 @@ object Isdoc {
 
         sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
         open("Invoice", " xmlns=\"$NS\" version=\"6.0.2\"")
-        el("DocumentType", if (inv.kind == InvoiceKind.CREDIT_NOTE) "2" else "1")
+        el("DocumentType", when (inv.kind) { InvoiceKind.CREDIT_NOTE -> "2"; InvoiceKind.PROFORMA -> "4"; InvoiceKind.INVOICE -> "1" })
         el("ID", inv.number)
         el("UUID", uuid(input.supplier?.ico.orEmpty(), inv))
         el("IssuingSystem", "Accountant")
