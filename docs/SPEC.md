@@ -124,6 +124,9 @@ Jeden mechanismus pro platby i příjmy, liší se znaménkem. Každý plánovan
 - **Výhled zůstatku** (8. 12. 2026): dlaždice i obrazovka (Více → Výhled), 30 dní–rok, výběr účtů, s běžnou útratou
   (průměr 90 dní / zbytek rozpočtů), nejnižší bod, hranice v grafu, seznam plánovaných pohybů se zůstatkem;
   upozornění, když součet v přehledu do 30 dní klesne pod hranici.
+- **Scénáře výhledu „co když“** (23. 12. 2026): `Scenario.kt` ve sdíleném modulu, karta ve výhledu (`ScenarioUi.kt`, web `ScenarioCard.svelte`).
+  Změny: nový výdaj / příjem ve výchozí měně (jednorázově, týdně, měsíčně, ročně, s koncem) a vynechaný plán v období. Původní výhled
+  zůstává v grafu čárkovaně, souhrn ukazuje rozdíl. Žije jen na obrazovce – nezapisuje se do dat ani nesynchronizuje, dlaždice a upozornění ho neznají.
 - **Výlety a projekty** (22. 12. 2026): tabulka `trips` (DB 35), pohyby se přiřazují jen štítkem (`tag`), rozpočet a termín nepovinné; příjmy se štítkem
   útratu snižují, převody se nepočítají, měny podle dnešního kurzu ČNB. `autoTag`: nový výdaj v termínu (editor, rychlé zadání, oznámení banky)
   dostane štítek sám, potvrzení plánu a import výpisu ne.

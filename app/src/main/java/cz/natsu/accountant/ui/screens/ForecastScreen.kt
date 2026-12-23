@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -34,6 +34,9 @@ import cz.natsu.accountant.calc.NoRates
 import cz.natsu.accountant.data.Forecast
 import cz.natsu.accountant.data.Occurrence
 import cz.natsu.accountant.data.Projection
+import cz.natsu.accountant.data.Scenario
+import cz.natsu.accountant.data.ScenarioChange
+import cz.natsu.accountant.data.ScenarioEvent
 import cz.natsu.accountant.data.SpendingMode
 import cz.natsu.accountant.data.TxKind
 import cz.natsu.accountant.money.Money
@@ -52,7 +55,7 @@ import java.time.LocalDate
 typealias ForecastResult = cz.natsu.accountant.data.ForecastResult
 
 @Composable
-fun rememberForecast(scope: AccountScope, days: Int, mode: SpendingMode): ForecastResult {
+fun rememberForecast(scope: AccountScope, days: Int, mode: SpendingMode, scenario: List<ScenarioChange> = emptyList()): ForecastResult {
     val fin = rememberFinance()
     val s = rememberSettings()
     val rates = rememberRates() ?: NoRates
@@ -61,8 +64,8 @@ fun rememberForecast(scope: AccountScope, days: Int, mode: SpendingMode): Foreca
     val ids = accounts.map { it.id }.toSet()
     val dates = remember(today, days) { (0..days).map { today.plusDays(it.toLong()) } }
     val occ = rememberOccurrences(today.minusYears(1), dates.last()).filter { it.touches(ids) }
-    return remember(fin, occ, s, rates, dates, mode, ids) {
-        cz.natsu.accountant.data.ForecastRun.compute(fin, accounts, occ, today, days, mode, s.defaultCurrency, rates, s.budgetStartDay)
+    return remember(fin, occ, s, rates, dates, mode, ids, scenario) {
+        cz.natsu.accountant.data.ForecastRun.compute(fin, accounts, occ, today, days, mode, s.defaultCurrency, rates, s.budgetStartDay, scenario)
     }
 }
 
@@ -93,14 +96,20 @@ fun ForecastScreen(nav: NavController, scopeCode: String, initialDays: Int, spen
     var days by rememberSaveable { mutableStateOf(initialDays) }
     var spending by rememberSaveable { mutableStateOf(mode(spend)) }
     var scopeText by rememberSaveable { mutableStateOf(scopeCode) }
+    var scenarioText by rememberSaveable { mutableStateOf("") }
+    val scenario = remember(scenarioText) { Scenario.decode(scenarioText) }
     val scope = AccountScope.decode(scopeText)
     val cur = s.defaultCurrency
     val dc = s.decimalComma
     fun money(v: Long) = Money.format(v, cur, dc)
     AppScaffold(title = "Výhled zůstatku", onBack = { nav.popBackStack() }) { padding ->
         if (!fin.loaded) { Loading(); return@AppScaffold }
-        val f = rememberForecast(scope, days, spending)
+        val f = rememberForecast(scope, days, spending, scenario)
+        // Výhled beze změn na porovnání
+        val plain = if (scenario.isEmpty()) null else rememberForecast(scope, days, spending)
         val byDay = f.series.toMap()
+        // Plánované pohyby a pohyby scénáře podle dne
+        val rows: List<Pair<LocalDate, Any>> = remember(f) { (f.added.map { it.date to it } + f.events).sortedBy { it.first } }
         LazyColumn(Modifier.padding(padding), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 24.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
@@ -118,7 +127,9 @@ fun ForecastScreen(nav: NavController, scopeCode: String, initialDays: Int, spen
             }
             item {
                 LineChart(f.series.map { (d, v) -> shortDate(d) to v }, ::money, MaterialTheme.colorScheme.primary,
-                    Modifier.fillMaxWidth().height(220.dp), threshold = s.totalRed)
+                    Modifier.fillMaxWidth().height(220.dp), threshold = s.totalRed, compare = plain?.series?.map { it.second })
+                if (plain != null) Text("Čárkovaně výhled beze změn", style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             item {
                 Card(Modifier.fillMaxWidth()) {
@@ -136,16 +147,36 @@ fun ForecastScreen(nav: NavController, scopeCode: String, initialDays: Int, spen
                             if (bad) Text("Klesne pod hranici ${money(s.totalRed!!)} (Nastavení → barvy kalendáře).",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                         }
+                        if (plain != null && last != null) plain.series.lastOrNull()?.let { p ->
+                            val diff = last.second - p.second
+                            SummaryLine("Rozdíl proti výhledu beze změn", (if (diff > 0) "+" else "") + money(diff),
+                                if (diff < 0) MaterialTheme.colorScheme.error else null)
+                            plain.low?.let { SummaryLine("Nejníž beze změn (${shortDate(it.date)})", money(it.value)) }
+                        }
                         if (spending != SpendingMode.NONE) Text("Běžná útrata: asi ${money(f.dailySpending)} denně " +
                             if (spending == SpendingMode.BUDGET) "(zbytek rozpočtů)" else "(průměr posledních 90 dní)",
                             style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
-            if (f.events.isNotEmpty()) item {
+            item { ScenarioCard(scenario, fin, cur, dc) { scenarioText = Scenario.encode(it) } }
+            if (rows.isNotEmpty()) item {
                 Text("Plánované pohyby", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
             }
-            items(f.events, key = { it.second.key }) { (day, o) ->
+            itemsIndexed(rows, key = { i, r -> (r.second as? Occurrence)?.key ?: "co$i" }) { _, (day, row) ->
+                if (row is ScenarioEvent) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(row.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.primary)
+                            Text("${shortDate(day)} · co když" + (byDay[day]?.let { " · pak ${money(it)}" } ?: ""),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text(money(row.amount), color = if (row.amount > 0) Color(0xFF43A047) else MaterialTheme.colorScheme.onSurface)
+                    }
+                    return@itemsIndexed
+                }
+                val o = row as Occurrence
                 val acc = fin.accountById[o.planned.accountId]
                 val sign = o.signIn(scope.resolve(fin).map { it.id })
                 Row(Modifier.fillMaxWidth().clickable { nav.navigate(Routes.planned(o.planned.id)) }.padding(vertical = 6.dp),

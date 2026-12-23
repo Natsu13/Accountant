@@ -80,6 +80,8 @@ class ForecastResult(
     val events: List<Pair<LocalDate, Occurrence>>,
     /** Běžná útrata za den (pro popisek), v nejmenší jednotce. */
     val dailySpending: Long,
+    /** Pohyby přidané scénářem „co když“. */
+    val added: List<ScenarioEvent> = emptyList(),
 )
 
 object ForecastRun {
@@ -87,10 +89,11 @@ object ForecastRun {
     fun compute(
         fin: FinanceState, accounts: List<Account>, occAll: List<Occurrence>, today: LocalDate, days: Int, mode: SpendingMode,
         currency: String, rates: RateProvider, budgetStartDay: Int,
+        scenario: List<ScenarioChange> = emptyList(),
     ): ForecastResult {
         val ids = accounts.map { it.id }.toSet()
         val dates = (0..days).map { today.plusDays(it.toLong()) }
-        val occ = occAll.filter { it.touches(ids) }
+        val occ = Scenario.drop(occAll, scenario).filter { it.touches(ids) }
         val proj = DayProjection.project(fin, accounts, occ, dates, today, false, currency, null, null, rates)
         val base = dates.mapNotNull { d -> proj[d]?.total?.let { d to it } }
         val avg = if (mode == SpendingMode.AVERAGE) Forecast.averageDaily(fin, ids, today, currency, rates) else 0L
@@ -99,10 +102,11 @@ object ForecastRun {
             SpendingMode.AVERAGE -> { _ -> avg }
             SpendingMode.BUDGET -> Forecast.budgetDaily(fin, today, currency, rates, budgetStartDay)
         }
-        val series = Forecast.withSpending(base, today, perDay)
+        val added = Scenario.events(scenario, today, dates.last())
+        val series = Scenario.apply(Forecast.withSpending(base, today, perDay), added)
         val events = occ.filter { it.signIn(ids) != 0 }
             .mapNotNull { o -> Projection.effectiveDay(o, today, false)?.takeIf { it <= dates.last() }?.let { it to o } }
             .sortedBy { it.first.toEpochDay() }
-        return ForecastResult(series, Forecast.lowest(series, today), events, perDay(today.plusDays(1)))
+        return ForecastResult(series, Forecast.lowest(series, today), events, perDay(today.plusDays(1)), added)
     }
 }

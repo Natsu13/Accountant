@@ -97,8 +97,8 @@ API jiných bank až na konci.
   Pokud jsi plátce, export kontrolního hlášení.
 - **Sdílený rozpočet domácnosti:** sdílení vybraných účtů a plánů s dalším uživatelem na stejném serveru
   (server už umí víc uživatelů; chybí sdílený trezor a práva).
-- **Scénáře výhledu:** „co když“ – dočasně přidat plánovanou platbu nebo výpadek příjmu a vidět dopad na výhled
-  bez zápisu do dat.
+- ~~**Scénáře výhledu**~~ – hotovo (`Scenario.kt`, karta „Co když“ ve Výhledu, i na webu): nový výdaj nebo příjem, vynechaný plán v období,
+  srovnání s výhledem beze změn; nic se nezapisuje.
 - **Volitelně – API jiných bank:** automatické stahování pohybů tam, kde banka má API (Fio s tokenem,
   případně PSD2 agregátor). Pro Air Bank zatím nejde; nízká priorita.
 

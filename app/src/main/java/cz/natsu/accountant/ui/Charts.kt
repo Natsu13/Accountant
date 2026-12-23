@@ -167,11 +167,13 @@ fun LineChart(
     /** Hranice (např. „pod tímhle je málo“) – čárkovaná čára, když je v rozsahu grafu. */
     threshold: Long? = null,
     thresholdColor: Color = Color(0xFFE53935),
+    /** Druhá řada na porovnání (stejné body) – šedá čárkovaná čára. */
+    compare: List<Long>? = null,
 ) {
     if (points.size < 2) return
     var hover by remember(points) { mutableStateOf<Int?>(null) }
-    val lo = points.minOf { it.second }
-    val hi = points.maxOf { it.second }
+    val lo = minOf(points.minOf { it.second }, compare?.minOrNull() ?: Long.MAX_VALUE)
+    val hi = maxOf(points.maxOf { it.second }, compare?.maxOrNull() ?: Long.MIN_VALUE)
     val pad = if (zeroBased) 0L else maxOf((hi - lo) / 8, 1L)
     val minV = if (zeroBased) min(0L, lo) else lo - pad
     val maxV = (hi + pad).coerceAtLeast(minV + 1)
@@ -202,6 +204,12 @@ fun LineChart(
                 thresholdColor.copy(alpha = 0.7f), Offset(0f, y(threshold)), Offset(size.width, y(threshold)), strokeWidth = 1.dp.toPx(),
                 pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())),
             )
+            if (compare != null && compare.size == points.size) {
+                val other = Path()
+                compare.forEachIndexed { i, v -> if (i == 0) other.moveTo(x(i), y(v)) else other.lineTo(x(i), y(v)) }
+                drawPath(other, ink.copy(alpha = 0.45f), style = Stroke(width = 1.5.dp.toPx(),
+                    pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))))
+            }
             val path = Path()
             points.forEachIndexed { i, p -> if (i == 0) path.moveTo(x(i), y(p.second)) else path.lineTo(x(i), y(p.second)) }
             drawPath(path, lineColor, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))

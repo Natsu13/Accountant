@@ -21,6 +21,7 @@ mezi telefony a webem, a to šifrovaně (end-to-end): server obsah nikdy nevidí
 - **Rozdělení výplaty** – převody navázané na výplatu („den po výplatě 5 000 Kč na obálku“); posunou se s ní.
 - **Kalendář** – zůstatek pro každý den dopředu, svátky, plánované pohyby.
 - **Výhled zůstatku** – 30 dní až rok, s běžnou útratou nebo podle rozpočtů, nejnižší bod, upozornění pod hranicí.
+  Scénáře „co když“: zkus novou platbu nebo výpadek příjmu, nic se nezapíše.
 - **Rozpočty** – měsíční limity kategorií, upozornění na 80 % a 100 %.
 - **Spořicí cíle** – kolik měsíčně, kdy to bude, napojení na spořicí účet (obálku).
 - **Výlety a projekty** – rozpočet na dovolenou nebo rekonstrukci v libovolné měně, kolik zbývá na den a za co to bylo. Částky i v měně cílové země a vlastní přehled s dlaždicemi (dnešní částka, kurz, rychlý převod). Kdo ti za výlet dluží a vyúčtování jen za něj k odeslání (PDF s QR platbou).

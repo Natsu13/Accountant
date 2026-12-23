@@ -545,13 +545,15 @@ class WebModel(recordsJson: String) {
 
     fun compact(minor: Double, currency: String, decimalComma: Boolean) = DayProjection.compact(minor.toLong(), currency, decimalComma)
 
-    /** Výhled na [days] dní: řada zůstatků, nejnižší bod, plánované pohyby. [mode] = NONE / AVERAGE / BUDGET. */
-    fun forecast(accountUids: Array<String>, days: Int, mode: String, ctx: JsCalcContext, currency: String, budgetStartDay: Int): JsForecast {
+    /** Výhled na [days] dní: řada zůstatků, nejnižší bod, plánované pohyby. [mode] = NONE / AVERAGE / BUDGET, [scenario] = změny „co když“. */
+    fun forecast(accountUids: Array<String>, days: Int, mode: String, ctx: JsCalcContext, currency: String, budgetStartDay: Int,
+                 scenario: Array<JsScenario> = emptyArray()): JsForecast {
         val accounts = accountsOf(accountUids)
         val today = todayDate()
         val occ = occFor(today.plusYears(-1), today.plusDays(days.toLong()), ctx)
         val m = SpendingMode.entries.firstOrNull { it.name == mode } ?: SpendingMode.NONE
-        val r = ForecastRun.compute(fin, accounts, occ, today, days, m, currency, ctx.toCtx().rates, budgetStartDay)
+        val r = ForecastRun.compute(fin, accounts, occ, today, days, m, currency, ctx.toCtx().rates, budgetStartDay,
+            scenario.map { it.toChange(id("planned", it.planUid)) })
         val ids = accounts.map { it.id }.toSet()
         return JsForecast(
             r.series.map { it.first.toEpochDay().toInt() }.toTypedArray(), r.series.map { it.second.toDouble() }.toTypedArray(),
@@ -560,6 +562,7 @@ class WebModel(recordsJson: String) {
                 JsEvent(d.toEpochDay().toInt(), uid(o.planned.id) ?: "", o.planned.title, o.signIn(ids), (o.amount ?: 0L).toDouble(),
                     fin.accountById[o.planned.accountId]?.currency ?: "CZK")
             }.toTypedArray(), r.dailySpending.toDouble(),
+            r.added.map { JsEvent(it.date.toEpochDay().toInt(), "", it.title, if (it.amount < 0) -1 else 1, kotlin.math.abs(it.amount).toDouble(), currency) }.toTypedArray(),
         )
     }
 
@@ -989,7 +992,16 @@ class JsDay(val day: Int, val total: Double?, val ratio: Double?, val accountUid
 class JsEvent(val day: Int, val planUid: String, val title: String, val sign: Int, val amount: Double, val currency: String)
 
 @JsExport
-class JsForecast(val days: Array<Int>, val values: Array<Double>, val lowDay: Int?, val lowValue: Double?, val events: Array<JsEvent>, val dailySpending: Double)
+class JsForecast(val days: Array<Int>, val values: Array<Double>, val lowDay: Int?, val lowValue: Double?, val events: Array<JsEvent>, val dailySpending: Double,
+                 val added: Array<JsEvent>)
+
+/** Změna scénáře výhledu; [kind] = EXPENSE / INCOME / DROP, [recurrence] = NONE / WEEKLY / MONTHLY / YEARLY. */
+@JsExport
+class JsScenario(val kind: String, val title: String, val amount: Double, val from: Int, val until: Int?, val recurrence: String, val planUid: String?) {
+    internal fun toChange(planId: Long?) = ScenarioChange(ScenarioKind.valueOf(kind), from.toLong(), title, amount.toLong(), Recurrence.valueOf(recurrence), until?.toLong(), planId)
+
+    fun period(): String = toChange(null).period()
+}
 
 @JsExport
 class JsRefOption(val token: String, val label: String, val group: String)
