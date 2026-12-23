@@ -1031,6 +1031,45 @@ class WebModel(recordsJson: String) {
         }.toString()
     }
 
+    private fun taxReturn(supplierUid: String?, rates: (String) -> String?, decimalComma: Boolean): TaxReturn? {
+        val sup = supplierUid?.let { u -> inv.suppliers.firstOrNull { uid(it.id) == u } } ?: inv.suppliers.firstOrNull() ?: return null
+        val r = TaxReport(sup, inv.invoices, { inv.supplier(it)?.id == sup.id }, { inv.items(it) }, { inv.client(it) }, fin, jsRates(rates), decimalComma)
+        return TaxReturn(sup, r.income(TaxReturn.YEAR), sup.taxData)
+    }
+
+    /** Přiznání a přehled pro ČSSZ ([TaxReturn]): {supplier, suppliers, year, form, sections: [{title, rows, notes, problems, file}]}; prázdné = není dodavatel. */
+    fun taxReturnForm(supplierUid: String?, rates: (String) -> String?, decimalComma: Boolean): String {
+        val t = taxReturn(supplierUid, rates, decimalComma) ?: return ""
+        fun strings(l: List<String>) = JsonArray(l.map(::JsonPrimitive))
+        fun section(s: TaxReport.Section, problems: List<String>, file: String) = buildJsonObject {
+            put("title", s.title); put("notes", strings(s.notes)); put("problems", strings(problems)); put("file", file)
+            put("rows", JsonArray(s.rows.map { x -> buildJsonObject { put("label", x.label); put("value", x.value); put("note", x.note); put("strong", x.strong) } }))
+        }
+        return buildJsonObject {
+            put("supplier", uid(t.supplier.id)); put("year", t.year)
+            put("suppliers", JsonArray(inv.suppliers.map { s -> buildJsonObject { put("value", uid(s.id)); put("label", s.name) } }))
+            put("form", JsonArray(t.form().map { g ->
+                buildJsonObject {
+                    put("title", g.title); put("note", g.note)
+                    put("fields", JsonArray(g.fields.map { f ->
+                        buildJsonObject {
+                            put("key", f.key); put("label", f.label); put("type", f.type.name); put("hint", f.hint); put("value", t[f.key])
+                            put("options", JsonArray(f.options.map { (v, l) -> JsonArray(listOf(JsonPrimitive(v), JsonPrimitive(l))) }))
+                        }
+                    }))
+                }
+            }))
+            put("sections", JsonArray(listOf(section(t.taxSection(), t.taxProblems, t.taxFileName), section(t.socialSection(), t.socialProblems, t.socialFileName))))
+        }.toString()
+    }
+
+    /** Obsah souboru XML pro finanční úřad ([social] = false) nebo ČSSZ; [today] RRRR-MM-DD. */
+    fun taxReturnFile(supplierUid: String?, social: Boolean, today: String, rates: (String) -> String?, decimalComma: Boolean): String =
+        taxReturn(supplierUid, rates, decimalComma)!!.let { if (social) it.socialXml(today) else it.taxXml() }
+
+    /** Nová hodnota taxData po změně jednoho pole formuláře. */
+    fun taxReturnSet(data: String, key: String, value: String): String = TaxReturn.set(data, TaxReturn.YEAR, key, value)
+
     /** Možnosti výdajů u daně z příjmů: [[hodnota, popis]]. */
     fun taxExpenseOptions(): String = JsonArray(TaxExpenses.OPTIONS.map { (v, l) -> JsonArray(listOf(JsonPrimitive(v), JsonPrimitive(l))) }).toString()
 

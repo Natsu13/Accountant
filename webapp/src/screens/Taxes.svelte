@@ -42,7 +42,8 @@
 
 <section class="col tax">
   <div class="row wrap"><h1 class="grow">Daně a DPH</h1>
-    {#if r}<button class="btn" onclick={download}><Icon name="download" />Stáhnout</button>{/if}
+    {#if r}<button class="btn primary" onclick={() => go('/priznani')}><Icon name="file" />Přiznání a ČSSZ</button>
+      <button class="btn" onclick={download}><Icon name="download" />Stáhnout</button>{/if}
     <button class="btn" onclick={() => go('/faktury-nastaveni/SUPPLIER')}><Icon name="tune" />Nastavení</button></div>
   {#if !r}
     <p class="muted">Nejdřív vyplň svoje údaje v nastavení fakturace: jestli jsi plátce DPH a jak uplatňuješ výdaje.</p>

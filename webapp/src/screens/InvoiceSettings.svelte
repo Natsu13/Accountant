@@ -26,7 +26,7 @@
   let saved = $derived(fin && (app.vault!.all('invoice_suppliers').sort((a, b) => n(b.fields.isDefault) - n(a.fields.isDefault) || n(a.fields.sortOrder) - n(b.fields.sortOrder))[0] ?? null))
   const DEFAULTS = { name: '', ico: '', dic: '', street: '', zip: '', city: '', country: 'CZ', vatPayer: 0, registryNote: '', email: '', phone: '', web: '',
     dueDays: 14, currency: 'CZK', footer: '', defaultAccountId: null, isDefault: 1, sortOrder: 0, template: 'classic', accentColor: '#1E6FD9',
-    customTemplate: '', logo: '', reminderSubject: '', reminderText: '', taxExpenses: 60, vatMonths: 1, taxTag: 'podnikání' }
+    customTemplate: '', logo: '', reminderSubject: '', reminderText: '', taxExpenses: 60, vatMonths: 1, taxTag: 'podnikání', taxData: '' }
   let f = $state<Record<string, unknown>>(untrack(() => ({ ...DEFAULTS, ...(saved?.fields ?? {}) })))
   let dueDays = $state(untrack(() => String(f.dueDays ?? 14)))
   let error = $state<string | null>(null)

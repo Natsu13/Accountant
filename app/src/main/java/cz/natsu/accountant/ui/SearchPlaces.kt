@@ -88,6 +88,7 @@ object SearchPlaces {
         add(SearchPlace("Aktualizace kurzů", Icons.Default.CurrencyExchange, Routes.RATES, "automaticky čnb lístek 100 jednotek", true))
         add(SearchPlace("Stav synchronizace", Icons.Default.Devices, Routes.SYNC_STATUS, "zařízení konflikty historie server", true))
         add(SearchPlace("Zabezpečení synchronizace", Icons.Default.Security, Routes.SYNC_SECURITY, "heslo klíč otisk šifrování", true))
+        add(SearchPlace("Přiznání k dani a ČSSZ", Icons.Default.Description, Routes.TAX_RETURN, "daň z příjmů daňové přiznání přehled osvč sociální pojištění xml epo finanční úřad"))
         add(SearchPlace("Export faktur", Icons.Default.FileDownload, Routes.INVOICE_EXPORT, "hromadný pdf zip excel csv isdoc pohoda účetní"))
         add(SearchPlace("Import faktur", Icons.Default.FileUpload, Routes.INVOICE_IMPORT, "fakturoid isdoc peppol ubl převod"))
         add(SearchPlace("Dodavatel na fakturách", Icons.Default.Business, Routes.invoiceSettings("SUPPLIER"), "nastavení fakturace dph plátce ič adresa", true))

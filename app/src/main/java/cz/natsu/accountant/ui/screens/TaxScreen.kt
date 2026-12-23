@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Card
@@ -99,6 +100,7 @@ fun TaxScreen(nav: NavController) {
                     IconButton({ year++ }, enabled = year < today.year) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Další rok") }
                 }
             }
+            item { ActionButton(Icons.Default.Description, "Přiznání a přehled pro ČSSZ", Modifier.fillMaxWidth()) { nav.navigate(Routes.TAX_RETURN) } }
             items(income) { TaxSection(it, nav) }
             if (vat.isNotEmpty()) item {
                 Dropdown("Období DPH", (0 until report.periods).toList(), period, { report.periodLabel(year, it) }, { chosen = it }, Modifier.fillMaxWidth())
@@ -109,7 +111,7 @@ fun TaxScreen(nav: NavController) {
 }
 
 @Composable
-private fun TaxSection(sec: TaxReport.Section, nav: NavController) {
+internal fun TaxSection(sec: TaxReport.Section, nav: NavController) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(sec.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)

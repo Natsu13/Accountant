@@ -132,6 +132,10 @@ Jeden mechanismus pro platby i příjmy, liší se znaménkem. Každý plánovan
   ISDOC (i ISDOCX a ZIP), Peppol UBL. Doklad je duplicitní podle dodavatele, druhu a čísla; odběratel se hledá podle IČ, DIČ, pak názvu; cizí dodavatel a doklad k platbě se nepřevede.
   Součet se vždy porovná se souborem: rozdíl do 1 jednotky měny dorovná položka „Zaokrouhlení“ (do DPH se nepočítá), větší je „Ke kontrole“. Export: PDF (Android spojí přes
   PDFBox, web tiskne), PDF v ZIPu (jen Android), XLSX, CSV, ISDOC v ZIPu, Pohoda XML (version_2, ověřeno proti XSD). Koncepty nikdy, stornované ne do ISDOC a Pohody.
+- **Přiznání k dani a přehled pro ČSSZ** (23. 12. 2026): `TaxReturn` ve sdíleném modulu (formulář, výpočet, kontroly i oba soubory XML), úřady v `TaxOffices`,
+  obrazovka `TaxReturnScreen.kt`, web `TaxReturn.svelte` (oba jen vykreslí `form()`). Vyplněné údaje jsou v `InvoiceSupplier.taxData` (JSON, DB 38), roční klíče mají
+  předponu roku („2026.dary“). Sazby, limity a formáty jsou jen pro rok 2026 (`TaxReturn.YEAR`): DPFDP7 01.01 z EPO a OSVC2026 z ČSSZ. EPO zatím bere jen roky 2024 a 2025.
+  Popis DPFDP7 v PDF číst přes `pdftotext -table`, běžný režim prohazuje čísla řádků.
 - **Daně a DPH** (23. 12. 2026): `TaxReport` ve sdíleném modulu, obrazovka `TaxScreen.kt`, web `Taxes.svelte`; nastavení u dodavatele `taxExpenses`
   (80/60/40/30 = paušál, 0 = skutečné, -1 = paušální daň), `vatMonths` (1/3), `taxTag` (DB 37). Příjem = uhrazené faktury bez DPH podle data úhrady + příjmy
   se štítkem, které nejsou úhradou faktury; dobropis jen k uhrazené faktuře; zálohové faktury ne. Paušál nejvýš z 2 mil. Kč. DPH podle DUZP v Kč kurzem faktury;

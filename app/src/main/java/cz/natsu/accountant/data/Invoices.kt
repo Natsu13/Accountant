@@ -19,6 +19,7 @@ interface InvoiceDao {
 
     @Insert suspend fun insertSupplier(v: InvoiceSupplier): Long
     @Update suspend fun updateSupplier(v: InvoiceSupplier)
+    @Query("UPDATE invoice_suppliers SET taxData = :data WHERE id = :id") suspend fun setTaxData(id: Long, data: String)
     @Delete suspend fun deleteSupplier(v: InvoiceSupplier)
     @Query("UPDATE invoice_suppliers SET defaultAccountId = :accountId WHERE id = :id") suspend fun setDefaultAccount(id: Long, accountId: Long)
 

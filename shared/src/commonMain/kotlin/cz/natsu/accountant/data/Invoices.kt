@@ -56,6 +56,8 @@ data class InvoiceSupplier(
     @androidx.room.ColumnInfo(defaultValue = "1") val vatMonths: Int = 1,
     /** Štítek pohybů, které patří k podnikání (skutečné výdaje, příjmy bez faktury). */
     @androidx.room.ColumnInfo(defaultValue = "podnikání") val taxTag: String = TaxExpenses.DEFAULT_TAG,
+    /** Údaje pro daňové přiznání a přehled pro ČSSZ (JSON, viz [TaxReturn]). */
+    @androidx.room.ColumnInfo(defaultValue = "") val taxData: String = "",
 )
 
 enum class InvoiceKind(val label: String) {

@@ -96,6 +96,8 @@ API jiných bank až na konci.
 - ~~**Fakturace – DPH a daně**~~ – hotovo (`TaxReport.kt`, Více → Daně a DPH, web: Daně): nastavitelné u dodavatele (plátce / neplátce, paušál 80–30 %,
   skutečné výdaje, paušální daň, měsíc / čtvrtletí, štítek pro podnikání); příjmy a výdaje za rok, obrat k limitu, DPH na výstupu, rozpis A.4 / A.5.
 - ~~**Import a hromadný export faktur**~~ – hotovo (Fakturoid XML, ISDOC, Peppol UBL → aplikace; PDF, Excel, CSV, ISDOC, Pohoda ven). Další formáty podle potřeby: Money S3, Abra Flexi.
+- ~~**Soubory pro daň z příjmů a ČSSZ**~~ – hotovo pro rok 2026 (`TaxReturn.kt`, Daně → Přiznání a přehled pro ČSSZ).
+  Zbývá: přehled pro zdravotní pojišťovnu, měsíce s nemocenskou, pracující důchodce, nájem a kapitálové příjmy; každý rok nové sazby a schémata.
 - **Přijaté doklady a odpočet DPH:** evidence přijatých faktur (DIČ, číslo, DUZP, základ a daň podle sazeb) → DPH na vstupu, oddíly B.2 / B.3,
   výdaje bez DPH u skutečných výdajů. Potom i soubor XML pro EPO (kontrolní hlášení má od 1. 1. 2027 nové příznaky v A.4 a B.2).
 - **Sdílený rozpočet domácnosti:** sdílení vybraných účtů a plánů s dalším uživatelem na stejném serveru

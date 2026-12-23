@@ -28,6 +28,7 @@ mezi telefony a webem, a to šifrovaně (end-to-end): server obsah nikdy nevidí
 - **Skutečný kurz** – u platby v cizí měně vidíš kurz banky, kurz ČNB a kolik tě přepočet stál; součet i u předplatného a výletu.
 - **Import a export faktur** – převod z Fakturoidu (XML), ISDOC a Peppol UBL; hromadný export za období do PDF, Excelu, CSV, ISDOC a Pohody.
 - **Daně a DPH** – podklad pro přiznání z faktur: příjmy, výdaje paušálem nebo skutečné, obrat k limitu, DPH na výstupu a rozpis pro kontrolní hlášení.
+- **Přiznání k dani a přehled pro ČSSZ** – z faktur a krátkého formuláře spočítá daň z příjmů a důchodové pojištění a uloží soubory XML pro finanční úřad (EPO) a ČSSZ. Nic neodesílá.
 - **Import výpisu** – PDF Air Bank a CSV libovolné banky; párování s ručně zapsanými a plánovanými pohyby,
   převody mezi vlastními účty, kontrola zůstatku, učení kategorií.
 - **Opakované platby z historie** – najde pravidelné pohyby bez plánu a jedním klepnutím z nich udělá plán.
