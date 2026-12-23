@@ -142,6 +142,8 @@ fun InvoiceSettingsScreen(nav: NavController, initialTab: String = "") {
                             if (sup == null) Text("Než vystavíš první fakturu, vyplň svoje údaje. Další nastavení se objeví po uložení.",
                                 Modifier.padding(horizontal = 16.dp))
                             SupplierIdentity(f) { f = it }
+                            SectionTitle("Daně")
+                            SupplierTax(f) { f = it }
                         }
                         SettingsTab.DOCS -> {
                             SectionTitle("Výchozí hodnoty")
@@ -233,7 +235,7 @@ private fun FloatingTabBar(selected: SettingsTab, onSelect: (SettingsTab) -> Uni
 }
 
 @Composable
-private fun SField(label: String, value: String, keyboard: KeyboardType = KeyboardType.Text, singleLine: Boolean = true,
+internal fun SField(label: String, value: String, keyboard: KeyboardType = KeyboardType.Text, singleLine: Boolean = true,
                    modifier: Modifier = Modifier.fillMaxWidth(), onChange: (String) -> Unit) =
     OutlinedTextField(value, onChange, label = { Text(label) }, singleLine = singleLine, modifier = modifier,
         keyboardOptions = KeyboardOptions(keyboardType = keyboard))

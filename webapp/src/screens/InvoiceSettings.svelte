@@ -26,7 +26,7 @@
   let saved = $derived(fin && (app.vault!.all('invoice_suppliers').sort((a, b) => n(b.fields.isDefault) - n(a.fields.isDefault) || n(a.fields.sortOrder) - n(b.fields.sortOrder))[0] ?? null))
   const DEFAULTS = { name: '', ico: '', dic: '', street: '', zip: '', city: '', country: 'CZ', vatPayer: 0, registryNote: '', email: '', phone: '', web: '',
     dueDays: 14, currency: 'CZK', footer: '', defaultAccountId: null, isDefault: 1, sortOrder: 0, template: 'classic', accentColor: '#1E6FD9',
-    customTemplate: '', logo: '', reminderSubject: '', reminderText: '' }
+    customTemplate: '', logo: '', reminderSubject: '', reminderText: '', taxExpenses: 60, vatMonths: 1, taxTag: 'podnikání' }
   let f = $state<Record<string, unknown>>(untrack(() => ({ ...DEFAULTS, ...(saved?.fields ?? {}) })))
   let dueDays = $state(untrack(() => String(f.dueDays ?? 14)))
   let error = $state<string | null>(null)
@@ -131,6 +131,9 @@
   let accounts = $derived(JSON.parse(fin.model.invoiceAccounts()) as { uid: string; name: string; currency: string; text: string }[])
   let defaultAcc = $derived(accounts.some((a) => a.uid === f.defaultAccountId) ? s(f.defaultAccountId) : accounts[0]?.uid ?? null)
 
+  // ---------- daně ----------
+  let taxOptions = $derived((JSON.parse(fin.model.taxExpenseOptions()) as [number, string][]).map(([value, label]) => ({ value, label })))
+
   // ---------- upomínky ----------
   const vars = JSON.parse(IT.reminderVariables()) as [string, string][]
   let textEl = $state<HTMLTextAreaElement>()
@@ -168,6 +171,11 @@
       <div class="grid3"><label class="field"><span>E-mail</span><input class="input" type="email" value={s(f.email)} oninput={field('email')} /></label>
         <label class="field"><span>Telefon</span><input class="input" type="tel" value={s(f.phone)} oninput={field('phone')} /></label>
         <label class="field"><span>Web</span><input class="input" value={s(f.web)} oninput={field('web')} /></label></div>
+      <h3>Daně</h3>
+      <Pick label="Výdaje u daně z příjmů" options={taxOptions} value={n(f.taxExpenses)} onchange={(v) => (f = { ...f, taxExpenses: v })} />
+      {#if n(f.vatPayer)}<Pick label="Zdaňovací období DPH" options={[{ value: 1, label: 'Měsíc' }, { value: 3, label: 'Čtvrtletí' }]} value={n(f.vatMonths)} onchange={(v) => (f = { ...f, vatMonths: v })} />{/if}
+      <label class="field"><span>Štítek pro podnikání</span><input class="input" value={s(f.taxTag)} oninput={(e) => (f = { ...f, taxTag: e.currentTarget.value.replace(/,|^#/g, '') })} />
+        <span class="hint">Výdaje a příjmy bez faktury s tímhle štítkem se započítají do podkladu pro daně (menu Daně).</span></label>
     {:else if tab === 'DOCS'}
       <h3>Výchozí hodnoty</h3>
       <div class="grid2">

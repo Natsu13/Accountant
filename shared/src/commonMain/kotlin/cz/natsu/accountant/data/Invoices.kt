@@ -50,6 +50,12 @@ data class InvoiceSupplier(
     /** Šablona upomínky (předmět a text); prázdné = výchozí ([InvoiceReminder]). */
     @androidx.room.ColumnInfo(defaultValue = "") val reminderSubject: String = "",
     @androidx.room.ColumnInfo(defaultValue = "") val reminderText: String = "",
+    /** Výdaje u daně z příjmů: procento paušálu (80, 60, 40, 30), 0 = skutečné, -1 = paušální daň (viz [TaxExpenses]). */
+    @androidx.room.ColumnInfo(defaultValue = "60") val taxExpenses: Int = 60,
+    /** Zdaňovací období DPH v měsících (1 nebo 3). */
+    @androidx.room.ColumnInfo(defaultValue = "1") val vatMonths: Int = 1,
+    /** Štítek pohybů, které patří k podnikání (skutečné výdaje, příjmy bez faktury). */
+    @androidx.room.ColumnInfo(defaultValue = "podnikání") val taxTag: String = TaxExpenses.DEFAULT_TAG,
 )
 
 enum class InvoiceKind(val label: String) {

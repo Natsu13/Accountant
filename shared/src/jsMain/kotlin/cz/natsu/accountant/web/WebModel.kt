@@ -935,6 +935,32 @@ class WebModel(recordsJson: String) {
     fun unusualDismiss(saved: String, key: String, on: Boolean): String = Unusual.setDismissed(saved, key, on)
 
     /** Záruky: JSON pole {name, tx, amount, until (epoch day), left, state: soon|active|expired}. */
+    /** Podklad pro daně ([TaxReport]): {supplier, suppliers, periods, period, income, vat, text}; prázdné = není dodavatel. [period] -1 = aktuální. */
+    fun taxReport(supplierUid: String?, year: Int, period: Int, rates: (String) -> String?, decimalComma: Boolean): String {
+        val sup = supplierUid?.let { u -> inv.suppliers.firstOrNull { uid(it.id) == u } } ?: inv.suppliers.firstOrNull() ?: return ""
+        val r = TaxReport(sup, inv.invoices, { inv.supplier(it)?.id == sup.id }, { inv.items(it) }, { inv.client(it) }, fin, jsRates(rates), decimalComma)
+        val p = if (period < 0) r.periodOf(todayDate().toEpochDay()) else period.coerceAtMost(r.periods - 1)
+        val income = r.incomeSections(year)
+        val vat = r.vatSections(year, p)
+        fun json(l: List<TaxReport.Section>) = JsonArray(l.map { s ->
+            buildJsonObject {
+                put("title", s.title); put("notes", JsonArray(s.notes.map(::JsonPrimitive)))
+                put("rows", JsonArray(s.rows.map { x ->
+                    buildJsonObject { put("label", x.label); put("value", x.value); put("note", x.note); put("strong", x.strong); put("invoice", uid(x.invoiceId)) }
+                }))
+            }
+        })
+        return buildJsonObject {
+            put("supplier", uid(sup.id)); put("suppliers", JsonArray(inv.suppliers.map { s -> buildJsonObject { put("value", uid(s.id)); put("label", s.name) } }))
+            put("periods", JsonArray((0 until r.periods).map { JsonPrimitive(r.periodLabel(year, it)) })); put("period", p)
+            put("income", json(income)); put("vat", json(vat))
+            put("text", TaxReport.text("Podklad pro daně – ${sup.name}", income + vat.map { it.copy(title = "${it.title} (${r.periodLabel(year, p)})") }))
+        }.toString()
+    }
+
+    /** Možnosti výdajů u daně z příjmů: [[hodnota, popis]]. */
+    fun taxExpenseOptions(): String = JsonArray(TaxExpenses.OPTIONS.map { (v, l) -> JsonArray(listOf(JsonPrimitive(v), JsonPrimitive(l))) }).toString()
+
     fun warranties(): String = todayDate().let { today ->
         JsonArray(Warranties.list(m.all("transaction_items"), fin.transactions, today).map { w ->
             buildJsonObject {

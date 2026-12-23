@@ -1,0 +1,68 @@
+<script lang="ts">
+  // Podklad pro daně (TaxScreen): příjmy a výdaje za rok, DPH na výstupu a rozpis pro kontrolní hlášení. Počítá TaxReport ve sdíleném modulu.
+  import Icon from '../components/Icon.svelte'
+  import Pick from '../components/Pick.svelte'
+  import { app, go } from '../lib/state.svelte'
+  import { today } from '../lib/dates'
+
+  interface Row { label: string; value: string; note: string; strong: boolean; invoice: string | null }
+  interface Section { title: string; notes: string[]; rows: Row[] }
+  interface Report { supplier: string; suppliers: { value: string; label: string }[]; periods: string[]; period: number; income: Section[]; vat: Section[]; text: string }
+
+  const thisYear = today().y
+  let year = $state(thisYear)
+  let period = $state(-1)
+  let supplier = $state<string | null>(null)
+  const rates = (c: string) => app.rates(c)?.toPlain() ?? null
+  let r = $derived.by((): Report | null => {
+    const j = app.fin!.model.taxReport(supplier, year, period, rates, app.settings!.decimalComma)
+    return j ? JSON.parse(j) : null
+  })
+  function download() {
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob([r!.text], { type: 'text/plain;charset=utf-8' }))
+    a.download = `dane-${year}.txt`; a.click(); URL.revokeObjectURL(a.href)
+  }
+</script>
+
+{#snippet section(x: Section)}
+  <div class="card col box">
+    <h3>{x.title}</h3>
+    {#each x.rows as w, i (i)}
+      {#snippet body()}
+        <span class="grow col0"><span class:strong={w.strong}>{w.label}</span>{#if w.note}<span class="muted small">{w.note}</span>{/if}</span>
+        <span class="num" class:strong={w.strong}>{w.value}</span>
+      {/snippet}
+      {#if w.invoice}<button class="list-row" title="Otevřít fakturu" onclick={() => go('/faktury/' + w.invoice)}>{@render body()}</button>
+      {:else}<div class="row">{@render body()}</div>{/if}
+    {/each}
+    {#each x.notes as t}<span class="muted small">{t}</span>{/each}
+  </div>
+{/snippet}
+
+<section class="col tax">
+  <div class="row wrap"><h1 class="grow">Daně a DPH</h1>
+    {#if r}<button class="btn" onclick={download}><Icon name="download" />Stáhnout</button>{/if}
+    <button class="btn" onclick={() => go('/faktury-nastaveni/SUPPLIER')}><Icon name="tune" />Nastavení</button></div>
+  {#if !r}
+    <p class="muted">Nejdřív vyplň svoje údaje v nastavení fakturace: jestli jsi plátce DPH a jak uplatňuješ výdaje.</p>
+  {:else}
+    {#if r.suppliers.length > 1}<Pick label="Dodavatel" options={r.suppliers} value={r.supplier} onchange={(v) => (supplier = v)} />{/if}
+    <div class="row year"><button class="icon-btn" aria-label="Předchozí rok" onclick={() => year--}><Icon name="left" /></button><b>{year}</b>
+      <button class="icon-btn" aria-label="Další rok" disabled={year >= thisYear} onclick={() => year++}><Icon name="right" /></button></div>
+    {#each r.income as x (x.title)}{@render section(x)}{/each}
+    {#if r.vat.length}
+      <Pick label="Období DPH" options={r.periods.map((label, value) => ({ value, label }))} value={r.period} onchange={(v) => (period = v)} />
+      {#each r.vat as x (x.title)}{@render section(x)}{/each}
+    {/if}
+  {/if}
+</section>
+
+<style>
+  .tax { max-width: 720px; }
+  .box { padding: 14px; gap: 8px; }
+  .box h3 { margin: 0; color: var(--primary); }
+  .col0 { display: flex; flex-direction: column; min-width: 0; }
+  .strong { font-weight: 700; }
+  .year { justify-content: center; gap: 16px; font-size: 1.2rem; }
+</style>

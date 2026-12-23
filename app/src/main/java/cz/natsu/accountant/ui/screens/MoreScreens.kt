@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Luggage
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.ShoppingCart
@@ -127,6 +128,7 @@ fun MoreScreen(nav: NavController) {
             MoreItem("Odběratelé", "Klienti pro faktury, načtení údajů z ARES podle IČ", Icons.Default.People) {
                 nav.navigate(Routes.INVOICE_CLIENTS)
             }
+            MoreItem("Daně a DPH", "Podklad pro přiznání: příjmy, výdaje, DPH a kontrolní hlášení", Icons.Default.Gavel) { nav.navigate(Routes.TAXES) }
             MoreItem("Nastavení fakturace", "Dodavatel, plátce DPH, účty pro platbu, číselné řady", Icons.Default.Tune) {
                 nav.navigate(Routes.INVOICE_SETTINGS)
             }

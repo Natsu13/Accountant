@@ -17,6 +17,7 @@
   import Trips from './screens/Trips.svelte'
   import Calendar from './screens/Calendar.svelte'
   import Forecast from './screens/Forecast.svelte'
+  import Taxes from './screens/Taxes.svelte'
   import MonthClose from './screens/MonthClose.svelte'
   import Unusual from './screens/Unusual.svelte'
   import Warranties from './screens/Warranties.svelte'
@@ -130,6 +131,8 @@
           <MonthClose />
         {:else if page === 'neobvykle'}
           <Unusual />
+        {:else if page === 'dane'}
+          <Taxes />
         {:else if page === 'zaruky'}
           <Warranties />
         {:else if page === 'predplatne'}

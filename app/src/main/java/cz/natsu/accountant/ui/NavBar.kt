@@ -51,6 +51,7 @@ import androidx.compose.material.icons.filled.EventRepeat
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.ImportExport
 import androidx.compose.material.icons.filled.Insights
+import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NotificationImportant
@@ -123,6 +124,7 @@ enum class NavSection(
     SUBSCRIPTIONS("subscriptions", "Předplatné", "Předplatné", Icons.Default.Subscriptions, Routes.SUBSCRIPTIONS, "Plánování"),
     INVOICES("invoices", "Faktury", "Faktury", Icons.Default.Description, Routes.INVOICES, "Fakturace"),
     CLIENTS("clients", "Odběratelé", "Odběratelé", Icons.Default.Groups, Routes.INVOICE_CLIENTS, "Fakturace"),
+    TAXES("taxes", "Daně a DPH", "Daně", Icons.Default.Gavel, Routes.TAXES, "Fakturace"),
     FORECAST("forecast", "Výhled zůstatku", "Výhled", Icons.AutoMirrored.Filled.ShowChart, Routes.forecast(), "Přehledy"),
     NET_WORTH("networth", "Vývoj majetku", "Majetek", Icons.AutoMirrored.Filled.TrendingUp, Routes.NET_WORTH, "Přehledy"),
     FLOW("flow", "Tok peněz", "Tok", Icons.Default.AccountTree, Routes.FLOW, "Přehledy"),

@@ -127,6 +127,10 @@ Jeden mechanismus pro platby i příjmy, liší se znaménkem. Každý plánovan
 - **Scénáře výhledu „co když“** (23. 12. 2026): `Scenario.kt` ve sdíleném modulu, karta ve výhledu (`ScenarioUi.kt`, web `ScenarioCard.svelte`).
   Změny: nový výdaj / příjem ve výchozí měně (jednorázově, týdně, měsíčně, ročně, s koncem) a vynechaný plán v období. Původní výhled
   zůstává v grafu čárkovaně, souhrn ukazuje rozdíl. Žije jen na obrazovce – nezapisuje se do dat ani nesynchronizuje, dlaždice a upozornění ho neznají.
+- **Daně a DPH** (23. 12. 2026): `TaxReport` ve sdíleném modulu, obrazovka `TaxScreen.kt`, web `Taxes.svelte`; nastavení u dodavatele `taxExpenses`
+  (80/60/40/30 = paušál, 0 = skutečné, -1 = paušální daň), `vatMonths` (1/3), `taxTag` (DB 37). Příjem = uhrazené faktury bez DPH podle data úhrady + příjmy
+  se štítkem, které nejsou úhradou faktury; dobropis jen k uhrazené faktuře; zálohové faktury ne. Paušál nejvýš z 2 mil. Kč. DPH podle DUZP v Kč kurzem faktury;
+  A.4 = český DIČ a doklad nad 10 000 Kč včetně daně, jinak A.5; sazba 0 % zvlášť. Nepočítá daň, slevy, pojistné ani odpočet DPH.
 - **Výlety a projekty** (22. 12. 2026): tabulka `trips` (DB 35), pohyby se přiřazují jen štítkem (`tag`), rozpočet a termín nepovinné; příjmy se štítkem
   útratu snižují, převody se nepočítají, měny podle dnešního kurzu ČNB. `autoTag`: nový výdaj v termínu (editor, rychlé zadání, oznámení banky)
   dostane štítek sám, potvrzení plánu a import výpisu ne.

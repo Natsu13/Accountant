@@ -94,6 +94,7 @@ object Routes {
     const val FLOW = "flow"
     const val PRICES = "prices"
     const val WARRANTIES = "warranties"
+    const val TAXES = "taxes"
     fun priceDetail(q: String, exact: Boolean) = "prices/detail?q=${android.net.Uri.encode(q)}&exact=$exact"
     fun goalEdit(id: Long = 0) = "goal/edit/$id"
     fun trip(id: Long) = "trip/$id"
@@ -248,6 +249,7 @@ fun AppRoot(openRoute: String? = null, onRouteOpened: () -> Unit = {}) {
             composable(Routes.SUBSCRIPTIONS) { cz.natsu.accountant.ui.screens.SubscriptionsScreen(nav) }
             composable(Routes.NET_WORTH) { cz.natsu.accountant.ui.screens.NetWorthScreen(nav) }
             composable(Routes.MONTH_CLOSE) { cz.natsu.accountant.ui.screens.MonthCloseScreen(nav) }
+            composable(Routes.TAXES) { cz.natsu.accountant.ui.screens.TaxScreen(nav) }
             composable(Routes.WARRANTIES) { cz.natsu.accountant.ui.screens.WarrantiesScreen(nav) }
             composable(Routes.UNUSUAL) { cz.natsu.accountant.ui.screens.UnusualScreen(nav) }
             composable(Routes.TRIPS) { cz.natsu.accountant.ui.screens.TripsScreen(nav) }

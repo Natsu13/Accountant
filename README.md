@@ -26,6 +26,7 @@ mezi telefony a webem, a to šifrovaně (end-to-end): server obsah nikdy nevidí
 - **Spořicí cíle** – kolik měsíčně, kdy to bude, napojení na spořicí účet (obálku).
 - **Výlety a projekty** – rozpočet na dovolenou nebo rekonstrukci v libovolné měně, kolik zbývá na den a za co to bylo. Částky i v měně cílové země a vlastní přehled s dlaždicemi (dnešní částka, kurz, rychlý převod). Kdo ti za výlet dluží a vyúčtování jen za něj k odeslání (PDF s QR platbou).
 - **Skutečný kurz** – u platby v cizí měně vidíš kurz banky, kurz ČNB a kolik tě přepočet stál; součet i u předplatného a výletu.
+- **Daně a DPH** – podklad pro přiznání z faktur: příjmy, výdaje paušálem nebo skutečné, obrat k limitu, DPH na výstupu a rozpis pro kontrolní hlášení.
 - **Import výpisu** – PDF Air Bank a CSV libovolné banky; párování s ručně zapsanými a plánovanými pohyby,
   převody mezi vlastními účty, kontrola zůstatku, učení kategorií.
 - **Opakované platby z historie** – najde pravidelné pohyby bez plánu a jedním klepnutím z nich udělá plán.

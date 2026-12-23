@@ -51,6 +51,7 @@ object SearchPlaces {
         NavSection.MONTH_CLOSE to "kontrola",
         NavSection.UNUSUAL to "upozornění zdražení dvakrát duplicitní platba nad průměrem",
         NavSection.PRICES to "zboží obchody porovnání",
+        NavSection.TAXES to "daňové přiznání osvč paušál kontrolní hlášení základ obrat",
         NavSection.WARRANTIES to "reklamace doklady účtenky",
         NavSection.NOTES to "výpočty kalkulačka",
         NavSection.BANK_IMPORT to "banka csv pdf air bank",
