@@ -57,17 +57,19 @@
     loaded = sel; tried = false; sure = false
     if (!sel) return
     const old = sel === 'novy' ? {} : fieldsOf('received_docs', sel)
-    f = { supplierId: suppliers[0]?.uid ?? null, kind: DOMESTIC, partner: '', dic: '', ico: '', number: '', taxDate: todayEpoch(), claimDate: null, paidDate: null, transactionId: null,
+    f = { supplierId: suppliers[0]?.uid ?? null, kind: DOMESTIC, vatCode: '', partner: '', dic: '', ico: '', number: '', taxDate: todayEpoch(), claimDate: null, paidDate: null, transactionId: null,
       note: '', createdAt: Date.now(), ...old }
     texts = Object.fromEntries(AMOUNTS.map((k) => [k, model.receivedInput(Number(f[k] ?? 0))]))
     percent = String(f.percent ?? 100)
   })
   const kinds = $derived((JSON.parse(model.receivedKinds()) as [number, string][]).map(([value, label]) => ({ value, label })))
+  let codes = $derived((JSON.parse(model.receivedCodes(Number(f.kind ?? 0))) as [string, string][]).map(([value, label]) => ({ value, label })))
+  let vatCode = $derived(codes.some((c) => c.value === f.vatCode) ? f.vatCode : '')
   let payer = $derived(!!Number(suppliers.find((s) => s.uid === f.supplierId)?.fields.vatPayer ?? 0))
   let amounts = $derived(Object.fromEntries(AMOUNTS.map((k) => [k, model.receivedAmount(texts[k] ?? '') ?? null])) as Record<string, number | null>)
   let bad = $derived(AMOUNTS.some((k) => amounts[k] === null))
   let fields = $derived.by((): Fields => ({ ...f, dic: String(f.dic ?? '').replace(/\s/g, '').toUpperCase(), partner: String(f.partner ?? '').trim(), number: String(f.number ?? '').trim(),
-    claimDate: f.kind === DOMESTIC ? f.claimDate : null, percent: Number(percent) || 0, ...Object.fromEntries(AMOUNTS.map((k) => [k, amounts[k] ?? 0])) }))
+    vatCode, claimDate: f.kind === DOMESTIC ? f.claimDate : null, percent: Number(percent) || 0, ...Object.fromEntries(AMOUNTS.map((k) => [k, amounts[k] ?? 0])) }))
   let check = $derived(sel ? JSON.parse(model.receivedCheck(JSON.stringify(fields), sel === 'novy' ? null : sel, payer, comma)) as { errors: string[]; warnings: string[]; total: string; payments: Payment[] } : null)
   let split = $derived(payer || f.kind === 1 || f.kind === 2 || !!amounts.vat21 || !!amounts.vat12)
   let linked = $derived(f.transactionId ? JSON.parse(model.receivedPayment(f.transactionId) ?? 'null') as Payment | null : null)
@@ -110,6 +112,7 @@
     <div class="grid2">{@render text('Číslo dokladu', 'number')}
       <label class="field"><span>Datum plnění</span><input class="input" type="date" value={iso(f.taxDate)} onchange={(e) => { if (e.currentTarget.value) f.taxDate = ep(e.currentTarget.value) }} /></label></div>
     <Pick label="Druh" options={kinds} value={Number(f.kind)} onchange={(v) => (f.kind = v)} />
+    {#if codes.length && (payer || f.kind === 2)}<Pick label={f.kind === 1 ? 'Předmět plnění' : 'Co nakupuješ'} options={codes} value={vatCode} onchange={(v) => (f.vatCode = v)} />{/if}
     {#if split}
       <div class="grid2">{@render amount('Základ 21 %', 'base21', (v) => base('base21', 'vat21', 21, v))}{@render amount('Daň 21 %', 'vat21', (v) => (texts.vat21 = v))}</div>
       <div class="grid2">{@render amount('Základ 12 %', 'base12', (v) => base('base12', 'vat12', 12, v))}{@render amount('Daň 12 %', 'vat12', (v) => (texts.vat12 = v))}</div>

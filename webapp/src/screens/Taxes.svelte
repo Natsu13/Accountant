@@ -3,21 +3,30 @@
   import Icon from '../components/Icon.svelte'
   import Pick from '../components/Pick.svelte'
   import { app, go } from '../lib/state.svelte'
+  import TaxFields, { type TaxField } from '../components/TaxFields.svelte'
+  import TaxFile, { type TaxFileData } from '../components/TaxFile.svelte'
+  import { fieldsOf, put } from '../lib/records'
   import { today } from '../lib/dates'
+  import { todayEpoch } from '../lib/invoices'
 
   interface Row { label: string; value: string; note: string; strong: boolean; invoice: string | null; doc: string | null }
   interface Section { title: string; notes: string[]; rows: Row[] }
-  interface Report { supplier: string; suppliers: { value: string; label: string }[]; periods: string[]; period: number; income: Section[]; vat: Section[]; text: string }
+  interface Report { supplier: string; suppliers: { value: string; label: string }[]; periods: string[]; period: number; income: Section[]; vat: Section[]; text: string; fieldsTitle?: string; fields?: TaxField[]; files?: TaxFileData[] }
 
+  app.refreshTaxYears()
   const thisYear = today().y
   let year = $state(thisYear)
   let period = $state(-1)
   let supplier = $state<string | null>(null)
   const rates = (c: string) => app.rates(c)?.toPlain() ?? null
   let r = $derived.by((): Report | null => {
-    const j = app.fin!.model.taxReport(supplier, year, period, rates, app.settings!.decimalComma)
+    const j = app.fin!.model.taxReport(supplier, year, period, rates, app.settings!.decimalComma, app.taxYears)
     return j ? JSON.parse(j) : null
   })
+  function set(key: string, value: string) {
+    const f = fieldsOf('invoice_suppliers', r!.supplier)
+    put('invoice_suppliers', r!.supplier, { ...f, taxData: app.fin!.model.taxReturnSet(String(f.taxData ?? ''), key, value, year) })
+  }
   function download() {
     const a = document.createElement('a')
     a.href = URL.createObjectURL(new Blob([r!.text], { type: 'text/plain;charset=utf-8' }))
@@ -44,7 +53,7 @@
 <section class="col tax">
   <div class="row wrap"><h1 class="grow">Daně a DPH</h1>
     {#if r}<button class="btn primary" onclick={() => go('/prijate')}><Icon name="file" />Přijaté doklady</button>
-      <button class="btn" onclick={() => go('/priznani')}><Icon name="file" />Přiznání a ČSSZ</button>
+      <button class="btn" onclick={() => go('/priznani')}><Icon name="file" />Přiznání a pojištění</button>
       <button class="btn" onclick={download}><Icon name="download" />Stáhnout</button>{/if}
     <button class="btn" onclick={() => go('/faktury-nastaveni/SUPPLIER')}><Icon name="tune" />Nastavení</button></div>
   {#if !r}
@@ -57,6 +66,8 @@
     {#if r.vat.length}
       <Pick label="Období DPH" options={r.periods.map((label, value) => ({ value, label }))} value={r.period} onchange={(v) => (period = v)} />
       {#each r.vat as x (x.title)}{@render section(x)}{/each}
+      {#if r.fields?.length}<div class="card col box"><h3>{r.fieldsTitle}</h3><TaxFields fields={r.fields} {set} /></div>{/if}
+      {#each r.files ?? [] as x, i (x.file)}<TaxFile {x} content={() => app.fin!.model.vatFile(r!.supplier, year, r!.period, i === 1, todayEpoch(), rates, app.settings!.decimalComma, app.taxYears)} />{/each}
     {/if}
   {/if}
 </section>

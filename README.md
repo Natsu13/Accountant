@@ -29,7 +29,10 @@ mezi telefony a webem, a to šifrovaně (end-to-end): server obsah nikdy nevidí
 - **Import a export faktur** – převod z Fakturoidu (XML), ISDOC a Peppol UBL; hromadný export za období do PDF, Excelu, CSV, ISDOC a Pohody.
 - **Daně a DPH** – podklad pro přiznání z faktur: příjmy, výdaje paušálem nebo skutečné, obrat k limitu, DPH na výstupu, odpočet a rozpis pro kontrolní hlášení.
 - **Přijaté doklady** – faktury a účtenky za podnikání, ručně nebo z ISDOC a Peppol UBL, spárování s platbou; počítá se z nich odpočet DPH a skutečné výdaje.
-- **Přiznání k dani a přehled pro ČSSZ** – z faktur a krátkého formuláře spočítá daň z příjmů a důchodové pojištění a uloží soubory XML pro finanční úřad (EPO) a ČSSZ. Nic neodesílá.
+- **Přiznání k dani a pojištění** – z faktur a krátkého formuláře spočítá daň z příjmů, důchodové a zdravotní pojištění. Uloží soubory XML pro finanční úřad (EPO) a ČSSZ a podklad k opsání pro zdravotní pojišťovnu. Nic neodesílá.
+- **Termíny pro podání** – od nového roku ukáže přehled fakturace, kolik dní zbývá na přiznání a přehledy pro ČSSZ a zdravotní pojišťovnu; jde označit jako podané nebo skrýt.
+- **Daňové roky** – správce serveru upraví na webu (Správa serveru → Daně) částky, vzorce i šablony XML pro každý rok; aplikace a web si je stáhnou bez aktualizace.
+- **Soubory pro DPH** – přiznání k DPH a kontrolní hlášení v XML pro EPO za měsíc nebo čtvrtletí.
 - **Import výpisu** – PDF Air Bank a CSV libovolné banky; párování s ručně zapsanými a plánovanými pohyby,
   převody mezi vlastními účty, kontrola zůstatku, učení kategorií.
 - **Opakované platby z historie** – najde pravidelné pohyby bez plánu a jedním klepnutím z nich udělá plán.

@@ -200,6 +200,9 @@ private fun ReceivedDocEditor(nav: NavController, d: InvoiceData, old: ReceivedD
         DateField(dayToMillis(f.taxDate), { f = f.copy(taxDate = millisToDay(it)) }, Modifier.fillMaxWidth(), "Datum plnění")
         if (payer || f.kind != ReceivedDocs.DOMESTIC || split) Dropdown("Druh", ReceivedDocs.KINDS.map { it.first }, f.kind, { k -> ReceivedDocs.KINDS.first { it.first == k }.second }, { f = f.copy(kind = it) }, Modifier.fillMaxWidth())
         else TextButton(onClick = { f = f.copy(kind = ReceivedDocs.FOREIGN) }) { Text("Nákup z EU nebo ciziny, daň přiznávám já") }
+        val codes = ReceivedDocs.codes(f.kind)
+        if (codes.isNotEmpty() && (payer || f.kind == ReceivedDocs.FOREIGN)) Dropdown(if (f.kind == ReceivedDocs.REVERSE) "Předmět plnění" else "Co nakupuješ", codes,
+            codes.firstOrNull { it.first == f.vatCode } ?: codes.first(), { it.second }, { f = f.copy(vatCode = it.first) }, Modifier.fillMaxWidth())
 
         if (split) for ((rate, b, v) in listOf(Triple(21, "base21", "vat21"), Triple(12, "base12", "vat12"))) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SField("Základ $rate %", texts.getValue(b), KeyboardType.Decimal, modifier = Modifier.weight(1f)) { base(b, v, rate, it) }
@@ -243,7 +246,7 @@ private fun ReceivedDocEditor(nav: NavController, d: InvoiceData, old: ReceivedD
                 tried = true
                 if (!bad && check.errors.isEmpty()) {
                     saving = true
-                    val out = doc.copy(partner = doc.partner.trim(), number = doc.number.trim(), claimDate = doc.claimDate.takeIf { doc.kind == ReceivedDocs.DOMESTIC })
+                    val out = doc.copy(partner = doc.partner.trim(), number = doc.number.trim(), claimDate = doc.claimDate.takeIf { doc.kind == ReceivedDocs.DOMESTIC }, vatCode = ReceivedDocs.cleanCode(doc))
                     scope.launch { if (old == null) dao.insertReceived(out) else dao.updateReceived(out); nav.popBackStack() }
                 }
             }

@@ -4,11 +4,12 @@
   import Icon from '../components/Icon.svelte'
   import DeployToken from '../components/DeployToken.svelte'
   import ServerUpdate from '../components/ServerUpdate.svelte'
+  import TaxYears from './TaxYears.svelte'
   import { app, go } from '../lib/state.svelte'
   import { formatDateTime } from '../lib/dates'
   import { ApiError } from '../lib/api'
 
-  let { tab }: { tab: 'prehled' | 'uzivatele' | 'pozvanky' | 'prihlaseni' } = $props()
+  let { tab }: { tab: 'prehled' | 'uzivatele' | 'pozvanky' | 'prihlaseni' | 'dane' } = $props()
   let api = $derived(app.session!.api)
 
   const fix = (v: number, d: number) => { const t = v.toFixed(d); return app.settings?.decimalComma === false ? t : t.replace('.', ',') }
@@ -29,7 +30,7 @@
       if (tab === 'prehled') { ov = await api.adminOverview(); message = ov.message ?? ''; level = ov.messageLevel ?? 'info' }
       else if (tab === 'uzivatele') { ov ??= await api.adminOverview(); users = (await api.adminUsers()).users }
       else if (tab === 'pozvanky') { ov ??= await api.adminOverview(); invites = (await api.adminInvites()).invites }
-      else logins = (await api.adminLogins()).logins
+      else if (tab === 'prihlaseni') logins = (await api.adminLogins()).logins
     } catch (e) { error = errText(e) }
   }
   $effect(() => { void tab; notice = null; load() })
@@ -80,6 +81,7 @@
     <button class:on={tab === 'uzivatele'} onclick={() => go('/sprava/uzivatele')}><Icon name="people" size={16} />Uživatelé</button>
     <button class:on={tab === 'pozvanky'} onclick={() => go('/sprava/pozvanky')}><Icon name="add" size={16} />Pozvánky</button>
     <button class:on={tab === 'prihlaseni'} onclick={() => go('/sprava/prihlaseni')}><Icon name="history" size={16} />Přihlášení</button>
+    <button class:on={tab === 'dane'} onclick={() => go('/sprava/dane')}><Icon name="file" size={16} />Daně</button>
   </div>
   {#if error}<p class="err">{error}</p>{/if}
   {#if notice}<p class="inc small">{notice}</p>{/if}
@@ -95,7 +97,7 @@
       </div>
       <h2 class="section-title">Nastavení</h2>
       <div class="card opts">
-        <div class="opt">
+        <div class="setrow">
           <div class="about"><b>Registrace</b>
             {#if ov.mode === 'multi'}
               <span>{ov.registration === 'open' ? 'Účet si založí kdokoli, kdo zná adresu serveru.' : ov.registration === 'invite' ? 'Účet jde založit jen s kódem ze záložky Pozvánky.' : 'Nikdo nový se nezaregistruje.'}
@@ -109,13 +111,13 @@
             {:else}<span>Jen jeden vlastník</span>{/if}
           </div>
         </div>
-        <div class="opt">
+        <div class="setrow">
           <div class="about"><b>Účtenky a přílohy</b>
             <span>{ov.files ? 'Soubory se nahrávají na server a počítají se do kvóty.' : 'Synchronizují se jen data. Už nahrané soubory zůstanou ke stažení.'}
               {#if ov.files !== ov.filesConfig} V konfiguraci je „{ov.filesConfig ? 'zapnuto' : 'vypnuto'}“, platí nastavení odsud.{/if}</span></div>
           <div class="ctl"><div class="seg"><button class:on={ov.files} disabled={busy} onclick={() => setFiles(true)}>Synchronizovat</button><button class:on={!ov.files} disabled={busy} onclick={() => setFiles(false)}>Jen data</button></div></div>
         </div>
-        <div class="opt">
+        <div class="setrow">
           <div class="about"><b>Oznámení pro uživatele</b><span>Ukáže se nahoře na webu všem přihlášeným. Prázdné = žádné.</span></div>
           <div class="ctl">
             <textarea class="input" rows="2" maxlength="1000" bind:value={message} aria-label="Oznámení pro uživatele" placeholder="Např. V sobotu 8–10 h bude server nedostupný."></textarea>
@@ -221,6 +223,9 @@
       {:else}<p class="muted small">Žádné pozvánky.</p>{/each}
     </div>
 
+  {:else if tab === 'dane'}
+    <TaxYears />
+
   {:else}
     <div class="card list">
       {#each logins as l, i (i)}
@@ -243,9 +248,9 @@
   h2.section-title { padding: 10px 4px 0; margin-bottom: -6px; }
   /* Řádky nastavení: vlevo co to je, vpravo ovládání ve stejně širokém sloupci (i v ServerUpdate a DeployToken) */
   .opts { padding: 0 20px; }
-  .page :global(.opt) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 420px); gap: 12px 32px; align-items: center; padding: 18px 0; }
-  .page :global(.opt + .opt) { border-top: 1px solid var(--outline); }
-  .page :global(.opt p) { margin: 0; }
+  .page :global(.setrow) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 420px); gap: 12px 32px; align-items: center; padding: 18px 0; }
+  .page :global(.setrow + .setrow) { border-top: 1px solid var(--outline); }
+  .page :global(.setrow p) { margin: 0; }
   .page :global(.about) { display: flex; flex-direction: column; gap: 4px; align-self: start; padding-top: 6px; }
   .page :global(.about span) { color: var(--muted); font-size: .85rem; line-height: 1.45; }
   .page :global(.ctl) { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
@@ -259,7 +264,7 @@
   dd { margin: 0; text-align: right; min-width: 0; overflow-wrap: anywhere; }
   dd.path { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; unicode-bidi: plaintext; }
   @container (max-width: 700px) {
-    .page :global(.opt), .facts { grid-template-columns: minmax(0, 1fr); }
+    .page :global(.setrow), .facts { grid-template-columns: minmax(0, 1fr); }
     .opts, .facts { padding-inline: 16px; }
     .page :global(.about) { padding-top: 0; }
     .facts dl + dl { border-top: 1px solid var(--outline); }

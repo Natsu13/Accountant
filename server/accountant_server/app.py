@@ -127,6 +127,11 @@ class AdminSettings(BaseModel):
     files: bool | None = None       # nahrávání souborů (účtenky, přílohy)
 
 
+class TaxYearPut(BaseModel):
+    data: dict                      # pravidla roku pro aplikaci a web (TaxYear), server jim nerozumí
+    publish: bool = False           # False = jen rozepsané, vidí je správce
+
+
 class UpdateInstall(BaseModel):
     id: str                         # SHA-256 zkontrolovaného zipu
     authKey: str
@@ -346,6 +351,15 @@ def create_app(cfg: Config, restart=None) -> FastAPI:
             raise ApiError(502, "vies_unavailable", "VIES není dostupný")
         return Response(body, media_type="application/json")
 
+    # Pravidla pro daně podle roků (částky, vzorce, šablony souborů): píše je správce na webu, čtou všichni přihlášení.
+    def tax_years() -> list[tuple[int, dict]]:
+        rows = con().execute("SELECT key, value FROM server_settings WHERE key LIKE 'taxYear.%' ORDER BY key").fetchall()
+        return [(int(r["key"][8:]), json.loads(r["value"])) for r in rows]
+
+    @app.get("/v1/tax-years")
+    def tax_years_published(user=Depends(auth)):
+        return {"years": [{"year": y, "data": v["data"]} for y, v in tax_years() if v["data"] is not None]}
+
     @app.get("/v1/health")
     def health():
         con().execute("SELECT 1")
@@ -472,6 +486,33 @@ def create_app(cfg: Config, restart=None) -> FastAPI:
             put("registration", body.registration)
         if body.files is not None:
             put("files", "1" if body.files else "0")
+        return {"ok": True}
+
+    MAX_TAX_YEAR = 1024 * 1024
+
+    def tax_year_key(year: int) -> str:
+        if not 2026 <= year <= 2100:
+            raise ApiError(400, "bad_request", "rok 2026 až 2100")
+        return f"taxYear.{year}"
+
+    @app.get("/v1/admin/tax-years")
+    def admin_tax_years(user=Depends(admin)):
+        return {"years": [{"year": y, **v} for y, v in tax_years()]}
+
+    @app.put("/v1/admin/tax-years/{year}")
+    def admin_tax_year_put(year: int, body: TaxYearPut, user=Depends(admin)):
+        key = tax_year_key(year)
+        old = json.loads(setting(key) or "{}")
+        value = json.dumps({"data": body.data if body.publish else old.get("data"), "draft": None if body.publish else body.data,
+                            "updated": db.now()}, ensure_ascii=False)
+        if len(value.encode()) > 2 * MAX_TAX_YEAR:
+            raise ApiError(413, "too_large", "pravidla roku jsou moc velká")
+        con().execute("INSERT INTO server_settings (key, value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, value))
+        return {"ok": True}
+
+    @app.delete("/v1/admin/tax-years/{year}")
+    def admin_tax_year_delete(year: int, user=Depends(admin)):
+        con().execute("DELETE FROM server_settings WHERE key = ?", (tax_year_key(year),))
         return {"ok": True}
 
     # Aktualizace serveru a webu podepsaným zipem (updater.py)

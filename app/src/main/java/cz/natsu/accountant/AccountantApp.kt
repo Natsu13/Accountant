@@ -55,6 +55,9 @@ class AppContainer(val context: Context) {
             !syncPrefs.settings.value.receiptsWifiOnly || !cm.isActiveNetworkMetered
         })
 
+    /** Daňová pravidla podle roků ze serveru. */
+    val taxYears = cz.natsu.accountant.sync.TaxYearsStore(java.io.File(context.filesDir, "tax_years.json"), syncAccount, sync)
+
     /** Veřejné odkazy na faktury: po každé synchronizaci se nahrají změněné (stav, úhrada, vzhled). */
     val invoicePublisher = cz.natsu.accountant.ui.screens.InvoicePublisher(context, db, syncAccount, sync) { settings.settings.value.decimalComma }
 

@@ -1,17 +1,18 @@
 package cz.natsu.accountant.data
 
 import cz.natsu.accountant.time.*
+import cz.natsu.accountant.num.*
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
- * Přiznání k dani z příjmů fyzických osob (EPO, DPFDP7) a přehled OSVČ pro ČSSZ (OSVC2026) za jeden rok.
+ * Přiznání k dani z příjmů fyzických osob (EPO, DPFDP7), přehled OSVČ pro ČSSZ (OSVC2026) a podklad přehledu pro zdravotní pojišťovnu za jeden rok.
  * Příjmy a výdaje z podnikání jsou z [TaxReport], zbytek vyplní uživatel ([form]); hodnoty jsou v [InvoiceSupplier.taxData].
- * Všechny částky jsou v celých Kč. Čísla řádků a kódy polí odpovídají popisu struktury DPFDP7 a zadání ČSSZ za rok 2026.
+ * Částky, vzorce výpočtu a šablony souborů jsou v [TaxYear] ([rules]), tady se jen připraví údaje, zkontrolují a ukážou.
  */
-class TaxReturn(val supplier: InvoiceSupplier, private val income: TaxReport.Income, data: String, val year: Int = YEAR) {
+class TaxReturn(val supplier: InvoiceSupplier, private val income: TaxReport.Income, data: String, val year: Int = YEAR, private val rules: TaxYear = TaxYear(year)) {
     enum class Type { TEXT, NUMBER, MONEY, BOOL, CHOICE }
     data class Field(val key: String, val label: String, val type: Type = Type.TEXT, val hint: String = "", val options: List<Pair<String, String>> = emptyList())
     data class Group(val title: String, val fields: List<Field>, val note: String = "")
@@ -48,6 +49,7 @@ class TaxReturn(val supplier: InvoiceSupplier, private val income: TaxReport.Inc
             Field("nace", "Kód hlavní činnosti (CZ-NACE)", Type.NUMBER, "najdeš ho ve své registraci k dani nebo v ARES, například 620100"),
             Field("ossz", "Správa sociálního zabezpečení", Type.CHOICE, options = listOf("" to "Vyber") + TaxOffices.socialOffices),
             Field("vs", "Variabilní symbol pro ČSSZ", Type.NUMBER, "ten, pod kterým platíš zálohy na důchodové pojištění"),
+            Field("zp", "Zdravotní pojišťovna", Type.CHOICE, options = listOf("" to "Vyber") + INSURERS),
         ), "Uloží se k tvým údajům pro fakturaci a při synchronizaci se šifruje."))
         add(Group("Podnikání v roce $year", buildList {
             add(Field("cinnost", "Činnost", Type.CHOICE, options = listOf("H" to "Hlavní, celý rok", "V" to "Vedlejší, celý rok", "M" to "Různě po měsících")))
@@ -62,13 +64,18 @@ class TaxReturn(val supplier: InvoiceSupplier, private val income: TaxReport.Inc
             add(Field("vydajeRucne", "Výdaje – jiná částka", money, "prázdné = ${money(appExpenses)}"))
             add(Field("zalohyDan", "Zaplacené zálohy na daň", money))
             add(Field("zalohySoc", "Zaplacené zálohy na důchodové pojištění", money, "za měsíce roku $year, bez nemocenského a doplatků"))
+            add(Field("zalohyZp", "Zaplacené zálohy na zdravotní pojištění", money, "za měsíce roku $year, bez doplatků"))
+            add(Field("zpMesice", "Měsíce u téhle zdravotní pojišťovny", Type.NUMBER, "prázdné = $all, vyplň jen při změně pojišťovny během roku"))
+            add(Field("zpMinimum", "Měsíce s minimem u zdravotního pojištění", Type.NUMBER,
+                "prázdné = ${minOf(main, healthMonths)}; nepočítej celé měsíce, kdy jsi měl(a) aspoň minimální mzdu v zaměstnání, platil za tebe stát (student, důchodce, rodičovská), " +
+                    "bral(a) jsi nemocenskou jako OSVČ, měl(a) průkaz ZTP nebo celodenně pečoval(a) o dítě do 7 let"))
         }))
         add(Group("Zaměstnání", buildList {
             add(Field("zamPrijem", "Hrubé příjmy ze zaměstnání", money, "z potvrzení od všech zaměstnavatelů"))
             if (kc("zamPrijem") > 0) {
                 add(Field("zamZalohy", "Sražené zálohy na daň", money, "po slevách"))
                 add(Field("zamBonusy", "Vyplacené daňové bonusy", money))
-                add(Field("zamVz", "Vyměřovací základ pro sociální pojištění", money, "jen když by se zaměstnání a podnikání dohromady dostaly nad ${money(MAX_BASE)}"))
+                add(Field("zamVz", "Vyměřovací základ pro sociální pojištění", money, "jen když by se zaměstnání a podnikání dohromady dostaly nad ${money(kcv("maxSoc"))}"))
             }
         }))
         add(Group("Odečty od základu daně", buildList {
@@ -76,7 +83,7 @@ class TaxReturn(val supplier: InvoiceSupplier, private val income: TaxReport.Inc
             add(Field("uroky", "Úroky z úvěru na bydlení", money))
             if (kc("uroky") > 0) {
                 add(Field("urokyMesice", "Počet měsíců placení úroků", Type.NUMBER))
-                add(Field("urokyStare", "Bydlení pořízené před rokem 2021", Type.BOOL, "limit 300 000 Kč místo 150 000 Kč"))
+                add(Field("urokyStare", "Bydlení pořízené před rokem 2021", Type.BOOL, "limit ${money(kcv("limitUrokyStare"))} místo ${money(kcv("limitUroky"))}"))
             }
             add(Field("penzijni", "Penzijní spoření", money, "částka k odečtení z potvrzení"))
             add(Field("zivotni", "Životní pojištění", money))
@@ -85,7 +92,7 @@ class TaxReturn(val supplier: InvoiceSupplier, private val income: TaxReport.Inc
             add(Field("ztrata", "Daňová ztráta z minulých let", money))
         }))
         add(Group("Slevy na dani", buildList {
-            add(Field("manzel", "Manžel/ka – počet měsíců", Type.NUMBER, "vlastní příjem nejvýš 68 000 Kč a péče o dítě do 3 let"))
+            add(Field("manzel", "Manžel/ka – počet měsíců", Type.NUMBER, "vlastní příjem nejvýš ${money(kcv("prijemManzel"))} a péče o dítě do 3 let"))
             if (months("manzel") > 0) {
                 add(Field("manzelJmeno", "Jméno manžela/ky")); add(Field("manzelPrijmeni", "Příjmení manžela/ky")); add(Field("manzelRc", "Rodné číslo manžela/ky"))
                 add(Field("manzelZtp", "Má průkaz ZTP/P", Type.BOOL))
@@ -93,7 +100,7 @@ class TaxReturn(val supplier: InvoiceSupplier, private val income: TaxReport.Inc
             add(Field("inv12", "Invalidita 1. nebo 2. stupně – měsíce", Type.NUMBER))
             add(Field("inv3", "Invalidita 3. stupně – měsíce", Type.NUMBER))
             add(Field("ztp", "Průkaz ZTP/P – měsíce", Type.NUMBER))
-        }, "Základní sleva ${money(CREDIT)} se započítá sama."))
+        }, "Základní sleva ${money(kcv("kcPoplatnik"))} se započítá sama."))
         add(Group("Děti", buildList {
             for (i in 1..CHILDREN) {
                 if (i > 1 && get("d${i - 1}prijmeni").isBlank()) break
@@ -109,6 +116,7 @@ class TaxReturn(val supplier: InvoiceSupplier, private val income: TaxReport.Inc
             Field("pristiPausal", "Budu v paušální dani", Type.BOOL),
             Field("preplatek", "Přeplatek na pojištění", Type.CHOICE, options = listOf("" to "Použít na další zálohy", "U" to "Vrátit na účet")),
         ) + if (get("preplatek") == "U") listOf(Field("ucet", "Číslo účtu", hint = "například 123456789/0800")) else emptyList()))
+        rules.fields.filter { !it.vat }.let { l -> if (l.isNotEmpty()) add(Group("Další údaje pro rok $year", l.map { it.field() })) }
     }
 
     // ---- podnikání ----
@@ -121,89 +129,82 @@ class TaxReturn(val supplier: InvoiceSupplier, private val income: TaxReport.Inc
     val main: Int = monthKinds.count { it == 'H' }
     val side: Int = monthKinds.count { it == 'V' }
     private val all get() = main + side
-
     private val percent = supplier.taxExpenses
-    private val appIncome = round(income.income)
-    val business: Long = amount(get("prijmyRucne")) ?: appIncome
-    private val appExpenses: Long = if (percent > 0) ceil(business.coerceIn(0, TaxExpenses.INCOME_CAP / 100) * percent, 100) else round(income.expenses)
-    val expenses: Long = amount(get("vydajeRucne")) ?: appExpenses
-    /** ř. 113 přílohy č. 1 a ř. 20 přehledu */
-    val profit: Long = business - expenses
 
-    // ---- daň z příjmů ----
-
-    private val job = kc("zamPrijem")
-    private val sumOther = profit                                       // ř. 41
-    private val base = job + sumOther.coerceAtLeast(0)                  // ř. 42
-    private val lossUsed = kc("ztrata").coerceAtMost(sumOther.coerceAtLeast(0))
-    private val interest = kc("uroky")
-    private val pension = kc("penzijni") + kc("zivotni") + kc("dip") + kc("pece")
-    private val deductions = kc("dary") + interest + pension            // ř. 54
-    private val reduced = (base - lossUsed - deductions).coerceAtLeast(0) // ř. 55
-    private val rounded = reduced / 100 * 100                           // ř. 56
-    /** ř. 58 v haléřích */
-    private val taxMinor = minOf(rounded, RATE_LIMIT) * 15 + (rounded - RATE_LIMIT).coerceAtLeast(0) * 23
-    private val tax = ceil(taxMinor, 100)                               // ř. 60
-    private val taxExact: String = taxMinor.let { "${it / 100}.${(it % 100).toString().padStart(2, '0')}" }
-
-    private val spouseZtp = on("manzelZtp")
-    private val spouse = months("manzel") * 2_070L * if (spouseZtp) 2 else 1
-    private val inv12 = months("inv12") * 210L
-    private val inv3 = months("inv3") * 420L
-    private val ztp = months("ztp") * 1_345L
-    private val credits = CREDIT + spouse + inv12 + inv3 + ztp          // ř. 70
-    private val afterCredits = (tax - credits).coerceAtLeast(0)         // ř. 71
-
-    private data class Child(val name: String, val surname: String, val rc: String, val order: Int, val months: Int, val ztp: Boolean) {
-        val amount get() = months * (when (order) { 1 -> 1_267L; 2 -> 1_860L; 3 -> 2_320L; else -> 0L }) * if (ztp) 2 else 1
-    }
+    private class Child(val name: String, val surname: String, val rc: String, val order: Int, val months: Int, val ztp: Boolean)
     private val children = (1..CHILDREN).filter { get("d${it}prijmeni").isNotBlank() }.map { i ->
         Child(get("d${i}jmeno").trim(), get("d${i}prijmeni").trim(), digits(get("d${i}rc")), get("d${i}poradi").toIntOrNull() ?: 1, months("d${i}mesice"), on("d${i}ztp"))
     }
-    private val childCredit = children.sumOf { it.amount }              // ř. 72
-    private val childUsed = minOf(childCredit, afterCredits)            // ř. 73
-    private val taxAfter = afterCredits - childUsed                     // ř. 74, 75
-    private val bonusRight = job + business >= BONUS_INCOME
-    private val bonus = (childCredit - childUsed).takeIf { it >= 100 && bonusRight } ?: 0 // ř. 76
-    private val due = (taxAfter - bonus).coerceAtLeast(0)               // ř. 77
-    private val bonusDue = (bonus - taxAfter).coerceAtLeast(0)          // ř. 77a
-    /** ř. 91: kladné = doplatek, záporné = přeplatek */
-    val taxToPay: Long = due - bonusDue - kc("zamZalohy") - kc("zalohyDan") + kc("zamBonusy")
-
-    // ---- pojistné ----
-
-    private val profitS = profit.coerceAtLeast(0)
-    private val both = main > 0 && side > 0
-    /** Účast na důchodovém pojištění z vedlejší činnosti: zisk (jeho poměrná část) aspoň v rozhodné výši, nebo přihláška. */
-    private val sideInsured = side > 0 && (profitS * side >= (DECISIVE - DECISIVE_MONTH * (12 - side)) * all || on("prihlaska"))
-    private val minMain = if (on("zacatek")) MIN_MAIN_NEW else MIN_MAIN
-    private val calcMain = if (main > 0) ceil(profitS * main * 55, all * 100L) else 0             // ř. 25
-    private val calcSide = if (sideInsured) ceil(profitS * side * 55, all * 100L) else 0
-    private val partMain = minMain * main                                                         // ř. 26
-    private val partSide = if (sideInsured) MIN_SIDE * side else 0
-    private val assessment: Long = when {                                                         // ř. 27, 28
-        both -> maxOf(calcMain + calcSide, partMain + partSide, partMain + calcSide)
-        main > 0 -> maxOf(calcMain, partMain)
-        else -> maxOf(calcSide, partSide)
-    }.coerceAtMost(MAX_BASE)
-    private val jobBase = kc("zamVz")
-    private val ownBase = if (assessment + jobBase <= MAX_BASE) assessment else (MAX_BASE - jobBase).coerceAtLeast(0) // ř. 31
-    private val insurance = ceil(ownBase * 292, 1000)                                             // ř. 32
-    /** ř. 34: kladné = doplatek, záporné = přeplatek */
-    val socialToPay: Long = insurance - kc("zalohySoc")
     private val nextKind = get("pristi").ifEmpty { if (main > 0 && monthKinds.last { it != '-' } == 'H') "H" else "V" }
-    private val nextNew = nextKind == "H" && on("zacatek")
-    /** Z vedlejší činnosti bez povinné účasti se zálohy neplatí. */
-    private val nextPays = nextKind == "H" || sideInsured
-    private val nextBase = if (!nextPays || all == 0) 0 else ceil(profitS * 55, all * 100L)
-        .coerceIn(when { nextKind == "V" -> NEXT_MIN_SIDE; nextNew -> NEXT_MIN_NEW; else -> NEXT_MIN_MAIN }, NEXT_MAX)
-    val nextAdvance: Long = if (on("pristiPausal")) 0 else ceil(nextBase * 292, 1000)
+
+    private fun count(key: String, default: Int, max: Int) = (get(key).trim().toIntOrNull() ?: default).coerceIn(0, max)
+    /** ř. 5: měsíce podnikání u téhle pojišťovny. */
+    private val healthMonths: Int = count("zpMesice", all, all)
+    /** ř. 6: měsíce, kdy platí minimální vyměřovací základ. */
+    private val healthMin: Int = count("zpMinimum", minOf(main, healthMonths), healthMonths)
+
+    // ---- výpočet ----
+
+    /** Údaje pro vzorce a šablony ([TaxRules.INPUTS]). */
+    private val inputs: Map<String, TaxValue> by lazy {
+        fun num(v: Int) = TaxValue.of(v.toLong())
+        val m = HashMap<String, TaxValue>()
+        fun put(k: String, v: TaxValue) { m[k] = v }
+        listOf("jmeno", "prijmeni", "titul", "rc", "ulice", "cp", "co", "psc", "obec", "email", "fu", "nace", "ossz", "vs", "zp", "manzelJmeno", "manzelPrijmeni", "manzelRc", "preplatek").forEach { put(it, TaxValue.of(get(it))) }
+        MONEY.forEach { k -> put(k, amount(get(k))?.let { TaxValue.of(it) } ?: TaxValue.of("")) }
+        // jednotka bývala i u důvodu „péče o závislou osobu“, který měl stejný klíč
+        if (get("pece") == "1") put("pece", TaxValue.of(""))
+        listOf("manzel", "inv12", "inv3", "ztp", "urokyMesice").forEach { put(it, num(months(it))) }
+        (listOf("zacatek", "prihlaska", "urokyStare", "manzelZtp", "pristiPausal") + REASONS.map { it.first }).forEach { put(it, TaxValue.of(on(it))) }
+        put("rok", num(year)); put("dnes", TaxValue.of("")); put("narozeni", TaxValue.of(birth(get("rc")).orEmpty()))
+        put("telefon", TaxValue.of(get("tel").filter { it.isDigit() || it == '+' })); put("fuKraj", TaxValue.of(TaxOffices.taxAuthority(get("fu")).orEmpty()))
+        put("procento", num(percent.coerceAtLeast(0))); put("prijmyApp", TaxValue.of(round(income.income))); put("vydajeApp", TaxValue.of(round(income.expenses)))
+        put("hlavni", num(main)); put("vedlejsi", num(side)); put("mesiceZp", num(healthMonths)); put("mesiceMinimum", num(healthMin)); put("dalsiCinnost", TaxValue.of(nextKind))
+        for ((k, c, n) in listOf(Triple("hl", 'H', main), Triple("ve", 'V', side))) for (i in 1..13)
+            put("$k$i", TaxValue.of(if (if (i == 13) n == 12 else n < 12 && monthKinds[i - 1] == c) "A" else ""))
+        account().let { a -> put("ucetPred", TaxValue.of(a?.first.orEmpty())); put("ucetCislo", TaxValue.of(a?.second.orEmpty())); put("ucetBanka", TaxValue.of(a?.third.orEmpty())) }
+        rules.fields.filter { !it.vat }.forEach { put(it.name, value(it.type, get(it.name))) }
+        m
+    }
+    private fun scope(today: String = "") = TaxScope(inputs + ("dnes" to TaxValue.of(today)), mapOf("deti" to children.map { c ->
+        mapOf("dJmeno" to TaxValue.of(c.name), "dPrijmeni" to TaxValue.of(c.surname), "dRc" to TaxValue.of(c.rc), "dPoradi" to TaxValue.of(c.order.toLong()), "dMesice" to TaxValue.of(c.months.toLong()), "dZtp" to TaxValue.of(c.ztp))
+    }), rules.formulas(false))
+    private val scope by lazy { scope() }
+
+    /** Chyby ve vzorcích roku; nesmí shodit obrazovku, jen zablokují soubory. */
+    private val broken = LinkedHashSet<String>()
+    /** Výsledek vzorce v celých Kč ([TaxRules.STEPS]). */
+    private fun kcv(name: String): Long = try { scope[name].num.dSetScale(0, Rounding.HALF_UP).dLongExact() } catch (e: TaxFormulaError) { broken += e.message!!; 0 }
+    private fun yes(name: String): Boolean = try { scope[name].yes } catch (e: TaxFormulaError) { broken += e.message!!; false }
+    /** Výsledek vzorce v haléřích. */
+    private fun minor(name: String): Long = try { scope[name].num.dMovePointRight(2).dSetScale(0, Rounding.HALF_UP).dLongExact() } catch (e: TaxFormulaError) { broken += e.message!!; 0 }
+
+    private val appIncome = round(income.income)
+    private val appExpenses: Long get() = kcv("vydajeAuto")
+    val business: Long get() = kcv("prijmy")
+    val expenses: Long get() = kcv("vydaje")
+    /** ř. 113 přílohy č. 1 a ř. 20 přehledu */
+    val profit: Long get() = kcv("zisk")
+    /** ř. 91: kladné = doplatek, záporné = přeplatek */
+    val taxToPay: Long get() = kcv("doplatekDan")
+    /** ř. 34: kladné = doplatek, záporné = přeplatek */
+    val socialToPay: Long get() = kcv("doplatekSoc")
+    val nextAdvance: Long get() = kcv("dalsiZaloha")
+    val healthInsurance: Long get() = kcv("pojistneZp")
+    /** kladné = doplatek, záporné = přeplatek */
+    val healthToPay: Long get() = kcv("doplatekZp")
+    /** Kdo nemá povinné minimum (vedlejší činnost, platí za něj stát), od roku 2026 zálohy neplatí. */
+    val healthAdvance: Long get() = kcv("dalsiZalohaZp")
 
     // ---- kontroly ----
 
-    private fun common(): List<String> = buildList {
+    private fun common(file: String): List<String> = buildList {
+        if (file in rules.closed) add("Soubor za rok $year ještě není připravený.")
+        rules.checks.filter { it.file == file }.forEach { c -> try { if (scope.eval(c.formula).yes) add(c.text) } catch (e: TaxFormulaError) { add("Chyba v pravidlech pro rok $year: ${e.message}") } }
         if (percent == TaxExpenses.FLAT_TAX) add("Máš nastavenou paušální daň, při ní se přiznání ani přehled obvykle nepodává. Když ho podat musíš, změň uplatňování výdajů v nastavení.")
-        if (year != YEAR) add("Soubory umím zatím jen za rok $YEAR.")
+        // Projde celý výpočet, aby se chyby ve vzorcích našly všechny
+        TaxRules.values(false).forEach { d -> try { scope[d.name].text } catch (e: TaxFormulaError) { broken += e.message!! } }
+        broken.forEach { add("Chyba v pravidlech pro rok $year: $it") }
         if (get("jmeno").isBlank() || get("prijmeni").isBlank()) add("Chybí jméno nebo příjmení.")
         if (birth(get("rc")) == null) add("Rodné číslo chybí nebo není platné.")
         if (get("cp").isBlank() || get("obec").isBlank() || digits(get("psc")).length != 5) add("Doplň adresu: číslo popisné, obec a PSČ.")
@@ -214,14 +215,15 @@ class TaxReturn(val supplier: InvoiceSupplier, private val income: TaxReport.Inc
 
     /** Co brání vytvoření přiznání. */
     val taxProblems: List<String> by lazy {
-        common() + buildList {
+        val interest = kcv("uroky"); val base = kcv("zakladDane")
+        common("dpf") + buildList {
             if (TaxOffices.taxAuthority(get("fu")) == null) add("Vyber finanční úřad.")
             if (digits(get("nace")).length !in 4..6) add("Doplň kód hlavní činnosti.")
-            if (pension > PENSION_LIMIT) add("Penzijní spoření, životní pojištění, investiční produkt a dlouhodobá péče jdou odečíst dohromady nejvýš do ${money(PENSION_LIMIT)}.")
+            if (kcv("penze") > kcv("limitPenze")) add("Penzijní spoření, životní pojištění, investiční produkt a dlouhodobá péče jdou odečíst dohromady nejvýš do ${money(kcv("limitPenze"))}.")
             if (interest > 0) {
                 val m = months("urokyMesice")
                 if (m == 0) add("Doplň počet měsíců placení úroků.")
-                else (if (on("urokyStare")) 300_000L else 150_000L).let { l -> if (interest > l * m / 12) add("Úroky jdou odečíst nejvýš do ${money(l * m / 12)}.") }
+                else kcv(if (on("urokyStare")) "limitUrokyStare" else "limitUroky").let { l -> if (interest > l * m / 12) add("Úroky jdou odečíst nejvýš do ${money(l * m / 12)}.") }
             }
             if (kc("dary") > 0) {
                 if (kc("dary") > base * 30 / 100) add("Dary jdou odečíst nejvýš do 30 % základu daně, tedy ${money(base * 30 / 100)}.")
@@ -233,7 +235,7 @@ class TaxReturn(val supplier: InvoiceSupplier, private val income: TaxReport.Inc
         }
     }
     val socialProblems: List<String> by lazy {
-        common() + buildList {
+        common("cssz") + buildList {
             if (TaxOffices.socialOffices.none { it.first == get("ossz") }) add("Vyber správu sociálního zabezpečení.")
             if (digits(get("vs")).length !in 8..10) add("Doplň variabilní symbol pro ČSSZ.")
             if (side > 0 && REASONS.none { on(it.first) }) add("Označ, proč je činnost vedlejší.")
@@ -241,12 +243,23 @@ class TaxReturn(val supplier: InvoiceSupplier, private val income: TaxReport.Inc
         }
     }
 
+    val healthProblems: List<String> by lazy {
+        common("zp") + buildList {
+            if (INSURERS.none { it.first == get("zp") }) add("Vyber zdravotní pojišťovnu.")
+            listOf("zpMesice" to all, "zpMinimum" to healthMonths).forEach { (k, max) ->
+                val v = get(k).trim()
+                if (v.isNotEmpty() && v.toIntOrNull()?.let { it in 0..max } != true) add("${if (k == "zpMesice") "Měsíce u zdravotní pojišťovny" else "Měsíce s minimem"}: zadej číslo 0 až $max.")
+            }
+        }
+    }
+
     val taxNotes: List<String> by lazy {
         buildList {
-            add("Formulář finanční správy zatím počítá s roky 2024 a 2025. Přiznání za rok $year půjde načíst, až ho pro něj otevřou. Zkontroluj, jestli mezitím nevyšla novější verze aplikace.")
+            val childCredit = kcv("slevaDeti"); val childUsed = kcv("slevaDetiPouzita"); val lossUsed = kcv("ztrataPouzita")
+            (rules.note.ifEmpty { TaxRules.TAX_NOTE.takeIf { year == YEAR } })?.let { add(it) }
             if (percent == TaxExpenses.ACTUAL) add("Při skutečných výdajích doplň ve formuláři tabulku majetku a dluhů (příloha č. 1, oddíl D), aplikace ji nevede.")
-            if (childCredit > childUsed && bonus == 0L && !bonusRight) add("Daňový bonus na děti nevychází, příjmy nedosáhly ${money(BONUS_INCOME)}.")
-            if (sumOther < 0) add("Podnikání je ve ztrátě ${money(-sumOther)}, jde ji odečíst v dalších letech.")
+            if (childCredit > childUsed && kcv("bonus") == 0L && !yes("bonusNarok")) add("Daňový bonus na děti nevychází, příjmy nedosáhly ${money(kcv("bonusPrijem"))}.")
+            if (profit < 0) add("Podnikání je ve ztrátě ${money(-profit)}, jde ji odečíst v dalších letech.")
             if (kc("ztrata") > lossUsed) add("Ze ztráty minulých let se využilo jen ${money(lossUsed)}.")
             if (listOf("zamPrijem", "dary", "uroky", "penzijni", "zivotni", "dip", "pece").any { kc(it) > 0 } || children.isNotEmpty()) add("K přiznání přilož potvrzení, ze kterých jsi částky opsal(a).")
             if (income.paidProformas > 0) add("Uhrazené zálohové faktury (${income.paidProformas}) v příjmech nejsou, zkontroluj je.")
@@ -255,30 +268,53 @@ class TaxReturn(val supplier: InvoiceSupplier, private val income: TaxReport.Inc
     }
     val socialNotes: List<String> by lazy {
         buildList {
-            if (side > 0 && !sideInsured) add("Z vedlejší činnosti se za rok $year pojistné neplatí, zisk nedosáhl rozhodné částky.")
+            if (side > 0 && !yes("vedlejsiUcast")) add("Z vedlejší činnosti se za rok $year pojistné neplatí, zisk nedosáhl rozhodné částky.")
             add("Neumí: měsíce s nemocenskou nebo mateřskou a slevu pro pracující důchodce. Když se tě týkají, vyplň přehled na ePortálu ČSSZ.")
-            add("Přehled pro zdravotní pojišťovnu je potřeba podat zvlášť.")
+        }
+    }
+    val healthNotes: List<String> by lazy {
+        buildList {
+            add("Zdravotní pojišťovny nemají společný soubor pro načtení. Částky opiš do formuláře v portálu své pojišťovny, přehled se podává jen elektronicky.")
+            if (healthMonths < all) add("Zbylé měsíce patří do přehledu pro druhou pojišťovnu.")
+            if (healthToPay in -199L..-1L) add("Přeplatek do 200 Kč pojišťovna nevrací, použije ho na další zálohy.")
+            if (healthToPay > 0) add("Doplatek je splatný do 8 dnů od podání přehledu.")
+            if (nextKind != "H" && !on("pristiPausal")) add("Zálohy v roce ${year + 1} neplatíš jen v měsících, kdy pro tebe neplatí minimum. Pojistné pak doplatíš po podání přehledu.")
+            if (nextKind == "H") add("Nejnižší záloha v roce ${year + 1} je ${money(kcv("minZalohaZp"))}. Když pro tebe minimum neplatí, zálohy platit nemusíš.")
         }
     }
 
     // ---- přehled výpočtu ----
 
-    fun taxSection(): TaxReport.Section = TaxReport.Section("Daň z příjmů $year", listOfNotNull(
+    fun taxSection(): TaxReport.Section = TaxReport.Section("Daň z příjmů $year", listOf("zamPrijem", "ztrataPouzita", "odecty", "slevaDeti", "bonus").associateWith { kcv(it) }.let { v -> listOfNotNull(
         row("Příjmy z podnikání", business), row(if (percent > 0) "Výdaje $percent %" else "Výdaje", expenses),
-        row("Příjmy ze zaměstnání", job).takeIf { job > 0 }, row("Základ daně", base, "ř. 42"),
-        row("Ztráta z minulých let", -lossUsed).takeIf { lossUsed > 0 }, row("Odečty", -deductions, "ř. 54").takeIf { deductions > 0 },
-        row("Zaokrouhlený základ", rounded, "ř. 56"), row("Daň", tax, "ř. 60"), row("Slevy na dani", -minOf(credits, tax), "nárok ${money(credits)}"),
-        row("Sleva na děti", -childUsed, "ř. 73").takeIf { childCredit > 0 }, row("Daňový bonus", bonus, "ř. 76").takeIf { bonus > 0 },
+        row("Příjmy ze zaměstnání", v["zamPrijem"]!!).takeIf { v["zamPrijem"] != 0L }, row("Základ daně", kcv("zakladDane"), "ř. 42"),
+        row("Ztráta z minulých let", -v["ztrataPouzita"]!!).takeIf { v["ztrataPouzita"] != 0L }, row("Odečty", -v["odecty"]!!, "ř. 54").takeIf { v["odecty"] != 0L },
+        row("Zaokrouhlený základ", kcv("zaokrouhleny"), "ř. 56"), row("Daň", kcv("dan"), "ř. 60"), row("Slevy na dani", -minOf(kcv("slevy"), kcv("dan")), "nárok ${money(kcv("slevy"))}"),
+        row("Sleva na děti", -kcv("slevaDetiPouzita"), "ř. 73").takeIf { v["slevaDeti"] != 0L }, row("Daňový bonus", v["bonus"]!!, "ř. 76").takeIf { v["bonus"] != 0L },
         row("Zaplacené zálohy", -(kc("zamZalohy") + kc("zalohyDan"))).takeIf { kc("zamZalohy") + kc("zalohyDan") > 0 },
         row("Vyplacené bonusy", kc("zamBonusy")).takeIf { kc("zamBonusy") > 0 }, result(taxToPay, "ř. 91"),
-    ), taxNotes)
+    ) } + extra("dpf"), taxNotes)
 
     fun socialSection(): TaxReport.Section = TaxReport.Section("Pojistné ČSSZ $year", listOfNotNull(
         row("Zisk z podnikání", profit, "ř. 20"), TaxReport.Row("Měsíce", listOfNotNull("hlavní $main".takeIf { main > 0 }, "vedlejší $side".takeIf { side > 0 }).joinToString(", ")),
-        row("Vyměřovací základ", ownBase, "ř. 31"), row("Pojistné 29,2 %", insurance, "ř. 32"),
+        row("Vyměřovací základ", kcv("vlastni"), "ř. 31"), row("Pojistné ${rate("sazbaSoc")}", kcv("pojistne"), "ř. 32"),
         row("Zaplacené zálohy", -kc("zalohySoc")).takeIf { kc("zalohySoc") > 0 }, result(socialToPay, "ř. 34"),
         row("Nová měsíční záloha", nextAdvance, "od měsíce, kdy přehled podáš"),
-    ), socialNotes)
+    ) + extra("cssz"), socialNotes)
+
+    fun healthSection(): TaxReport.Section = TaxReport.Section("Zdravotní pojištění $year", listOfNotNull(
+        row("Daňový základ", profit, "ř. 3, zisk z podnikání"), TaxReport.Row("Měsíce podnikání", "$all", "ř. 4"),
+        TaxReport.Row("Z toho u téhle pojišťovny", "$healthMonths", "ř. 5"), TaxReport.Row("Měsíce s minimem", "$healthMin", "ř. 6"),
+        TaxReport.Row("Polovina daňového základu", exact(minor("zpVlastni"))), TaxReport.Row("Minimální vyměřovací základ", exact(minor("zpMinimalni"))),
+        TaxReport.Row("Vyměřovací základ", exact(minor("zpZaklad")), "vyšší z obou částek"), row("Pojistné ${rate("sazbaZp")}", healthInsurance),
+        row("Zaplacené zálohy", -kc("zalohyZp")).takeIf { kc("zalohyZp") > 0 }, result(healthToPay, ""),
+        row("Nová měsíční záloha", healthAdvance, "od měsíce, kdy přehled podáš"),
+    ) + extra("zp"), healthNotes)
+
+    /** Vlastní vzorce roku, které se mají ukázat ve výpočtu [section]. */
+    private fun extra(section: String) = rules.extras.filter { it.show == section && !it.vat }.map { TaxReport.Row(it.label, exact(minor(it.name))) }
+    /** Sazba jako „29,2 %“. */
+    private fun rate(name: String): String = try { scope[name].num.dMovePointRight(2).dStripZeros().dPlain().replace('.', ',') + " %" } catch (e: TaxFormulaError) { "" }
 
     private fun row(label: String, v: Long, note: String = "") = TaxReport.Row(label, money(v), note)
     private fun result(v: Long, note: String) = TaxReport.Row(if (v < 0) "Přeplatek" else "Doplatek", money(kotlin.math.abs(v)), note, strong = true)
@@ -287,155 +323,72 @@ class TaxReturn(val supplier: InvoiceSupplier, private val income: TaxReport.Inc
 
     val taxFileName get() = "dan-z-prijmu-$year.xml"
     val socialFileName get() = "prehled-cssz-$year.xml"
+    val healthFileName get() = "prehled-zdravotni-$year.txt"
+
+    /** Podklad k opsání do formuláře pojišťovny. */
+    fun healthText(): String {
+        check(healthProblems.isEmpty()) { healthProblems.first() }
+        return TaxReport.text("Přehled OSVČ za rok $year – ${INSURERS.first { it.first == get("zp") }.second}\n${get("jmeno")} ${get("prijmeni")}, číslo pojištěnce ${digits(get("rc"))}", listOf(healthSection()))
+    }
 
     /** Přiznání pro EPO (Načtení ze souboru) nebo datovou schránku. */
-    fun taxXml(): String {
-        check(taxProblems.isEmpty()) { taxProblems.first() }
-        val rc = digits(get("rc"))
-        val claimed = children.filter { it.order > 0 }
-        fun sum(order: Int, ztp: Boolean) = claimed.filter { it.order == order && it.ztp == ztp }.sumOf { it.months }.toLong()
-        return buildString {
-            append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Pisemnost nazevSW=\"Accountant\">\n<DPFDP7 verzePis=\"01.01\">\n")
-            tag("VetaD", "dokument" to "DP7", "k_uladis" to "DPF", "rok" to "$year", "dap_typ" to "B", "c_ufo_cil" to TaxOffices.taxAuthority(get("fu")),
-                "pln_moc" to "N", "audit" to "N", "zdobd_od" to "01.01.$year", "zdobd_do" to "31.12.$year",
-                "da_slezap" to taxExact, "da_celod13" to n(tax), "kc_dztrata" to nz((-sumOther).coerceAtLeast(0)),
-                "kc_op15_1a" to n(CREDIT), "m_vyzmanzl" to nz(if (spouseZtp) 0 else months("manzel").toLong()), "kc_op15_1c" to nz(if (spouseZtp) 0 else spouse),
-                "m_manz" to nz(if (spouseZtp) months("manzel").toLong() else 0), "kc_manztpp" to nz(if (spouseZtp) spouse else 0),
-                "m_cinvduch" to nz(months("inv12").toLong()), "kc_op15_1d" to nz(inv12), "m_invduch" to nz(months("inv3").toLong()), "kc_op15_1e1" to nz(inv3),
-                "m_ztpp" to nz(months("ztp").toLong()), "kc_op15_1e2" to nz(ztp),
-                "manz_jmeno" to get("manzelJmeno").takeIf { spouse > 0 }, "manz_prijmeni" to get("manzelPrijmeni").takeIf { spouse > 0 }, "manz_r_cislo" to digits(get("manzelRc")).takeIf { spouse > 0 },
-                "uhrn_slevy35ba" to n(credits), "da_slevy35ba" to n(afterCredits),
-                "m_deti" to nz(sum(1, false)), "m_detiztpp" to nz(sum(1, true)), "m_deti2" to nz(sum(2, false)), "m_detiztpp2" to nz(sum(2, true)),
-                "m_deti3" to nz(sum(3, false)), "m_detiztpp3" to nz(sum(3, true)),
-                "kc_dazvyhod" to nz(childCredit), "kc_slevy35c" to nz(childUsed), "da_slevy35c" to n(taxAfter), "kc_dan_celk" to n(taxAfter),
-                "kc_danbonus" to nz(bonus), "kc_dan_po_db" to n(due), "kc_db_po_odpd" to nz(bonusDue),
-                "kc_zalzavc" to nz(kc("zamZalohy")), "kc_zalpred" to nz(kc("zalohyDan")), "kc_vyplbonus" to nz(kc("zamBonusy")), "kc_zbyvpred" to n(taxToPay))
-            tag("VetaP", "rod_c" to rc, "dic" to rc, "prijmeni" to get("prijmeni").cut(36), "jmeno" to get("jmeno").cut(30), "titul" to get("titul").cut(10),
-                "ulice" to get("ulice").cut(38), "c_pop" to digits(get("cp")).cut(6), "c_orient" to get("co").cut(4), "psc" to digits(get("psc")), "naz_obce" to get("obec").cut(48),
-                "k_stat" to "CZ", "c_pracufo" to get("fu"), "c_telef" to phone(14), "email" to get("email").cut(255))
-            tag("VetaO", "kc_prij6" to nz(job), "kc_zd6p" to nz(job), "kc_zd6" to nz(job), "kc_zd7" to n(sumOther), "kc_uhrn" to n(sumOther), "kc_zakldan23" to n(base),
-                "kc_ztrata2" to nz(lossUsed), "kc_zakldan" to n(base - lossUsed))
-            tag("VetaS", "kc_op15_8" to nz(kc("dary")), "kc_op28_5" to nz(interest), "m_uroky" to nz(if (interest > 0) months("urokyMesice").toLong() else 0),
-                "kc_op15_12" to nz(kc("penzijni")), "kc_op15_13" to nz(kc("zivotni")), "kc_op15_inpr" to nz(kc("dip")), "kc_op15_pece" to nz(kc("pece")),
-                "kc_odcelk" to n(deductions), "kc_zdsniz" to n(reduced), "kc_zdzaokr" to n(rounded), "da_dan16" to taxExact)
-            children.forEach { c ->
-                val key = when (c.order) { 2 -> "2"; 3 -> "3"; else -> "" }.let { (if (c.ztp) "vyzdite_ztpp" else "vyzdite_pocmes") + it }
-                tag("VetaA", "vyzdite_prijmeni" to c.surname.cut(36), "vyzdite_jmeno" to c.name.cut(36), "vyzdite_r_cislo" to c.rc, key to (if (c.order > 0) c.months else 0).toString())
-            }
-            tag("VetaB", "priloha1" to "1", "priloh_celk" to "1")
-            tag("VetaT", "kc_prij7" to n(business), "kc_vyd7" to n(expenses), "kc_hosp_rozd" to n(profit), "kc_zd7p" to n(profit),
-                "vyd7proc" to if (percent > 0) "A" else "N", "uc_soust" to if (percent > 0) null else "1", "c_nace" to digits(get("nace")), "m_podnik" to "$all",
-                "pr_sazba" to if (percent > 0) "$percent" else null, "pr_prij7" to n(business), "pr_vyd7" to n(expenses), "celk_pr_prij7" to n(business), "celk_pr_vyd7" to n(expenses))
-            append("</DPFDP7>\n</Pisemnost>\n")
-        }
-    }
+    fun taxXml(): String { check(taxProblems.isEmpty()) { taxProblems.first() }; return TaxTemplate.render(rules.template("dpf"), scope) }
 
     /** Přehled OSVČ pro ČSSZ (ePortál nebo datová schránka); [today] = den vyplnění. */
-    fun socialXml(today: String): String {
-        check(socialProblems.isEmpty()) { socialProblems.first() }
-        fun months(tag: String, kind: Char, count: Int, extra: String = "") = if (count == 0) "" else
-            "<$tag>" + (1..12).joinToString("") { "<m$it>${if (count < 12 && monthKinds[it - 1] == kind) "A" else ""}</m$it>" } + "<m13>${if (count == 12) "A" else ""}</m13>$extra</$tag>\n"
-        val refund = socialToPay < 0 && get("preplatek") == "U"
-        val acc = if (refund) account() else null
-        val insured = main > 0 || sideInsured
-        val split = both
-        return buildString {
-            append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<OSVC xmlns=\"http://schemas.cssz.cz/OSVC2026\" version=\"1.0\">\n")
-            tag("VENDOR", "productName" to "Accountant")
-            append("<prehledosvc"); attrs("for" to "prehledosvc", "dep" to get("ossz"), "vsdp" to digits(get("vs")), "rok" to "$year", "typ" to "N"); append(">\n<client>\n")
-            tag("name", "sur" to get("prijmeni").cut(50), "fir" to get("jmeno").cut(50), "tit" to get("titul").cut(50))
-            tag("birth", "bno" to digits(get("rc")), "den" to birth(get("rc"))!!)
-            tag("adr", "str" to get("ulice").cut(50), "num" to (digits(get("cp")) + get("co").trim().let { if (it.isEmpty()) "" else "/$it" }).cut(12), "pnu" to digits(get("psc")), "cit" to get("obec").cut(50), "cnt" to "CZ")
-            el("email", get("email").cut(250)); el("tel", phone(33)); el("druc", if (split) "S" else if (main > 0) "H" else "V")
-            append(months("hlavc", 'H', main))
-            append(months("vedc", 'V', side, REASONS.filter { on(it.first) }.joinToString("") { "<${it.first}>A</${it.first}>" }))
-            if (on("zacatek") && main > 0) el("vzpm", "A")
-            append("</client>\n<pvv pri=\"$profit\">\n")
-            fun hv(name: String, h: String?, v: String?) = append("<$name h=\"${h.orEmpty()}\" v=\"${v.orEmpty()}\"/>\n")
-            fun m(c: Int) = if (c > 0) "$c" else null
-            hv("mesc", m(main), m(side)); hv("mesv", m(main), m(side))
-            el("mesp", cents(profitS, 1, all))
-            hv("rdza", if (split) cents(profitS, main, all) else null, if (split) cents(profitS, side, all) else null)
-            hv("vvz", if (main > 0) "$calcMain" else null, if (side > 0) "$calcSide" else null)
-            hv("dvz", if (split) "$partMain" else null, if (split) "$partSide" else null)
-            el("mvz", "$assessment"); el("uvz", "$assessment"); if (jobBase > 0) el("vzza", "$jobBase")
-            el("vzsu", "${assessment + jobBase}"); el("vzsvc", "$ownBase"); el("poj", "$insurance"); el("slev", "0"); el("pojposlev", "$insurance")
-            el("zal", "${kc("zalohySoc")}"); el("ned", "$socialToPay")
-            append("</pvv>\n")
-            if (side > 0 && on("prihlaska")) el("prihldp", "A")
-            tag("zal", "ved" to nextKind, "pau" to if (on("pristiPausal")) "A" else null, "vzpm" to if (nextNew) "A" else null, "vz" to "$nextBase", "dp" to "$nextAdvance",
-                "np" to "${if (insured) sickness() else 0}")
-            append("<pre"); if (refund) attrs("vra" to "${-socialToPay}", "kam" to "U"); append(">")
-            if (socialToPay < 0 && !refund) append("<rok>A</rok>")
-            append("<bs"); if (acc != null) attrs("pu" to acc.first, "cu" to acc.second, "kb" to acc.third); append("/><adr/></pre>\n")
-            append("<prizn><pov>A</pov><elektr>A</elektr><por>N</por></prizn>\n<spo><name/><adr/></spo>\n")
-            tag("dat", "dre" to today)
-            append("</prehledosvc>\n</OSVC>\n")
-        }
-    }
+    fun socialXml(today: String): String { check(socialProblems.isEmpty()) { socialProblems.first() }; return TaxTemplate.render(rules.template("cssz"), scope(today)) }
 
-    /** ř. 37: měsíční pojistné na dobrovolné nemocenské pojištění. */
-    private fun sickness(): Long = if (all < 4) 0 else (if (assessment > ownBase) ceil(ceil(assessment, all.toLong()) * 27, 1000) else ceil(assessment * 27, all * 1000L)).coerceIn(270, 5_289)
+    /** Soubory navíc, které rok přidává. */
+    val extraFiles: List<TaxYear.ExtraFile> get() = rules.files
+    fun extraProblems(f: TaxYear.ExtraFile): List<String> = common(f.id)
+    fun extraSection(f: TaxYear.ExtraFile) = TaxReport.Section("${f.label} $year", extra(f.id))
+    fun extraName(f: TaxYear.ExtraFile) = f.fileName.replace("{rok}", "$year").ifBlank { "${f.id}-$year.xml" }
+    fun extraText(f: TaxYear.ExtraFile, today: String): String { extraProblems(f).firstOrNull()?.let { error(it) }; return TaxTemplate.render(f.template, scope(today)) }
+
+    /** Soubor bez kontrol, pro náhled v editoru. */
+    internal fun render(id: String, today: String) = TaxTemplate.render(rules.files.firstOrNull { it.id == id }?.template ?: rules.template(id), scope(today))
+    internal fun test(formula: String) = scope.eval(formula)
+    /** Hodnoty všech vzorců pro editor: název → výsledek nebo chyba. */
+    internal fun results(): Map<String, Result<TaxValue>> = rules.formulas(false).keys.associateWith { k -> try { Result.success(scope[k]) } catch (e: TaxFormulaError) { Result.failure(e) } }
 
     /** Předčíslí, číslo účtu a kód banky. */
     private fun account(): Triple<String, String, String>? = Regex("^(?:(\\d{1,6})-)?(\\d{2,10})/(\\d{4})$").find(get("ucet").replace(" ", ""))
         ?.let { Triple(it.groupValues[1], it.groupValues[2].padStart(5, '0'), it.groupValues[3]) }
 
-    private fun phone(max: Int) = get("tel").filter { it.isDigit() || it == '+' }.cut(max)
-    private fun n(v: Long) = v.toString()
-    private fun nz(v: Long) = if (v == 0L) null else v.toString()
-    private fun String.cut(max: Int) = trim().take(max).trim()
-
-    private fun StringBuilder.attrs(vararg a: Pair<String, String?>) = a.forEach { (k, v) -> if (!v.isNullOrEmpty()) append(" $k=\"${Isdoc.esc(v)}\"") }
-    private fun StringBuilder.tag(name: String, vararg a: Pair<String, String?>) { append("<$name"); attrs(*a); append("/>\n") }
-    private fun StringBuilder.el(name: String, v: String) { if (v.isNotEmpty()) append("<$name>${Isdoc.esc(v)}</$name>\n") }
-
     companion object {
         /** Rok, pro který jsou tu sazby a formuláře. */
-        const val YEAR = 2026
+        const val YEAR = TaxRules.YEAR
         private const val CHILDREN = 6
-        private const val CREDIT = 30_840L
-        private const val PENSION_LIMIT = 48_000L
-        /** 36násobek průměrné mzdy 48 967 Kč, nad ním je daň 23 % */
-        private const val RATE_LIMIT = 1_762_812L
-        /** šestinásobek minimální mzdy 22 400 Kč */
-        private const val BONUS_INCOME = 134_400L
-
-        // ČSSZ: Zadání pro programátory a Rozhodné částky 2026
-        private const val MAX_BASE = 2_350_416L
-        private const val MIN_MAIN = 17_139L
-        private const val MIN_MAIN_NEW = 12_242L
-        private const val MIN_SIDE = 5_387L
-        private const val DECISIVE = 117_521L
-        private const val DECISIVE_MONTH = 9_794L
-        private const val NEXT_MIN_MAIN = 18_083L
-        private const val NEXT_MIN_NEW = 12_916L
-        private const val NEXT_MIN_SIDE = 5_683L
-        private const val NEXT_MAX = 206_652L
+        private val INSURERS = listOf("111" to "111 – VZP", "201" to "201 – Vojenská (VoZP)", "205" to "205 – Česká průmyslová (ČPZP)", "207" to "207 – Oborová (OZP)",
+            "209" to "209 – Zaměstnanecká Škoda (ZPŠ)", "211" to "211 – Ministerstva vnitra (ZP MV)", "213" to "213 – Revírní bratrská (RBP)")
 
         /** Důvody vedlejší činnosti v pořadí, jak jdou za sebou ve schématu. */
         private val REASONS = listOf("zam" to "zaměstnání", "duchod" to "důchod", "pdite" to "rodičovská, péče o dítě do 4 let", "ppm" to "mateřská nebo nemocenská",
-            "pece" to "péče o závislou osobu", "ndite" to "studium")
+            "peceOsoba" to "péče o závislou osobu", "ndite" to "studium")
         private val MONTHS = listOf("Leden", "Únor", "Březen", "Duben", "Květen", "Červen", "Červenec", "Srpen", "Září", "Říjen", "Listopad", "Prosinec")
         /** Údaje, které platí každý rok; ostatní se ukládají zvlášť pro každý rok („2026.dary“). */
-        private val PERMANENT = setOf("jmeno", "prijmeni", "titul", "rc", "ulice", "cp", "co", "psc", "obec", "tel", "email", "fu", "nace", "ossz", "vs", "ucet")
+        private val PERMANENT = setOf("jmeno", "prijmeni", "titul", "rc", "ulice", "cp", "co", "psc", "obec", "tel", "email", "fu", "nace", "ossz", "vs", "ucet", "zp")
 
         private fun storeKey(key: String, year: Int) = if (key in PERMANENT) key else "$year.$key"
         private fun read(data: String): Map<String, String> = try {
             if (data.isBlank()) emptyMap() else (Json.parseToJsonElement(data) as JsonObject).mapValues { it.value.jsonPrimitive.content }
         } catch (e: Exception) { emptyMap() }
 
+        fun value(data: String, year: Int, key: String): String = read(data)[storeKey(key, year)].orEmpty()
         /** Nová hodnota [InvoiceSupplier.taxData] po změně jednoho pole. */
         fun set(data: String, year: Int, key: String, value: String): String =
             JsonObject((read(data) + (storeKey(key, year) to value)).entries.sortedBy { it.key }.associate { it.key to JsonPrimitive(it.value) }).toString()
 
-        private fun digits(s: String) = s.filter { it in '0'..'9' }
-        /** Zaokrouhlení nahoru u nezáporných čísel. */
-        private fun ceil(a: Long, b: Long): Long = (a + b - 1) / b
+        internal fun digits(s: String) = s.filter { it in '0'..'9' }
         /** Haléře na celé Kč. */
-        private fun round(minor: Long): Long = if (minor >= 0) (minor + 50) / 100 else -((-minor + 50) / 100)
-        /** Podíl na dvě desetinná místa. */
-        private fun cents(v: Long, times: Int, by: Int): String = ((v * times * 200 + by) / (2L * by)).let { c -> if (c % 100 == 0L) "${c / 100}" else "${c / 100}.${(c % 100).toString().padStart(2, '0')}" }
+        internal fun round(minor: Long): Long = if (minor >= 0) (minor + 50) / 100 else -((-minor + 50) / 100)
+        private val MONEY = listOf("prijmyRucne", "vydajeRucne", "zalohyDan", "zalohySoc", "zalohyZp", "zamPrijem", "zamZalohy", "zamBonusy", "zamVz", "dary", "uroky", "penzijni", "zivotni", "dip", "pece", "ztrata")
+        /** Hodnota vlastního pole roku pro vzorce. */
+        internal fun value(type: Type, s: String): TaxValue = when (type) {
+            Type.BOOL -> TaxValue.of(s == "1")
+            Type.MONEY -> amount(s)?.let { TaxValue.of(it) } ?: TaxValue.of("")
+            Type.NUMBER -> TaxValue.parse(s)?.let { TaxValue.Num(it) } ?: TaxValue.of("")
+            else -> TaxValue.of(s)
+        }
 
         /** Částka v celých Kč z textu („12 500“, „12500,50 Kč“); null = prázdné nebo nesmysl. */
         fun amount(s: String): Long? {
@@ -458,6 +411,10 @@ class TaxReturn(val supplier: InvoiceSupplier, private val income: TaxReport.Inc
             return "$y-${m.toString().padStart(2, '0')}-${day.toString().padStart(2, '0')}"
         }
 
-        private fun money(v: Long) = (if (v < 0) "−" else "") + kotlin.math.abs(v).toString().reversed().chunked(3).joinToString("\u00A0").reversed() + "\u00A0Kč"
+        /** Haléře jako částka, haléře jen když nejsou nulové. */
+        private fun exact(minor: Long) = if (minor % 100 == 0L) money(minor / 100) else money(minor / 100).replace("\u00A0Kč", ",${(minor % 100).toString().padStart(2, '0')}\u00A0Kč")
+        internal fun money(v: Long) = (if (v < 0) "−" else "") + kotlin.math.abs(v).toString().reversed().chunked(3).joinToString("\u00A0").reversed() + "\u00A0Kč"
     }
 }
+
+internal fun String.cut(max: Int) = trim().take(max).trim()

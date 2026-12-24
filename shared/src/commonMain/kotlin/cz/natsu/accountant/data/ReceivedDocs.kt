@@ -38,6 +38,8 @@ data class ReceivedDoc(
     /** Kolik procent slouží podnikání. */
     @ColumnInfo(defaultValue = "100") val percent: Int = 100,
     val note: String = "",
+    /** Pro přiznání k DPH: u přenesené daně kód předmětu plnění ([ReceivedDocs.SUBJECTS]), u ciziny [ReceivedDocs.GOODS] / [ReceivedDocs.IMPORT], prázdné = služba. */
+    @ColumnInfo(defaultValue = "") val vatCode: String = "",
     val createdAt: Long = nowMillis(),
 ) {
     val base get() = base21 + base12 + base0
@@ -59,6 +61,27 @@ object ReceivedDocs {
     val KINDS: List<Pair<Int, String>> = listOf(
         DOMESTIC to "Běžný doklad", REVERSE to "Přenesená daň (daň odvedu já)", FOREIGN to "Z EU nebo ciziny (daň přiznám já)", NO_DEDUCTION to "Bez odpočtu DPH",
     )
+
+    const val GOODS = "Z"
+    const val IMPORT = "D"
+    val FOREIGN_KINDS: List<Pair<String, String>> = listOf("" to "Služba", GOODS to "Zboží z EU", IMPORT to "Zboží dovezené mimo EU")
+    /** Kódy předmětu plnění pro kontrolní hlášení (číselník k_pred_pl, platné 12/2026). */
+    val SUBJECTS: List<Pair<String, String>> = listOf(
+        "4" to "Stavební a montážní práce", "4a" to "Poskytnutí pracovníků na stavební práce", "5" to "Odpad a šrot (příloha č. 5)", "13" to "Kovy", "14" to "Mobilní telefony",
+        "15" to "Integrované obvody", "16" to "Notebooky a tablety", "17" to "Videoherní konzole", "12" to "Obiloviny a technické plodiny", "1" to "Zlato",
+        "1a" to "Zprostředkování investičního zlata", "3" to "Nemovitost s daní", "3a" to "Nemovitost v nuceném prodeji", "6" to "Zboží původně jako záruka",
+        "7" to "Zboží po postoupení výhrady vlastnictví", "11" to "Povolenky na emise", "18" to "Certifikáty elektřiny", "19" to "Elektřina obchodníkovi", "20" to "Plyn obchodníkovi",
+        "21" to "Služby elektronických komunikací",
+    ).map { (k, l) -> k to "$l ($k)" }
+    /** Volby pro [ReceivedDoc.vatCode] podle druhu dokladu; prázdné = nevyplňuje se. */
+    fun codes(kind: Int): List<Pair<String, String>> = when (kind) { REVERSE -> listOf("" to "Vyber") + SUBJECTS; FOREIGN -> FOREIGN_KINDS; else -> emptyList() }
+    /** Kód, který k druhu dokladu patří; po změně druhu se starý zahodí. */
+    fun cleanCode(d: ReceivedDoc): String = d.vatCode.takeIf { c -> codes(d.kind).any { it.first == c } }.orEmpty()
+
+    /** Předpony DIČ států EU (a Severního Irska) kromě Česka. */
+    private val EU = "AT BE BG CY DE DK EE EL ES FI FR HR HU IE IT LT LU LV MT NL PL PT RO SE SI SK XI".split(' ').toSet()
+    /** Stát a číslo z DIČ dodavatele v EU; null = není z EU. */
+    fun euDic(s: String): Pair<String, String>? = cleanDic(s).let { d -> (if (d.startsWith("GR")) "EL" else d.take(2)) to d.drop(2) }.takeIf { it.first in EU && it.second.isNotEmpty() }
 
     fun part(minor: Long, percent: Int): Long = (abs(minor) * percent + 50) / 100 * if (minor < 0) -1 else 1
 
@@ -101,6 +124,8 @@ object ReceivedDocs {
             val dic = cleanDic(d.dic)
             if (payer && d.kind == DOMESTIC && d.vat != 0L && abs(d.total) > TaxReport.CONTROL_LIMIT && !czechDic(dic)) add("Doklad nad 10 000 Kč patří do kontrolního hlášení jmenovitě, doplň české DIČ dodavatele.")
             if (d.kind == REVERSE && !czechDic(dic)) add("U přenesené daně doplň české DIČ dodavatele.")
+            if (payer && d.kind == REVERSE && cleanCode(d).isEmpty()) add("Pro kontrolní hlášení vyber předmět plnění.")
+            if (d.kind == FOREIGN && d.vatCode == GOODS && euDic(dic) == null) add("U zboží z EU doplň DIČ dodavatele i s kódem státu.")
             if (d.kind == FOREIGN && dic.startsWith("CZ")) add("Dodavatel má české DIČ, zkontroluj druh dokladu.")
             for ((rate, b, v) in listOf(Triple(21, d.base21, d.vat21), Triple(12, d.base12, d.vat12)))
                 if (abs(vatOf(b, rate) - v) > 200) add("Daň $rate % nesedí k základu, zkontroluj ji.")

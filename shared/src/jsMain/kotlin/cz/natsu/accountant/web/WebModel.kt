@@ -1009,7 +1009,7 @@ class WebModel(recordsJson: String) {
 
     /** Záruky: JSON pole {name, tx, amount, until (epoch day), left, state: soon|active|expired}. */
     /** Podklad pro daně ([TaxReport]): {supplier, suppliers, periods, period, income, vat, text}; prázdné = není dodavatel. [period] -1 = aktuální. */
-    fun taxReport(supplierUid: String?, year: Int, period: Int, rates: (String) -> String?, decimalComma: Boolean): String {
+    fun taxReport(supplierUid: String?, year: Int, period: Int, rates: (String) -> String?, decimalComma: Boolean, taxYears: String = ""): String {
         val sup = supplierUid?.let { u -> inv.suppliers.firstOrNull { uid(it.id) == u } } ?: inv.suppliers.firstOrNull() ?: return ""
         val r = TaxReport(sup, inv.invoices, { inv.supplier(it)?.id == sup.id }, { inv.items(it) }, { inv.client(it) }, fin, jsRates(rates), decimalComma, received)
         val p = if (period < 0) r.periodOf(todayDate().toEpochDay()) else period.coerceAtMost(r.periods - 1)
@@ -1023,58 +1023,100 @@ class WebModel(recordsJson: String) {
                 }))
             }
         })
+        val f = VatReturn(sup, r, sup.taxData, year, p, TaxTools.years(taxYears).of(year))
         return buildJsonObject {
             put("supplier", uid(sup.id)); put("suppliers", JsonArray(inv.suppliers.map { s -> buildJsonObject { put("value", uid(s.id)); put("label", s.name) } }))
+            if (f.needed) {
+                put("fieldsTitle", f.fieldsTitle); put("fields", taxFields(f.fields()) { f[it] })
+                put("files", JsonArray(listOfNotNull(taxFile(f.section(), f.problems, f.fileName, "Přiznání k DPH"),
+                    taxFile(f.controlSection(), f.controlProblems - f.problems.toSet(), f.controlFileName, "Kontrolní hlášení", f.controlProblems.isEmpty()).takeIf { f.hasControl })))
+            }
             put("periods", JsonArray((0 until r.periods).map { JsonPrimitive(r.periodLabel(year, it)) })); put("period", p)
             put("income", json(income)); put("vat", json(vat))
             put("text", TaxReport.text("Podklad pro daně – ${sup.name}", income + vat.map { it.copy(title = "${it.title} (${r.periodLabel(year, p)})") }))
         }.toString()
     }
 
-    private fun taxReturn(supplierUid: String?, rates: (String) -> String?, decimalComma: Boolean): TaxReturn? {
-        val sup = supplierUid?.let { u -> inv.suppliers.firstOrNull { uid(it.id) == u } } ?: inv.suppliers.firstOrNull() ?: return null
-        val r = TaxReport(sup, inv.invoices, { inv.supplier(it)?.id == sup.id }, { inv.items(it) }, { inv.client(it) }, fin, jsRates(rates), decimalComma, received)
-        return TaxReturn(sup, r.income(TaxReturn.YEAR), sup.taxData)
+    /** Pole formuláře pro TaxFields.svelte. */
+    private fun taxFields(l: List<TaxReturn.Field>, value: (String) -> String) = JsonArray(l.map { f ->
+        buildJsonObject {
+            put("key", f.key); put("label", f.label); put("type", f.type.name); put("hint", f.hint); put("value", value(f.key))
+            put("options", JsonArray(f.options.map { (v, l) -> JsonArray(listOf(JsonPrimitive(v), JsonPrimitive(l))) }))
+        }
+    })
+    /** Výpočet a tlačítko se souborem pro TaxFile.svelte. */
+    private fun taxFile(s: TaxReport.Section, problems: List<String>, file: String, button: String, ready: Boolean = problems.isEmpty()) = buildJsonObject {
+        put("title", s.title); put("notes", JsonArray(s.notes.map(::JsonPrimitive))); put("problems", JsonArray(problems.map(::JsonPrimitive))); put("file", file); put("button", button); put("ready", ready)
+        put("rows", JsonArray(s.rows.map { x -> buildJsonObject { put("label", x.label); put("value", x.value); put("note", x.note); put("strong", x.strong) } }))
     }
 
-    /** Přiznání a přehled pro ČSSZ ([TaxReturn]): {supplier, suppliers, year, form, sections: [{title, rows, notes, problems, file}]}; prázdné = není dodavatel. */
-    fun taxReturnForm(supplierUid: String?, rates: (String) -> String?, decimalComma: Boolean): String {
-        val t = taxReturn(supplierUid, rates, decimalComma) ?: return ""
-        fun strings(l: List<String>) = JsonArray(l.map(::JsonPrimitive))
-        fun section(s: TaxReport.Section, problems: List<String>, file: String) = buildJsonObject {
-            put("title", s.title); put("notes", strings(s.notes)); put("problems", strings(problems)); put("file", file)
-            put("rows", JsonArray(s.rows.map { x -> buildJsonObject { put("label", x.label); put("value", x.value); put("note", x.note); put("strong", x.strong) } }))
-        }
+    /** Přiznání k DPH nebo [control] = kontrolní hlášení za období; [today] = epoch day. */
+    fun vatFile(supplierUid: String, year: Int, period: Int, control: Boolean, today: Int, rates: (String) -> String?, decimalComma: Boolean, taxYears: String = ""): String {
+        val sup = inv.suppliers.first { uid(it.id) == supplierUid }
+        val r = TaxReport(sup, inv.invoices, { inv.supplier(it)?.id == sup.id }, { inv.items(it) }, { inv.client(it) }, fin, jsRates(rates), decimalComma, received)
+        return VatReturn(sup, r, sup.taxData, year, period, TaxTools.years(taxYears).of(year)).let { if (control) it.controlXml(today.toLong()) else it.xml(today.toLong()) }
+    }
+
+    private fun taxReturn(supplierUid: String?, year: Int, rates: (String) -> String?, decimalComma: Boolean, taxYears: String): TaxReturn? {
+        val sup = supplierUid?.let { u -> inv.suppliers.firstOrNull { uid(it.id) == u } } ?: inv.suppliers.firstOrNull() ?: return null
+        val r = TaxReport(sup, inv.invoices, { inv.supplier(it)?.id == sup.id }, { inv.items(it) }, { inv.client(it) }, fin, jsRates(rates), decimalComma, received)
+        val y = TaxTools.years(taxYears).let { l -> if (year in l.years) year else l.current(todayDate().year) }
+        return TaxReturn(sup, r.income(y), sup.taxData, y, TaxTools.years(taxYears).of(y))
+    }
+
+    /** Přiznání a přehledy pojistného ([TaxReturn]): {supplier, suppliers, year, years, form, sections: [taxFile]}; prázdné = není dodavatel. [year] 0 = výchozí, [taxYears] = pravidla ze serveru. */
+    fun taxReturnForm(supplierUid: String?, year: Int, rates: (String) -> String?, decimalComma: Boolean, taxYears: String): String {
+        val t = taxReturn(supplierUid, year, rates, decimalComma, taxYears) ?: return ""
         return buildJsonObject {
-            put("supplier", uid(t.supplier.id)); put("year", t.year)
+            put("supplier", uid(t.supplier.id)); put("year", t.year); put("years", JsonArray(TaxTools.years(taxYears).years.map { JsonPrimitive(it) }))
             put("suppliers", JsonArray(inv.suppliers.map { s -> buildJsonObject { put("value", uid(s.id)); put("label", s.name) } }))
             put("form", JsonArray(t.form().map { g ->
                 buildJsonObject {
                     put("title", g.title); put("note", g.note)
-                    put("fields", JsonArray(g.fields.map { f ->
-                        buildJsonObject {
-                            put("key", f.key); put("label", f.label); put("type", f.type.name); put("hint", f.hint); put("value", t[f.key])
-                            put("options", JsonArray(f.options.map { (v, l) -> JsonArray(listOf(JsonPrimitive(v), JsonPrimitive(l))) }))
-                        }
-                    }))
+                    put("fields", taxFields(g.fields) { t[it] })
                 }
             }))
-            put("sections", JsonArray(listOf(section(t.taxSection(), t.taxProblems, t.taxFileName), section(t.socialSection(), t.socialProblems, t.socialFileName))))
+            put("sections", JsonArray(listOf(taxFile(t.taxSection(), t.taxProblems, t.taxFileName, "Soubor pro finanční úřad"),
+                taxFile(t.socialSection(), t.socialProblems, t.socialFileName, "Soubor pro ČSSZ"), taxFile(t.healthSection(), t.healthProblems, t.healthFileName, "Podklad pro zdravotní pojišťovnu")) +
+                t.extraFiles.map { taxFile(t.extraSection(it), t.extraProblems(it), t.extraName(it), it.label) }))
         }.toString()
     }
 
-    /** Obsah souboru XML pro finanční úřad ([social] = false) nebo ČSSZ; [today] RRRR-MM-DD. */
-    fun taxReturnFile(supplierUid: String?, social: Boolean, today: String, rates: (String) -> String?, decimalComma: Boolean): String =
-        taxReturn(supplierUid, rates, decimalComma)!!.let { if (social) it.socialXml(today) else it.taxXml() }
+    /** Obsah souboru podle pořadí v sections: 0 = finanční úřad, 1 = ČSSZ, 2 = podklad pro zdravotní pojišťovnu, další = soubory navíc; [today] RRRR-MM-DD. */
+    fun taxReturnFile(supplierUid: String?, year: Int, which: Int, today: String, rates: (String) -> String?, decimalComma: Boolean, taxYears: String): String =
+        taxReturn(supplierUid, year, rates, decimalComma, taxYears)!!.let { when (which) { 0 -> it.taxXml(); 1 -> it.socialXml(today); 2 -> it.healthText(); else -> it.extraText(it.extraFiles[which - 3], today) } }
+
+    /** Náhled pravidel [year] na vlastních údajích dodavatele ([TaxTools.preview] je ukázka). */
+    fun taxYearPreview(supplierUid: String?, year: Int, data: String, rates: (String) -> String?, decimalComma: Boolean): String {
+        val sup = supplierUid?.let { u -> inv.suppliers.firstOrNull { uid(it.id) == u } } ?: inv.suppliers.firstOrNull() ?: return ""
+        val r = TaxReport(sup, inv.invoices, { inv.supplier(it)?.id == sup.id }, { inv.items(it) }, { inv.client(it) }, fin, jsRates(rates), decimalComma, received)
+        val rules = TaxTools.year(year, data); val today = todayDate().toEpochDay()
+        return TaxTools.json(TaxPreview(rules, TaxReturn(sup, r.income(year), sup.taxData, year, rules), VatReturn(sup, r, sup.taxData, year, r.periodOf(today), rules), today))
+    }
+
+    /** Termíny podání ([TaxDeadlines]) {supplier, year, hidden, items: [{id, label, date, left, late, progress, done}]}; [year] 0 = karta na přehledu, prázdné = nic neukazovat. */
+    fun taxDeadlines(supplierUid: String?, year: Int, today: Int, taxYears: String): String {
+        val sup = supplierUid?.let { u -> inv.suppliers.firstOrNull { uid(it.id) == u } } ?: inv.suppliers.firstOrNull() ?: return ""
+        val years = TaxTools.years(taxYears)
+        val t = (if (year == 0) TaxDeadlines.current(sup.taxData, years, today.toLong()) else TaxDeadlines(sup.taxData, year, years.of(year), today.toLong())) ?: return ""
+        return buildJsonObject {
+            put("supplier", uid(sup.id)); put("year", t.year); put("hidden", t.hidden)
+            put("items", JsonArray(t.items.map { i -> buildJsonObject {
+                put("id", i.id); put("label", i.label); put("date", i.dateText); put("left", i.leftText); put("late", i.left < 0 && !i.done); put("progress", i.progress); put("done", i.done)
+            } }))
+        }.toString()
+    }
 
     /** Nová hodnota taxData po změně jednoho pole formuláře. */
-    fun taxReturnSet(data: String, key: String, value: String): String = TaxReturn.set(data, TaxReturn.YEAR, key, value)
+    fun taxReturnSet(data: String, key: String, value: String, year: Int): String = TaxReturn.set(data, year, key, value)
 
     // ---------- přijaté doklady ----------
 
     private val received: List<ReceivedDoc> get() = m.all("received_docs")
 
     fun receivedKinds(): String = JsonArray(ReceivedDocs.KINDS.map { (v, l) -> JsonArray(listOf(JsonPrimitive(v), JsonPrimitive(l))) }).toString()
+    /** Volby pro vatCode podle druhu; prázdné = nevyplňuje se. */
+    fun receivedCodes(kind: Int): String = JsonArray(ReceivedDocs.codes(kind).map { (v, l) -> JsonArray(listOf(JsonPrimitive(v), JsonPrimitive(l))) }).toString()
     /** Částka z textu v haléřích; null = nesmysl. */
     fun receivedAmount(s: String): Double? = ReceivedDocs.parse(s)?.toDouble()
     fun receivedInput(minor: Double): String = ReceivedDocs.input(minor.toLong())

@@ -60,7 +60,7 @@ class TaxReport(
         val vat get() = rows.sumOf { it.vat }
     }
     /** Odpočet za období. [own] = daň, kterou přiznávám za dodavatele, [b2] jmenovitě, [b3] souhrnně. */
-    data class Deduction(val b1: List<ReceivedDoc>, val a2: List<ReceivedDoc>, val b2: List<ReceivedDoc>, val b3: List<ReceivedDoc>, val own: Long, val total: Long)
+    data class Deduction(val b1: List<ReceivedDoc>, val a2: List<ReceivedDoc>, val b2: List<ReceivedDoc>, val b3: List<ReceivedDoc>, val own: Long, val total: Long, val imports: List<ReceivedDoc> = emptyList())
     data class Vat(val rows: List<VatRow>, val a4: List<VatDoc>, val a5: List<VatDoc>, val zero: List<VatDoc>, val missing: Set<String>)
 
     private val mine = invoices.filter { isMine(it) && it.status == InvoiceStatus.ISSUED }
@@ -120,7 +120,7 @@ class TaxReport(
 
     /** Počet období DPH v roce (12 měsíců nebo 4 čtvrtletí). */
     val periods: Int get() = 12 / months
-    private val months get() = if (supplier.vatMonths == 3) 3 else 1
+    private val months get() = if (supplier.vatPayer && supplier.vatMonths == 3) 3 else 1
 
     fun periodLabel(year: Int, index: Int): String = if (months == 3) "${index + 1}. čtvrtletí $year" else "${MONTHS[index]} $year"
 
@@ -155,8 +155,10 @@ class TaxReport(
         val l = docs.filter { it.vat != 0L && yearOf(it.vatDay) == year && periodOf(it.vatDay) == index }.sortedBy { it.taxDate }
         val domestic = if (supplier.vatPayer) l.filter { it.kind == ReceivedDocs.DOMESTIC } else emptyList()
         val (b2, b3) = domestic.partition { ReceivedDocs.czechDic(it.dic) && kotlin.math.abs(it.total) > CONTROL_LIMIT }
-        return Deduction(l.filter { it.kind == ReceivedDocs.REVERSE }, l.filter { it.kind == ReceivedDocs.FOREIGN }, b2, b3,
-            l.filter { it.selfAssessed }.sumOf { it.vat }, l.sumOf { ReceivedDocs.deduction(it, supplier.vatPayer) })
+        // dovoz zboží do kontrolního hlášení nepatří
+        val (imports, a2) = l.filter { it.kind == ReceivedDocs.FOREIGN }.partition { it.vatCode == ReceivedDocs.IMPORT }
+        return Deduction(l.filter { it.kind == ReceivedDocs.REVERSE }, a2, b2, b3,
+            l.filter { it.selfAssessed }.sumOf { it.vat }, l.sumOf { ReceivedDocs.deduction(it, supplier.vatPayer) }, imports)
     }
 
     private fun money(v: Long) = Money.format(v, "CZK", decimalComma)
@@ -228,9 +230,10 @@ class TaxReport(
             add(Section("Kontrolní hlášení – A.5", listOf(Row("Souhrn (${v.a5.size})", pair(v.a5.sumOf { it.base }, v.a5.sumOf { it.vat }), strong = true)) +
                 v.a5.map { doc(it, pair(it.base, it.vat)) }, listOf("Ostatní zdaněné doklady, uvádí se jen součet.")))
             if (x.a2.isNotEmpty()) add(Section("Kontrolní hlášení – A.2", x.a2.map { received(it, it.base21 + it.base12, it.vat) },
-                listOf("Nákupy, u kterých daň přiznáváš ty. Dovoz zboží ze třetích zemí sem nepatří.")))
+                listOf("Nákupy, u kterých daň přiznáváš ty.")))
+            if (x.imports.isNotEmpty()) add(Section("Dovoz zboží", x.imports.map { received(it, it.base21 + it.base12, it.vat) }, listOf("Jen do přiznání, v kontrolním hlášení není.")))
             if (x.b1.isNotEmpty()) add(Section("Kontrolní hlášení – B.1", x.b1.map { received(it, it.base21 + it.base12, it.vat) },
-                listOf("Tuzemská přenesená daň. Do hlášení doplň i kód předmětu plnění.")))
+                listOf("Tuzemská přenesená daň. Předmět plnění se vybírá u dokladu.")))
             if (supplier.vatPayer) {
                 add(Section("Kontrolní hlášení – B.2", x.b2.map { received(it, part(it, it.base21 + it.base12), part(it, it.vat)) }.ifEmpty { listOf(Row("Žádný doklad", "")) },
                     listOf("Přijaté doklady nad 10 000 Kč včetně daně s českým DIČ, u kterých uplatňuješ odpočet." + if (x.b2.any { it.percent < 100 }) " U poměrného odpočtu zaškrtni „použit poměr“." else "")))
@@ -239,7 +242,7 @@ class TaxReport(
                     listOf("Ostatní doklady s odpočtem, uvádí se jen součet.") + if (x.b3.any { kotlin.math.abs(it.total) > CONTROL_LIMIT }) listOf("Některý doklad je nad 10 000 Kč a chybí mu české DIČ, patří do B.2.") else emptyList()))
             }
             if (v.zero.isNotEmpty()) add(Section("Bez daně (0 %)", v.zero.map { doc(it, money(it.base)) },
-                listOf("Zkontroluj, kam patří: osvobozené plnění, dodání do EU (souhrnné hlášení) nebo přenesená daňová povinnost.")))
+                listOf("Kam která faktura patří, vyber níž u souborů pro finanční úřad.")))
         }
     }
 

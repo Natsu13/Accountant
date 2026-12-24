@@ -61,7 +61,7 @@
   }
 </script>
 
-<div class="opt">
+<div class="setrow">
   <div class="about"><b>Nová verze</b><span>Přetáhni podepsaný zip a potvrď heslem. Data ani nastavení se nezmění.</span></div>
   <div class="ctl">
     {#if hidden}<span class="muted">Tenhle server aktualizace ze správy neumí.</span>

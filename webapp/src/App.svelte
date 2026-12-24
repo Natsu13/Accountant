@@ -152,7 +152,7 @@
         {:else if page === 'poznamky'}
           <Notes />
         {:else if page === 'sprava'}
-          {#if app.isAdmin}<Admin tab={(['uzivatele', 'pozvanky', 'prihlaseni'] as const).find((t) => t === app.route.split('/')[2]) ?? 'prehled'} />
+          {#if app.isAdmin}<Admin tab={(['uzivatele', 'pozvanky', 'prihlaseni', 'dane'] as const).find((t) => t === app.route.split('/')[2]) ?? 'prehled'} />
           {:else}<p class="muted">Správa serveru je jen pro správce.</p>{/if}
         {:else if page === 'hledat'}
           <Search />

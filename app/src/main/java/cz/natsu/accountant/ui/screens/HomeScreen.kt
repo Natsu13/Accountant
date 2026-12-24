@@ -181,6 +181,14 @@ fun HomeScreen(nav: NavController) {
     LaunchedEffect(requested) { requested?.let { selectedBoard = it; requestedBoard.value = null } }
     var list by remember { mutableStateOf<List<DashboardWidget>>(emptyList()) }
     LaunchedEffect(stored, board) { list = stored.filter { it.board == board } }
+    // Termíny pro podání daní: jen když je vyplněný dodavatel, na přehledu s dlaždicemi faktur
+    val invoiceDao = container.db.invoices()
+    val supplier = remember { invoiceDao.observeSuppliers() }.collectAsStateWithLifecycle(emptyList()).value.firstOrNull()
+    val taxYears = rememberTaxYears()
+    val today = LocalDate.now().toEpochDay()
+    val deadlines = remember(supplier?.taxData, taxYears, today, stored, board) {
+        supplier?.takeIf { stored.isNotEmpty() && cz.natsu.accountant.data.TaxDeadlines.onBoard(stored, board) }?.let { cz.natsu.accountant.data.TaxDeadlines.current(it.taxData, taxYears, today) }
+    }
     var editing by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
     var configuring by remember { mutableStateOf<DashboardWidget?>(null) }
@@ -238,6 +246,11 @@ fun HomeScreen(nav: NavController) {
             }
             if (!editing) item(key = "rates", span = { GridItemSpan(4) }) { StaleRatesBar() }
             if (!editing && hasNotices) item(key = "bank_notices", span = { GridItemSpan(4) }) { BankNoticesCard(nav) }
+            if (!editing && deadlines != null) item(key = "tax_deadlines", span = { GridItemSpan(4) }) {
+                TaxDeadlinesCard(deadlines, onOpen = { nav.navigate(Routes.TAX_RETURN) }) { key, value ->
+                    scope.launch { invoiceDao.setTaxData(supplier!!.id, cz.natsu.accountant.data.TaxReturn.set(supplier.taxData, deadlines.year, key, value)) }
+                }
+            }
             if (editing) item(key = "hint", span = { GridItemSpan(4) }) {
                 Text("Táhni za úchyt nahoře pro přesun, za kuličku vpravo dole pro velikost.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -290,6 +290,10 @@ final class App
             ['DELETE', '#^/v1/admin/users/(\d+)/sessions$#', 'adminLogoutUser'],
             ['DELETE', '#^/v1/admin/users/(\d+)$#', 'adminDeleteUser'],
             ['PUT', '#^/v1/admin/settings$#', 'adminSettings'],
+            ['GET', '#^/v1/tax-years$#', 'taxYears'],
+            ['GET', '#^/v1/admin/tax-years$#', 'adminTaxYears'],
+            ['PUT', '#^/v1/admin/tax-years/(\d{4})$#', 'adminTaxYearPut'],
+            ['DELETE', '#^/v1/admin/tax-years/(\d{4})$#', 'adminTaxYearDelete'],
             ['GET', '#^/v1/admin/update$#', 'updateStatus'],
             ['POST', '#^/v1/admin/update/check$#', 'updateCheck'],
             ['POST', '#^/v1/admin/update/install$#', 'updateInstall'],
@@ -1066,6 +1070,59 @@ final class App
             $this->putSetting('registration', $b['registration']);
         }
         if (isset($b['files'])) $this->putSetting('files', $b['files'] ? '1' : '0');
+        return ['ok' => true];
+    }
+
+    // ---------- pravidla pro daně podle roků (částky, vzorce, šablony souborů); píše je správce, server jim nerozumí ----------
+
+    /** @return array<int, \stdClass> rok => {data, draft, updated}; objekty zůstanou objekty i prázdné */
+    private function taxYearRows(): array
+    {
+        $out = [];
+        foreach ($this->rows("SELECT key, value FROM server_settings WHERE key LIKE 'taxYear.%' ORDER BY key") as $r) $out[(int)substr($r['key'], 8)] = json_decode($r['value']);
+        return $out;
+    }
+
+    private function taxYears(): array
+    {
+        $this->auth();
+        $out = [];
+        foreach ($this->taxYearRows() as $y => $v) if ($v->data !== null) $out[] = ['year' => $y, 'data' => $v->data];
+        return ['years' => $out];
+    }
+
+    private function adminTaxYears(): array
+    {
+        $this->admin();
+        $out = [];
+        foreach ($this->taxYearRows() as $y => $v) $out[] = ['year' => $y, 'data' => $v->data, 'draft' => $v->draft, 'updated' => $v->updated];
+        return ['years' => $out];
+    }
+
+    private function taxYearKey(string $year): string
+    {
+        if ((int)$year < 2026 || (int)$year > 2100) throw new ApiError(400, 'bad_request', 'rok 2026 až 2100');
+        return "taxYear.$year";
+    }
+
+    private function adminTaxYearPut(string $year): array
+    {
+        $this->admin();
+        $key = $this->taxYearKey($year);
+        $b = json_decode((string)file_get_contents('php://input'));
+        if (!$b instanceof \stdClass || !($b->data ?? null) instanceof \stdClass) throw new ApiError(422, 'bad_request', 'data musí být JSON objekt');
+        $publish = ($b->publish ?? false) === true;
+        $old = json_decode($this->setting($key, '{}'));
+        $value = json_encode(['data' => $publish ? $b->data : ($old->data ?? null), 'draft' => $publish ? null : $b->data, 'updated' => time()], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if (strlen($value) > 2 * 1024 * 1024) throw new ApiError(413, 'too_large', 'pravidla roku jsou moc velká');
+        $this->putSetting($key, $value);
+        return ['ok' => true];
+    }
+
+    private function adminTaxYearDelete(string $year): array
+    {
+        $this->admin();
+        $this->exec('DELETE FROM server_settings WHERE key = ?', [$this->taxYearKey($year)]);
         return ['ok' => true];
     }
 

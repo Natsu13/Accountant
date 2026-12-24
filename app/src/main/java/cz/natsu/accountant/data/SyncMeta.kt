@@ -5,6 +5,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 
 /**
@@ -99,7 +100,7 @@ object SyncMeta {
             arrayOf<Any>(table, "%\"$column\":%")).use { c ->
             buildList {
                 while (c.moveToNext()) runCatching {
-                    Json.parseToJsonElement(c.getString(1)).jsonObject["f"]?.jsonObject?.get(column)?.jsonPrimitive?.longOrNull
+                    Json.parseToJsonElement(c.getString(1)).jsonObject["f"]?.jsonObject?.get(column)?.jsonPrimitive?.let { it.longOrNull ?: it.contentOrNull }
                 }.getOrNull()?.let { add(c.getLong(0) to it) }
             }
         }

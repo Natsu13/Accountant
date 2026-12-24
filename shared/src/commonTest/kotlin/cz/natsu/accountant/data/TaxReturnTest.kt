@@ -108,4 +108,22 @@ class TaxReturnTest {
         val d = TaxReturn.set(TaxReturn.set("", 2026, "dary", "5"), 2026, "obec", "Praha")
         assertEquals("""{"2026.dary":"5","obec":"Praha"}""", d)
     }
+
+    @Test fun healthInsurance() {
+        // zisk 600 000: základ 300 000, pojistné 40 500, nová záloha 3 375 je pod minimem 3 488
+        val t = make(1_500_000, "zp" to "111", "zalohyZp" to "39 672")
+        assertEquals(40_500L, t.healthInsurance); assertEquals(828L, t.healthToPay); assertEquals(3_488L, t.healthAdvance); assertTrue(t.healthProblems.isEmpty())
+        assertTrue("40\u00A0500" in t.healthText())
+        // minimum 12 × 24 483,50 Kč
+        assertEquals(39_664L, make(100_000).healthInsurance)
+        // stát platí 5 měsíců: minimum jen za 7
+        assertEquals(23_137L, make(100_000, "zpMinimum" to "7").healthInsurance)
+        // vedlejší činnost: jen ze zisku a bez záloh
+        val side = make(100_000, "cinnost" to "V", "zam" to "1")
+        assertEquals(2_700L, side.healthInsurance); assertEquals(0L, side.healthAdvance)
+        assertEquals(10_125L, make(3_000_000).healthAdvance) // výdaje procentem jen ze 2 mil.
+        // změna pojišťovny v půlce roku
+        assertEquals(20_250L, make(1_500_000, "zpMesice" to "6").healthInsurance)
+        assertTrue(make(100_000).healthProblems.any { "pojišťovnu" in it }); assertTrue(make(100_000, "zp" to "111", "zpMinimum" to "13").healthProblems.any { "0 až 12" in it })
+    }
 }

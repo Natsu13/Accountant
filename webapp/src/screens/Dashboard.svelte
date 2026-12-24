@@ -3,6 +3,7 @@
   // Režim úprav: přesun tažením za úchyt (nebo šipkami), velikost tažením rohu, nastavení, smazání, přidání.
   import Icon from '../components/Icon.svelte'
   import WidgetTile, { BOARD_KEY, DEFAULT_BOARD, DEFAULT_WIDGETS as DEFAULTS, INVOICE_PRESET, LABEL, TYPE_ICON, WIDGET_TYPES, boardOf } from '../components/WidgetTile.svelte'
+  import TaxDeadlines from '../components/TaxDeadlines.svelte'
   import WidgetConfig from '../components/WidgetConfig.svelte'
   import { app, go } from '../lib/state.svelte'
   import { del, fieldsOf, put } from '../lib/records'
@@ -28,6 +29,10 @@
   })
   let board = $derived(selected && boards.includes(selected) ? selected : boards[0])
   function selectBoard(b: string) { selected = b; localStorage.setItem(BOARD_KEY, b) }
+  // Termíny pro podání daní: na přehledu s nejvíc dlaždicemi faktur, když žádné nejsou, na prvním (TaxDeadlines.onBoard)
+  const invoiceTiles = (b: string) => all.filter((w) => w.type.startsWith('INV_') && boardOf(w) === b).length
+  let taxBoard = $derived(board === boards.reduce((a, b) => (invoiceTiles(b) > invoiceTiles(a) ? b : a)))
+  app.refreshTaxYears()
   let base = $derived(all.filter((w) => boardOf(w) === board))
   const withBoard = (c: Record<string, string>, name: string) => { const x = { ...c }; if (name === DEFAULT_BOARD) delete x.board; else x.board = name; return x }
   let boardDialog = $state<{ old: string; name: string; preset: string } | null>(null)
@@ -196,6 +201,8 @@
   </div>
 {/if}
 {#if editing}<p class="hint small muted"><Icon name="drag" size={16} /> Přesouvej za úchyt (nebo šipkami), velikost měň tažením rohu <Icon name="resize" size={14} />, nastavení ozubeným kolem.</p>{/if}
+
+{#if !editing && taxBoard}<TaxDeadlines />{/if}
 
 <div class="grid" class:editing bind:this={grid} role="list">
   {#each widgets as w (w.uid)}

@@ -135,10 +135,23 @@ Jeden mechanismus pro platby i příjmy, liší se znaménkem. Každý plánovan
 - **Přijaté doklady a odpočet DPH** (23. 12. 2026): tabulka `received_docs` (DB 39), logika `ReceivedDocs` ve sdíleném modulu, obrazovky `ReceivedDocScreens.kt`, web
   `ReceivedDocs.svelte`. Částky vždy v Kč podle sazeb 21 / 12 / bez daně. Druh: běžný (B.2 nad 10 000 Kč s českým DIČ, jinak B.3), přenesená daň (B.1), z EU a ciziny (A.2),
   bez odpočtu. Období DPH podle `claimDate`, jinak DUZP; výdaj podle dne úhrady, u plátce bez DPH. `transactionId` = platba, ta se do výdajů podruhé nepočítá.
-  `percent` krátí odpočet i výdaj. Import přes `InvoiceImport.parse`. Neumí krácený odpočet (koeficient), dovoz zboží a XML pro DPH.
+  `percent` krátí odpočet i výdaj. Import přes `InvoiceImport.parse`. `vatCode` (DB 40) = předmět plnění u přenesené daně, u ciziny Z zboží z EU, D dovoz, prázdné služba. Neumí krácený odpočet (koeficient).
+- **Termíny pro podání** (24. 12. 2026): `TaxDeadlines` ve sdíleném modulu, karta `TaxDeadlinesCard.kt` / `TaxDeadlines.svelte` nad dlaždicemi přehledu s nejvíc dlaždicemi faktur (když žádné nejsou, prvního)
+  a v Přiznání a pojištění. Elektronické podání: přiznání 1. 5., ČSSZ 1. 6., pojišťovna měsíc po posunutém termínu přiznání, vždy na nejbližší pracovní den. Jiné datum = `deadlines` v pravidlech roku.
+  Ukazuje se od 1. 1., dokud není všechno podané nebo skryté; stav je v `taxData` („2026.podano.dpf“, „2026.terminySkryt“). Termín přes daňového poradce neřeší.
+- **Daňové roky ze serveru** (24. 12. 2026): výpočet i soubory XML řídí pravidla roku `TaxYear`; co v nich chybí, bere se ze zabudovaných `TaxRules` (2026). Vzorce `TaxFormula`, šablony
+  `TaxTemplate` (`{vzorec}`, `{!vzorec}`, `pokud`, `pro`), výběr roku `TaxYears`, náhled a kontrola pro editor `TaxPreview`. Server: `GET /v1/tax-years` (přihlášení, jen zveřejněné),
+  `GET/PUT/DELETE /v1/admin/tax-years[/{rok}]` (`publish: false` = jen rozepsané), uložené v `server_settings` jako `taxYear.<rok>`, stejně v Pythonu i PHP. Editor `TaxYears.svelte`
+  (údaje jdou přetáhnout, porovnání se schématem XSD v `taxSchema.ts`), web je drží v localStorage, aplikace v `tax_years.json` (`TaxYearsStore`). Bez serveru platí jen zabudovaný rok 2026.
+  Aktualizaci aplikace pořád potřebuje změna sazeb DPH 21 a 12 % (jsou ve sloupcích dokladů) a údaj, který aplikace nezná a nejde doplnit vlastním polem.
+- **Soubory XML pro DPH** (24. 12. 2026): `VatReturn` ve sdíleném modulu, DPHDP3 a DPHKH1 (verze 03.01) z čísel `TaxReport`, jméno a úřad z `taxData`; zobrazení pod DPH v `TaxScreen.kt`
+  a `Taxes.svelte` (`TaxFields`, `TaxFile`). U faktury s 0 % vybírá uživatel řádek přiznání, uloží se do `taxData` jako „RRRR.dph.číslo“ a „RRRR.dphkod.číslo“. Jen řádná podání fyzické osoby
+  (plátce, identifikovaná osoba bez kontrolního hlášení). Ř. 40–44 krátí `percent`. Osvobozené plnění bez nároku soubor zablokuje. Číselníky: `https://adisspr.mfcr.cz/dpr/epo_ciselnik?C=k_pred_pl`.
+- **Zdravotní pojišťovna** (24. 12. 2026): `TaxReturn.healthSection()`, rok 2026: 13,5 % z vyššího z poloviny zisku a poloviny průměrné mzdy krát měsíce s minimem. Společné XML pojišťovny nemají,
+  proto jen textový podklad. Bez povinného minima je nová záloha 0 (změna od 1. 1. 2026).
 - **Přiznání k dani a přehled pro ČSSZ** (23. 12. 2026): `TaxReturn` ve sdíleném modulu (formulář, výpočet, kontroly i oba soubory XML), úřady v `TaxOffices`,
   obrazovka `TaxReturnScreen.kt`, web `TaxReturn.svelte` (oba jen vykreslí `form()`). Vyplněné údaje jsou v `InvoiceSupplier.taxData` (JSON, DB 38), roční klíče mají
-  předponu roku („2026.dary“). Sazby, limity a formáty jsou jen pro rok 2026 (`TaxReturn.YEAR`): DPFDP7 01.01 z EPO a OSVC2026 z ČSSZ. EPO zatím bere jen roky 2024 a 2025.
+  předponu roku („2026.dary“). Zabudované sazby, limity a formáty jsou pro rok 2026, další roky viz Daňové roky: DPFDP7 01.01 z EPO a OSVC2026 z ČSSZ. EPO zatím bere jen roky 2024 a 2025.
   Popis DPFDP7 v PDF číst přes `pdftotext -table`, běžný režim prohazuje čísla řádků.
 - **Daně a DPH** (23. 12. 2026): `TaxReport` ve sdíleném modulu, obrazovka `TaxScreen.kt`, web `Taxes.svelte`; nastavení u dodavatele `taxExpenses`
   (80/60/40/30 = paušál, 0 = skutečné, -1 = paušální daň), `vatMonths` (1/3), `taxTag` (DB 37). Příjem = uhrazené faktury bez DPH podle data úhrady + příjmy

@@ -110,6 +110,11 @@ class WarrantyMigration : androidx.room.migration.AutoMigrationSpec {
     override fun onPostMigrate(db: SupportSQLiteDatabase) = SyncMeta.fillFromBase(db, "transaction_items", "warrantyMonths")
 }
 
+/** Totéž pro druh nákupu a předmět plnění u přijatých dokladů. */
+class VatCodeMigration : androidx.room.migration.AutoMigrationSpec {
+    override fun onPostMigrate(db: SupportSQLiteDatabase) = SyncMeta.fillFromBase(db, "received_docs", "vatCode")
+}
+
 @Database(
     entities = [
         AccountType::class, Account::class, Transaction::class, TransactionItem::class, Category::class,
@@ -117,7 +122,7 @@ class WarrantyMigration : androidx.room.migration.AutoMigrationSpec {
         PlannedPayment::class, PlannedSubItem::class, PlannedException::class, PlannedPriceChange::class, cz.natsu.accountant.rates.RatePoint::class, Note::class, DashboardWidget::class, Goal::class, Trip::class,
         InvoiceSupplier::class, InvoiceSeries::class, InvoiceClient::class, Invoice::class, InvoiceItem::class, ReceivedDoc::class,
     ],
-    version = 39,
+    version = 40,
     autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5),
         AutoMigration(from = 5, to = 6),
@@ -153,6 +158,7 @@ class WarrantyMigration : androidx.room.migration.AutoMigrationSpec {
         AutoMigration(from = 36, to = 37), // InvoiceSupplier.taxExpenses/vatMonths/taxTag (podklad pro daně)
         AutoMigration(from = 37, to = 38), // InvoiceSupplier.taxData (přiznání a přehled pro ČSSZ)
         AutoMigration(from = 38, to = 39), // přijaté doklady
+        AutoMigration(from = 39, to = 40, spec = VatCodeMigration::class), // ReceivedDoc.vatCode (soubory pro DPH)
     ],
 )
 @TypeConverters(Converters::class)

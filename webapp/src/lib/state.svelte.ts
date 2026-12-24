@@ -33,6 +33,7 @@ class AppState {
     const sync = () => { if (this.vault === v) v.sync().then(() => this.checkAuth()) }
     sync()
     this.refreshRates()
+    this.refreshTaxYears()
     this.refreshServer()
     this.lastActive = Date.now()
     clearInterval(this.timer)
@@ -99,6 +100,18 @@ class AppState {
       this.ratesAt = Date.now(); localStorage.setItem('cnbRatesAt', String(this.ratesAt))
       return true
     } catch (e) { console.warn(e); return false }
+  }
+
+  /** Pravidla pro daně ze serveru (JSON pro TaxYears); poslední stažená platí i bez připojení. */
+  taxYears = $state(localStorage.getItem('taxYears') ?? '')
+  private taxYearsAt = 0
+  async refreshTaxYears(force = false) {
+    if (!this.session || (!force && Date.now() - this.taxYearsAt < 3600_000)) return
+    try {
+      const t = await this.session.api.taxYears()
+      this.taxYearsAt = Date.now()
+      if (t !== this.taxYears) { this.taxYears = t; localStorage.setItem('taxYears', t) }
+    } catch (e) { console.warn(e) } // starší server je neumí, platí zabudovaná
   }
 
   async logout() {

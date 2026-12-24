@@ -97,9 +97,9 @@ API jiných bank až na konci.
   skutečné výdaje, paušální daň, měsíc / čtvrtletí, štítek pro podnikání); příjmy a výdaje za rok, obrat k limitu, DPH na výstupu, rozpis A.4 / A.5.
 - ~~**Import a hromadný export faktur**~~ – hotovo (Fakturoid XML, ISDOC, Peppol UBL → aplikace; PDF, Excel, CSV, ISDOC, Pohoda ven). Další formáty podle potřeby: Money S3, Abra Flexi.
 - ~~**Soubory pro daň z příjmů a ČSSZ**~~ – hotovo pro rok 2026 (`TaxReturn.kt`, Daně → Přiznání a přehled pro ČSSZ).
-  Zbývá: přehled pro zdravotní pojišťovnu, měsíce s nemocenskou, pracující důchodce, nájem a kapitálové příjmy; každý rok nové sazby a schémata.
+  Zdravotní pojišťovna: výpočet a podklad k opsání hotový. Zbývá: měsíce s nemocenskou, pracující důchodce, nájem a kapitálové příjmy; každý rok nové sazby a schémata.
 - ~~**Přijaté doklady a odpočet DPH**~~ – hotovo (`ReceivedDocs.kt`, Daně → Přijaté doklady).
-- **Soubory XML pro DPH:** přiznání (DPHDP3) a kontrolní hlášení (DPHKH1) pro EPO; hlášení má od 1. 1. 2027 nové příznaky v A.4 a B.2.
+- ~~**Soubory XML pro DPH**~~ – hotovo (`VatReturn.kt`, Daně a DPH). Zbývá: souhrnné hlášení, dodatečná podání, krácený odpočet, opravy nedobytných pohledávek (od 2027 nové příznaky v A.4 a B.2).
 - **Sdílený rozpočet domácnosti:** sdílení vybraných účtů a plánů s dalším uživatelem na stejném serveru
   (server už umí víc uživatelů; chybí sdílený trezor a práva).
 - ~~**Scénáře výhledu**~~ – hotovo (`Scenario.kt`, karta „Co když“ ve Výhledu, i na webu): nový výdaj nebo příjem, vynechaný plán v období,

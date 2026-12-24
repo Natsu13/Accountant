@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
@@ -26,9 +27,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,13 +49,19 @@ import cz.natsu.accountant.data.InvoiceParty
 import cz.natsu.accountant.data.InvoiceSupplier
 import cz.natsu.accountant.data.TaxExpenses
 import cz.natsu.accountant.data.TaxReport
+import cz.natsu.accountant.data.TaxReturn
+import cz.natsu.accountant.data.TaxYears
+import cz.natsu.accountant.data.VatReturn
 import cz.natsu.accountant.ui.AppScaffold
 import cz.natsu.accountant.ui.Dropdown
 import cz.natsu.accountant.ui.Loading
+import cz.natsu.accountant.ui.LocalContainer
 import cz.natsu.accountant.ui.Routes
 import cz.natsu.accountant.ui.rememberFinance
 import cz.natsu.accountant.ui.rememberRates
 import cz.natsu.accountant.ui.rememberSettings
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 /** Podklad pro daně: příjmy a výdaje za rok, DPH na výstupu a rozpis pro kontrolní hlášení ([TaxReport]). */
@@ -61,7 +72,10 @@ fun TaxScreen(nav: NavController) {
     val s = rememberSettings()
     val rates = rememberRates() ?: NoRates
     val context = LocalContext.current
+    val dao = LocalContainer.current.db.invoices()
+    val scope = rememberCoroutineScope()
     val today = remember { LocalDate.now() }
+    val rules = rememberTaxYears()
     var year by rememberSaveable { mutableStateOf(today.year) }
     var chosen by rememberSaveable { mutableStateOf<Int?>(null) }
     var supplierId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -74,6 +88,17 @@ fun TaxScreen(nav: NavController) {
     val period = report?.let { (chosen ?: it.periodOf(today.toEpochDay())).coerceIn(0, it.periods - 1) } ?: 0
     val income = remember(report, year) { report?.incomeSections(year).orEmpty() }
     val vat = remember(report, year, period) { report?.vatSections(year, period).orEmpty() }
+
+    // Rozepsané volby u faktur bez daně, než se uloží a vrátí z databáze
+    var data by remember(supplier?.id, supplier?.taxData) { mutableStateOf(supplier?.taxData.orEmpty()) }
+    val files = remember(report, data, year, period, rules) { if (report == null || supplier == null) null else VatReturn(supplier, report, data, year, period, rules.of(year)) }
+    var message by remember(year, period, supplier?.id) { mutableStateOf<String?>(null) }
+    fun set(key: String, value: String) {
+        val id = supplier?.id ?: return
+        val next = TaxReturn.set(data, year, key, value)
+        data = next; message = null
+        scope.launch(NonCancellable) { dao.setTaxData(id, next) }
+    }
 
     AppScaffold(title = "Daně a DPH", onBack = { nav.popBackStack() }, actions = {
         if (report != null) IconButton(onClick = {
@@ -104,7 +129,7 @@ fun TaxScreen(nav: NavController) {
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ActionButton(Icons.Default.Receipt, "Přijaté doklady", Modifier.weight(1f)) { nav.navigate(Routes.RECEIVED) }
-                    ActionButton(Icons.Default.Description, "Přiznání a ČSSZ", Modifier.weight(1f), primary = false) { nav.navigate(Routes.TAX_RETURN) }
+                    ActionButton(Icons.Default.Description, "Přiznání a pojištění", Modifier.weight(1f), primary = false) { nav.navigate(Routes.TAX_RETURN) }
                 }
             }
             items(income) { TaxSection(it, nav) }
@@ -112,7 +137,41 @@ fun TaxScreen(nav: NavController) {
                 Dropdown("Období DPH", (0 until report.periods).toList(), period, { report.periodLabel(year, it) }, { chosen = it }, Modifier.fillMaxWidth())
             }
             items(vat) { TaxSection(it, nav) }
+            if (files?.needed == true) item { VatFiles(files, nav, message, { message = it }) { k, v -> set(k, v) } }
         }
+    }
+}
+
+/** Pravidla pro daně; při otevření obrazovky se zkusí stáhnout nová. */
+@Composable
+internal fun rememberTaxYears(): TaxYears {
+    val store = LocalContainer.current.taxYears
+    LaunchedEffect(store) { store.refresh() }
+    return store.years.collectAsState().value
+}
+
+/** Přiznání k DPH a kontrolní hlášení za vybrané období ([VatReturn]). */
+@Composable
+private fun VatFiles(f: VatReturn, nav: NavController, message: String?, done: (String) -> Unit, set: (String, String) -> Unit) {
+    var control by rememberSaveable { mutableStateOf(false) }
+    val save = rememberFileSaver("text/xml", done) { LocalDate.now().toEpochDay().let { if (control) f.controlXml(it) else f.xml(it) } }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val fields = f.fields()
+        if (fields.isNotEmpty()) Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(f.fieldsTitle, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                fields.forEach { x -> key(x.key) { TaxField(x, f[x.key]) { set(x.key, it) } } }
+            }
+        }
+        TaxSection(f.section(), nav)
+        Problems(f.problems)
+        ActionButton(Icons.Default.FileDownload, "Přiznání k DPH", Modifier.fillMaxWidth(), enabled = f.problems.isEmpty()) { control = false; save(f.fileName) }
+        if (f.hasControl) {
+            TaxSection(f.controlSection(), nav)
+            Problems(f.controlProblems - f.problems.toSet())
+            ActionButton(Icons.Default.FileDownload, "Kontrolní hlášení", Modifier.fillMaxWidth(), enabled = f.controlProblems.isEmpty()) { control = true; save(f.controlFileName) }
+        }
+        message?.let { Text(it) }
     }
 }
 

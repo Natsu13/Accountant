@@ -60,7 +60,12 @@ export class Api {
   revokeSession = (id: number) => this.call('DELETE', `/v1/account/sessions/${id}`)
   logins = () => this.call('GET', '/v1/account/logins')
   changePassword = (body: Json) => this.call('PUT', '/v1/account/password', body)
+  /** Zveřejněná pravidla pro daně podle roků (TaxYears), text tak, jak přišel. */
+  taxYears = () => this.getText('/v1/tax-years')
   // administrace serveru (jen admin)
+  adminTaxYears = () => this.call('GET', '/v1/admin/tax-years')
+  adminTaxYearPut = (year: number, data: Json, publish: boolean) => this.call('PUT', `/v1/admin/tax-years/${year}`, { data, publish })
+  adminTaxYearDelete = (year: number) => this.call('DELETE', `/v1/admin/tax-years/${year}`)
   adminOverview = () => this.call('GET', '/v1/admin/overview')
   adminUsers = () => this.call('GET', '/v1/admin/users')
   adminUser = (id: number, body: Json) => this.call('PUT', `/v1/admin/users/${id}`, body)

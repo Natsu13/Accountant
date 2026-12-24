@@ -311,6 +311,30 @@ def test_admin(tmp_path):
     assert any(l["kind"] == "register" for l in c.get("/v1/admin/logins", headers=h(ta)).json()["logins"])
 
 
+def test_tax_years(tmp_path):
+    cfg, c = make(tmp_path, mode="multi", registration="open")
+    ta, tb = (register(c, Acct(e))["accessToken"] for e in ("admin@example.cz", "user@example.cz"))
+    url, data = "/v1/admin/tax-years", {"formulas": {"mzda": "51663"}, "templates": {}, "extras": []}
+    assert c.get("/v1/tax-years").status_code == 401
+    assert c.put(f"{url}/2027", headers=h(tb), json={"data": data}).status_code == 403
+    assert c.get(url, headers=h(tb)).status_code == 403
+    assert c.put(f"{url}/2025", headers=h(ta), json={"data": data}).status_code == 400
+    assert c.put(f"{url}/2027", headers=h(ta), json={"data": "x"}).status_code == 422
+    # rozepsané vidí jen správce
+    assert c.put(f"{url}/2027", headers=h(ta), json={"data": data}).status_code == 200
+    assert c.get("/v1/tax-years", headers=h(tb)).json() == {"years": []}
+    y = c.get(url, headers=h(ta)).json()["years"][0]
+    assert y["year"] == 2027 and y["data"] is None and y["draft"] == data
+    # zveřejněné všichni, prázdné objekty zůstanou objekty; další rozepsaná změna zveřejněné nemění
+    assert c.put(f"{url}/2027", headers=h(ta), json={"data": data, "publish": True}).status_code == 200
+    assert c.get("/v1/tax-years", headers=h(tb)).json() == {"years": [{"year": 2027, "data": data}]}
+    assert c.put(f"{url}/2027", headers=h(ta), json={"data": {"note": "ž"}}).status_code == 200
+    assert c.get("/v1/tax-years", headers=h(tb)).json()["years"][0]["data"] == data
+    assert c.get(url, headers=h(ta)).json()["years"][0]["draft"] == {"note": "ž"}
+    assert c.delete(f"{url}/2027", headers=h(ta)).status_code == 200
+    assert c.get("/v1/tax-years", headers=h(tb)).json() == {"years": []}
+
+
 def test_first_user_becomes_admin_on_old_db(tmp_path):
     cfg, c = make(tmp_path, mode="multi", registration="open")
     register(c, Acct("a@example.cz"))

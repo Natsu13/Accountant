@@ -46,7 +46,7 @@
 </script>
 
 {#if loaded}
-  <div class="opt">
+  <div class="setrow">
     <div class="about"><b>Token pro nasazení</b><span>Pro nahrávání nových verzí skriptem. K uživatelům ani datům se nedostane.</span></div>
     <div class="ctl">
       {#if line}
