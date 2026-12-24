@@ -88,10 +88,12 @@
   }
 </script>
 
-<section class="col narrow">
+<section class="col">
   <h1>Nastavení</h1>
   <p class="muted small">Tato nastavení jsou společná pro web i aplikaci a synchronizují se.</p>
 
+  <div class="flow">
+  <div class="card col part">
   <div class="section-title">Vzhled</div>
   <div class="field" id="set-barva"><span>Barva (ikona aplikace v telefonu a barvy webu)</span>
     <div class="icons">
@@ -113,11 +115,15 @@
   </div>
   <div id="set-menu"><button class="btn" onclick={() => (navUi.editing = true)}><Icon name="tune" />Upravit menu</button></div>
 
+  </div>
+  <div class="card col part">
   <div class="section-title">Peníze</div>
   <div id="set-mena"><Pick label="Výchozí měna" value={s.defaultCurrency} onchange={(v) => setSetting('defaultCurrency', v)} options={currencies.map((c) => ({ value: c, label: `${c} (${symbol(c)})` }))} /></div>
   <div id="set-oddelovac"><Pick label="Desetinný oddělovač" value={s.raw.decimalMode ?? 'SYSTEM'} onchange={(v) => setSetting('decimalMode', v)}
     options={[{ value: 'SYSTEM', label: 'Podle systému' }, { value: 'COMMA', label: 'Čárka (12,50)' }, { value: 'DOT', label: 'Tečka (12.50)' }]} /></div>
 
+  </div>
+  <div class="card col part">
   <div id="set-kurzy" class="section-title">Kurzy</div>
   <div><button class="btn" onclick={() => go('/kurzy')}><Icon name="showChart" />Kurzovní lístek a vývoj kurzů</button></div>
   <label class="switch"><input type="checkbox" checked={s.ratesPer100} onchange={(e) => setSetting('ratesPer100', String(e.currentTarget.checked))} />
@@ -125,15 +131,21 @@
   <label class="switch"><input type="checkbox" checked={s.raw.autoRates === 'true'} onchange={(e) => setSetting('autoRates', String(e.currentTarget.checked))} />
     Aktualizovat kurzy automaticky (v aplikaci)</label>
 
+  </div>
+  <div class="card col part">
   <div id="set-rozpocet" class="section-title">Rozpočty</div>
   <label class="field"><span>Rozpočtový měsíc začíná dnem</span>
     <Pick value={String(s.budgetStartDay)} onchange={(v) => setSetting('budgetStartDay', v)} options={Array.from({ length: 28 }, (_, i) => ({ value: String(i + 1), label: `${i + 1}.` }))} />
     <span class="hint">Např. 15, když ti 15. chodí výplata: rozpočet pak běží od 15. do 14. dalšího měsíce.</span></label>
 
+  </div>
+  <div class="card col part">
   <div id="set-upozorneni" class="section-title">Plánované pohyby</div>
   <label class="field"><span>Upozornit dní předem (výchozí)</span>
     <input class="input" inputmode="numeric" value={String(s.reminderDays)} onchange={(e) => { const n = parseInt(e.currentTarget.value); if (n >= 0) setSetting('reminderDays', String(n)) }} /></label>
 
+  </div>
+  <div class="card col part">
   <div id="set-kalendar" class="section-title">Barvy kalendáře – součet účtů</div>
   <AmountField bind:value={red} currency={s.defaultCurrency} label="Červená pod" hint="Prázdné = bez barev součtu" />
   <AmountField bind:value={green} currency={s.defaultCurrency} label="Zelená nad" hint="Mezi hranicemi přechod do oranžové" />
@@ -144,27 +156,37 @@
     V kalendáři ukazovat i optimistický zůstatek (v závorce)</label>
 
 
+  </div>
   {#if app.isAdmin}
+  <div class="card col part">
     <div class="section-title">Server</div>
     <div class="row wrap"><button class="btn" onclick={() => go('/sprava')}><Icon name="settings" />Správa serveru</button>
       <button class="btn" onclick={() => go('/sprava/uzivatele')}><Icon name="people" />Uživatelé a místo</button></div>
     <p class="muted small">Jsi správce serveru: oznámení pro uživatele, registrace, kvóty, pozvánky.</p>
+  </div>
   {/if}
+  <div class="card col part">
   <div class="section-title">Synchronizace</div>
   <div class="row wrap"><button class="btn" onclick={() => go('/synchronizace')}><Icon name="sync" />Stav a zařízení</button>
     <button class="btn" onclick={() => go('/synchronizace/zabezpeceni')}><Icon name="lock" />Zabezpečení a změna hesla</button></div>
 
+  </div>
+  <div class="card col part">
   <div id="set-zamek" class="section-title">Tento prohlížeč</div>
   <label class="field"><span>Zamknout po nečinnosti</span>
     <Pick value={lockMinutes} onchange={(v) => (lockMinutes = v)} options={[{ value: '0', label: 'Nikdy' }, ...[1, 5, 15, 30, 60].map((m) => ({ value: String(m), label: `${m} min` }))]} />
     <span class="hint">Zamčený web zapomene klíč i data v paměti, odemkne se heslem. Platí jen pro tenhle prohlížeč.</span></label>
 
+  </div>
+  <div class="card col part">
   <div id="set-export" class="section-title">Export zálohy</div>
   <p class="muted small">ZIP se všemi daty a přílohami, stejný jako z aplikace – jde obnovit v telefonu (Více → Export a import) i tady na webu. Soubor není šifrovaný, ulož ho bezpečně.</p>
   <div class="row wrap"><button class="btn" disabled={!!exporting} onclick={runExport}><Icon name="download" />{exporting ?? 'Stáhnout zálohu'}</button>
     {#if exported}<span class="small inc">{exported}</span>{/if}</div>
   {#if exportErr}<p class="err">{exportErr}</p>{/if}
 
+  </div>
+  <div class="card col part">
   <div id="set-import" class="section-title">Import zálohy z aplikace</div>
   <p class="muted small">ZIP z aplikace (Více → Export a import), nebo starší JSON. <b>Nahradí všechna data</b> – na webu i v telefonu po synchronizaci.</p>
   <DropZone accept=".zip,.json" label="Vybrat soubor zálohy" hint="ZIP nebo JSON" busy={!!importing} onfiles={([f]) => pick(f)} />
@@ -179,6 +201,8 @@
   {/if}
   {#if importErr}<p class="err">{importErr}</p>{/if}
   {#if imported}<p class="inc">{imported}</p>{/if}
+  </div>
+  </div>
 </section>
 
 <style>
@@ -190,4 +214,5 @@
   .appicon:hover { transform: scale(1.08); }
   .appicon.on { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--text); }
   .seg button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-  .narrow { max-width: 640px; } .imp { padding: 12px; gap: 6px; }</style>
+  .flow { --min: 420px; } .part > .section-title { padding: 0; font-size: .95rem; }
+  .imp { padding: 12px; gap: 6px; }</style>

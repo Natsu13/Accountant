@@ -104,7 +104,7 @@
   <label class="field"><span>{label}</span><input class="input" inputmode="decimal" autocomplete="off" value={texts[k]} oninput={(e) => on(e.currentTarget.value)} /></label>
 {/snippet}
 
-<section class="col page">
+<section class="col page" class:form={sel && check}>
   {#if sel && check}
     <div class="row"><button class="icon-btn" aria-label="Zpět" onclick={() => go('/prijate')}><Icon name="back" /></button><h1 class="grow">{sel === 'novy' ? 'Nový doklad' : 'Přijatý doklad'}</h1></div>
     {@render text('Dodavatel', 'partner')}
@@ -167,7 +167,11 @@
 </section>
 
 <style>
-  .page { max-width: 720px; gap: 14px; }
+  .page { gap: 14px; }
+  .form { max-width: 1200px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); align-items: start; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; align-items: start; }
+  .form > * { min-width: 0; }
+  .form > .row, .form > b, .form > .muted, .form > .warn, .form > .err { grid-column: 1 / -1; }
   .rows { padding: 10px 14px; gap: 10px; }
   .c { display: flex; flex-direction: column; min-width: 0; text-align: left; }
   .err { color: var(--error); }

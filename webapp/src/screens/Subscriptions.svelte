@@ -24,7 +24,7 @@
   const per = (n: number) => (n >= 52 ? 'týdně' : n >= 12 ? 'měsíčně' : n >= 4 ? 'čtvrtletně' : n >= 2 ? 'pololetně' : 'ročně')
 </script>
 
-<section class="col sub">
+<section class="cards sub">
   <div class="row"><h1 class="grow">Předplatné</h1><button class="btn" onclick={() => go('/plany')}><Icon name="back" />Plány</button></div>
   {#if !rows.length}
     <p class="muted">Žádné opakované výdaje. Předplatné je každý aktivní opakovaný plán výdaje.</p>
@@ -61,7 +61,7 @@
 </section>
 
 <style>
-  .sub { max-width: 900px; }
+  .sub { --min: 380px; }
   .box { padding: 14px; gap: 4px; }
   .big { font-size: 1.8rem; }
   .it { text-align: left; width: 100%; }

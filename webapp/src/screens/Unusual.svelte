@@ -16,7 +16,7 @@
   const ICONS = { PRICE: 'chart', DUPLICATE: 'copy', CATEGORY: 'pie' } as const
 </script>
 
-<section class="col un">
+<section class="cards un">
   <h1>Neobvyklé platby</h1>
   {#if !list.length}<p class="muted">Nic neobvyklého. Hlídá se zdražení pravidelných plateb, stejná platba dvakrát a útrata v kategorii výrazně nad průměrem.</p>{/if}
   {#each list as a (a.key)}
@@ -46,7 +46,7 @@
 </section>
 
 <style>
-  .un { max-width: 720px; }
+  .un { --min: 420px; }
   .box { padding: 14px; gap: 6px; }
   .off { opacity: .6; }
   .top { gap: 12px; align-items: flex-start; }

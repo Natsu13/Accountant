@@ -44,7 +44,7 @@
   </button>
 {/snippet}
 
-<section class="col narrow">
+<section class="col">
   <h1>Rozpočty</h1>
   <div class="row">
     <button class="icon-btn" aria-label="Předchozí měsíc" onclick={() => shift(-1)}><Icon name="left" /></button>
@@ -53,21 +53,26 @@
   </div>
   {#if total}{@render row('Celkem', null, total, null)}<hr />{/if}
   {#if !list.length}<p class="muted">Zatím nemáš žádný rozpočet. Klikni na kategorii níže a nastav jí měsíční limit.</p>{/if}
+  <div class="cards">
   {#each list as b (b.categoryUid)}
     {@const c = fin.categoryById.get(b.categoryUid)}
     {@render row(c?.name ?? '?', c?.color ?? 0, b, b.categoryUid)}
   {/each}
+  </div>
   {#if without.length}
     <div class="section-title">Bez rozpočtu</div>
+    <div class="cards">
     {#each without as c (c.uid)}
       <button class="list-row" onclick={() => go('/kategorie/' + c.uid)}><span class="dot" style:background={css(c.color)}></span>
         <span class="grow ell">{c.name}</span><span class="muted small">nastavit limit</span></button>
     {/each}
+    </div>
   {/if}
 </section>
 
 <style>
-  .narrow { max-width: 720px; }
+  .cards { --min: 380px; gap: 4px 14px; }
+  .cards > :global(*) { grid-column: auto; }
   .center { text-align: center; }
   .brow { flex-direction: column; align-items: stretch; gap: 4px; }
   .bar { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }

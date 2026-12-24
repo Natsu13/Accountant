@@ -72,7 +72,7 @@
 <div class="col page">
   <div class="row wrap">
     <h1 class="grow">Synchronizace</h1>
-    <div class="seg">
+    <div class="seg views">
       <button class:on={tab === 'status'} onclick={() => go('/synchronizace')}><Icon name="sync" size={16} />Stav</button>
       <button class:on={tab === 'security'} onclick={() => go('/synchronizace/zabezpeceni')}><Icon name="lock" size={16} />Zabezpečení</button>
     </div>
@@ -194,8 +194,9 @@
 </div>
 
 <style>
-  .page { max-width: 1000px; gap: 14px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; align-items: start; }
+  .page { max-width: 1400px; gap: 14px; }
+  .views button { flex: 1 0 auto; white-space: nowrap; padding: 8px 14px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 14px; align-items: start; }
   .info { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--outline); }
   .info:last-of-type { border-bottom: 0; }
   .info span { color: var(--muted); }

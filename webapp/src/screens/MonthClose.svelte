@@ -87,6 +87,8 @@
     <div class="muted small">{closed ? 'Měsíc je uzavřený' : running ? 'Období ještě běží, uzavřít půjde až po jeho konci' : `Hotovo ${done} ze 3 kontrol`}</div>
   </div>
 
+  <div class="duo">
+  <div class="col">
   {@render step('Pohyby bez kategorie', !uncategorized.length, uncategorized.length ? `Zbývá ${uncategorized.length} – vyber kategorii nebo potvrď návrh` : 'Všechny pohyby mají kategorii')}
   {#if suggested.length > 1}
     <div><button class="btn" onclick={() => setCategories(suggested.map((u) => ({ uid: u.t.uid, cat: u.suggest! })))}><Icon name="autoFix" />Doplnit navržené ({suggested.length})</button></div>
@@ -136,6 +138,7 @@
     {/each}
   {/if}
 
+  </div>
   <div class="card col sum">
     <b>Shrnutí měsíce</b>
     <div class="row"><span class="grow">Příjmy</span><span class="num">{money(data.income)}</span></div>
@@ -148,10 +151,10 @@
       {:else}<button class="btn primary" disabled={running} onclick={() => setClosed(true)}><Icon name="check" />{done === 3 ? 'Uzavřít' : 'Uzavřít i tak'}</button>{/if}
     </div>
   </div>
+  </div>
 </section>
 
 <style>
-  .mc { max-width: 720px; }
   .head { display: flex; flex-direction: column; gap: 10px; padding: 12px; text-align: center; }
   .bar { height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
   .bar.full div { background: var(--income); }

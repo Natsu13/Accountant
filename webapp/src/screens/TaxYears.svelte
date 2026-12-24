@@ -357,5 +357,5 @@
     .def { grid-template-columns: minmax(0, 1fr) auto; }
     .def .edit { grid-column: 1 / -1; grid-row: 2; }
   }
-  @container (max-width: 480px) { .who button { padding: 8px 7px; font-size: .8rem; } .tabs2 { border-radius: 12px; } .tabs2 button { padding: 8px 4px; font-size: .8rem; white-space: normal; } }
+  @container (max-width: 480px) { .who button { padding: 8px 5px; font-size: .78rem; } .who button { flex-shrink: 1; } .tabs2 { border-radius: 12px; } .tabs2 button { padding: 8px 4px; font-size: .8rem; white-space: normal; } }
 </style>

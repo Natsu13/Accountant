@@ -50,8 +50,8 @@
   </div>
 {/snippet}
 
-<section class="col tax">
-  <div class="row wrap"><h1 class="grow">Daně a DPH</h1>
+<section class="cards">
+  <div class="row wrap"><h1 class="grow nowrap">Daně a DPH</h1>
     {#if r}<button class="btn primary" onclick={() => go('/prijate')}><Icon name="file" />Přijaté doklady</button>
       <button class="btn" onclick={() => go('/priznani')}><Icon name="file" />Přiznání a pojištění</button>
       <button class="btn" onclick={download}><Icon name="download" />Stáhnout</button>{/if}
@@ -73,7 +73,6 @@
 </section>
 
 <style>
-  .tax { max-width: 720px; }
   .box { padding: 14px; gap: 8px; }
   .box h3 { margin: 0; color: var(--primary); }
   .col0 { display: flex; flex-direction: column; min-width: 0; }

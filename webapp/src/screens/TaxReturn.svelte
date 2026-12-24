@@ -25,7 +25,7 @@
   }
 </script>
 
-<section class="col page">
+<section class="cards">
   <div class="row"><button class="icon-btn" aria-label="Zpět" onclick={() => go('/dane')}><Icon name="back" /></button><h1 class="grow">Přiznání a pojištění {r?.year ?? ''}</h1></div>
   {#if !r}
     <p class="muted">Nejdřív vyplň svoje údaje v nastavení fakturace.</p>
@@ -33,7 +33,8 @@
     {#if r.suppliers.length > 1}<Pick label="Dodavatel" options={r.suppliers} value={r.supplier} onchange={(v) => (supplier = v)} />{/if}
     {#if r.years.length > 1}<Pick label="Rok" options={r.years.map((y) => ({ value: y, label: String(y) }))} value={r.year} onchange={(v) => (year = v)} />{/if}
     <p class="muted">Vyplň, co se tě týká. Změny se ukládají samy, nic se nikam neodesílá.</p>
-    <TaxDeadlines supplier={r.supplier} year={r.year} />
+    <div><TaxDeadlines supplier={r.supplier} year={r.year} /></div>
+    <div class="flow">
     {#each r.form as g (g.title)}
       <div class="card col box">
         <h3>{g.title}</h3>
@@ -42,11 +43,11 @@
       </div>
     {/each}
     {#each r.sections as x, i (x.file)}<TaxFile {x} content={() => model.taxReturnFile(r!.supplier, r!.year, i, isoDay(today()), rates, comma, app.taxYears)} />{/each}
+    </div>
   {/if}
 </section>
 
 <style>
-  .page { max-width: 720px; gap: 14px; }
   .box { padding: 14px; gap: 10px; }
   .box h3 { margin: 0; color: var(--primary); }
 </style>

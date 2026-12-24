@@ -76,7 +76,7 @@
 </section>
 
 <style>
-  .page { max-width: 720px; gap: 14px; }
+  .page { max-width: 1000px; gap: 14px; }
   .rows { padding: 6px 14px; gap: 0; }
   .r { padding: 10px 0; gap: 12px; cursor: pointer; }
   .r + .r { border-top: 1px solid var(--outline); }

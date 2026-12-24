@@ -50,6 +50,8 @@
     <div class="grow"><ScopePicker value={scope} onchange={(v) => (scope = v)} /></div>
     <div class="grow"><Pick label="Počítat s" value={mode} onchange={(v) => (mode = v)} options={Object.entries(MODES).map(([k, l]) => ({ value: k, label: l }))} /></div>
   </div>
+  <div class="duo">
+  <div class="col">
   {#if n}
     <svg viewBox="0 0 {W} {H}" class="chart" role="img" aria-label="Výhled zůstatku">
       {#if minV < 0}<line x1={P} x2={W - P} y1={yOf(0)} y2={yOf(0)} class="zero" />{/if}
@@ -59,6 +61,10 @@
       {#if lowIdx >= 0}<circle cx={xOf(lowIdx)} cy={yOf(f.values[lowIdx])} r="5" class:bad class="low" />{/if}
     </svg>
     {#if plain}<span class="small muted">Čárkovaně výhled beze změn</span>{/if}
+  {:else}<p class="muted">Žádné účty k výhledu.</p>{/if}
+  </div>
+  <div class="col">
+  {#if n}
     <div class="card col sum">
       <div class="row"><span class="grow">Dnes</span><b class="num">{m(f.values[0])}</b></div>
       <div class="row"><span class="grow">Za {days} dní ({short(f.days[n - 1])})</span><b class="num" class:err={f.values[n - 1] < 0}>{m(f.values[n - 1])}</b></div>
@@ -70,10 +76,13 @@
       {/if}
       {#if mode !== 'NONE'}<span class="small muted">Běžná útrata: asi {m(f.dailySpending)} denně</span>{/if}
     </div>
-  {:else}<p class="muted">Žádné účty k výhledu.</p>{/if}
+  {/if}
   <ScenarioCard {changes} currency={cur} onchange={(c) => (changes = c)} />
+  </div>
+  </div>
   <div class="section-title">Plánované pohyby</div>
   {#if !events.length}<p class="muted small">V horizontu nic.</p>{/if}
+  <div class="cards events">
   {#each events as { e, added }, i (i)}
     <button class="list-row" disabled={added} onclick={() => go('/plany/' + e.planUid)}>
       <span class="grow col0"><span class="ell" class:whatif={added}>{e.title}</span>
@@ -81,10 +90,12 @@
       <span class="num" class:inc={e.sign > 0} class:err={e.sign < 0}>{e.sign > 0 ? '+' : '−'}{formatMoney(e.amount, e.currency, comma)}</span>
     </button>
   {/each}
+  </div>
 </section>
 
 <style>
-  .fc { max-width: 900px; }
+  .events { --min: 420px; gap: 0 14px; }
+  .events > :global(*) { grid-column: auto; }
   .top { align-items: flex-end; }
   .col0 { display: flex; flex-direction: column; min-width: 0; }
   .chart { width: 100%; height: auto; background: var(--surface); border-radius: 12px; }

@@ -63,6 +63,8 @@
   {#if !last}
     <p class="muted">Zatím žádné pohyby.</p>
   {:else}
+    <div class="duo">
+    <div class="col">
     <div class="card col sum">
       <span class="muted small">Čisté jmění dnes</span>
       <b class="big num">{m(last[1] + last[2])}</b>
@@ -78,6 +80,8 @@
           <circle cx={xOf(hover, totals.length)} cy={yOf(totals[hover])} r="5" class="dot" />{/if}
       </svg>
     {/if}
+    </div>
+    <div class="col">
     <div class="section-title">Po měsících</div>
     <div class="card col list">
       {#each monthRows as r (r.day)}
@@ -86,11 +90,12 @@
           <b class="num val">{m(r.value)}</b></div>
       {/each}
     </div>
+    </div>
+    </div>
   {/if}
 </section>
 
 <style>
-  .nw { max-width: 900px; }
   .sum { padding: 14px; gap: 2px; }
   .big { font-size: 1.8rem; }
   .chart { width: 100%; height: auto; background: var(--surface); border-radius: 12px; touch-action: none; }

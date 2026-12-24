@@ -177,7 +177,7 @@
   }
 </script>
 
-<div class="row top">
+<div class="row wrap top">
   <h1 class="grow">{boards.length > 1 ? board : 'Přehled'}</h1>
   {#if editing}
     <button class="btn" onclick={() => (adding = true)}><Icon name="add" />Přidat dlaždici</button>
@@ -297,7 +297,7 @@
   .chip.on { background: var(--primary-c); color: var(--on-primary-c); border-color: transparent; }
   .del-board { color: var(--error); } .del-board.armed { background: var(--error); color: #fff; }
   .hint { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: -4px 0 12px; }
-  .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; max-width: 1100px; }
+  .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; max-width: 1600px; }
   .cell { position: relative; min-width: 0; transition: opacity .15s; }
   .inner { height: 100%; }
   .editing .inner { outline: 2px dashed color-mix(in srgb, var(--primary) 45%, transparent); outline-offset: 2px; border-radius: 18px; }

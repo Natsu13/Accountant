@@ -95,7 +95,7 @@
 </div>
 
 <style>
-  .page { max-width: 820px; gap: 12px; }
+  .page { max-width: 1200px; gap: 12px; }
   .photo { max-width: 100%; max-height: 420px; object-fit: contain; align-self: flex-start; border-radius: 8px; }
   .col0 { display: flex; flex-direction: column; min-width: 0; }
   .end { align-items: flex-end; }

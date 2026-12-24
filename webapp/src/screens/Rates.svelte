@@ -71,7 +71,7 @@
     </div>
     {#if table}
       <input class="input" placeholder="Hledat měnu" bind:value={query} />
-      <div class="card list">
+      <div class="card list cards">
         {#each list as [c, perOne] (c)}
           {@const u = rateUnit(c, s.ratesPer100)}
           <button class="list-row" onclick={() => go('/kurzy/' + c)}>
@@ -114,7 +114,9 @@
 {/if}
 
 <style>
-  .page { max-width: 820px; gap: 14px; }
+  .page { gap: 14px; }
+  .cards { --min: 340px; gap: 0 14px; }
+  .cards > :global(*) { grid-column: auto; }
   .list { padding: 6px; }
   .code { width: 46px; font-weight: 700; color: var(--primary); }
   .col0 { display: flex; flex-direction: column; min-width: 0; }

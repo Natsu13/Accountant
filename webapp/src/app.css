@@ -39,7 +39,9 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 h1 { font-size: 1.35rem; } h2 { font-size: 1.1rem; } h3 { font-size: .95rem; }
 .muted { color: var(--muted); } .small { font-size: .82rem; } .err { color: var(--error); } .inc { color: var(--income); }
 .row { display: flex; align-items: center; gap: 8px; } .col { display: flex; flex-direction: column; gap: 10px; }
-.grow { flex: 1; min-width: 0; } .wrap { flex-wrap: wrap; } .right { margin-left: auto; } .nowrap { white-space: nowrap; }
+.grow { flex: 1; min-width: 0; overflow-wrap: break-word; } .wrap { flex-wrap: wrap; } .right { margin-left: auto; } .nowrap { white-space: nowrap; }
+/* Nadpis se vedle tlačítek nesmí zmáčknout, radši se zalomí tlačítka. */
+.wrap > h1.grow { flex: 1 0 auto; max-width: 100%; } .wrap > .icon-btn + h1.grow { flex: 1 1 180px; }
 .ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .card { background: var(--surface); border: 1px solid var(--outline); border-radius: var(--radius); padding: 16px; }
@@ -78,6 +80,16 @@ textarea.input { resize: vertical; min-height: 64px; }
 .banner.err { background: var(--error-c); color: var(--text); }
 dialog { border: 0; border-radius: 20px; background: var(--surface); color: var(--text); padding: 20px; max-width: min(460px, 92vw); }
 dialog::backdrop { background: #0006; }
+
+/* Využití šířky: .cards = karty vedle sebe (ostatní přes celou šířku), .flow = bloky ve sloupcích pod sebou, .duo = hlavní obsah a postranní sloupec. */
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--min, 520px)), 1fr)); gap: 14px; align-items: start; }
+.cards > * { grid-column: 1 / -1; min-width: 0; }
+.cards > .card, .cards > .pick, .cards > .half { grid-column: auto; }
+.flow { columns: var(--min, 520px) auto; column-gap: 14px; }
+.flow > * { break-inside: avoid; margin-bottom: 14px; }
+.duo { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
+.duo > * { min-width: 0; }
+@media (min-width: 1100px) { .duo { grid-template-columns: minmax(0, 2fr) minmax(320px, 1fr); } }
 
 /* Seznam vlevo, detail / editor vpravo (na úzkém displeji jen jedno z nich). */
 .split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }

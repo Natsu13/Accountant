@@ -69,6 +69,8 @@
     <button class="icon-btn" aria-label="Další měsíc" onclick={() => shift(1)}><Icon name="right" /></button>
     <button class="btn text" onclick={goToday}><Icon name="today" />Dnes</button>
   </div>
+  <div class="duo">
+  <div class="col">
   <div class="grid">
     {#each ['Po', 'Út', 'St', 'Čt', 'Pá', 'So', 'Ne'] as d, i}<div class="dow" class:err={i >= 5}>{d}</div>{/each}
     {#each days as d (d)}
@@ -90,7 +92,9 @@
   </div>
   <div class="muted small">Víkend a svátky červeně · čárka nahoře = státní svátek · • = plánovaný pohyb{s.totalRed == null || s.totalGreen == null ? ' · Barvy: nastav hranice v Nastavení (součet) nebo u účtu.' : ''}</div>
 
-  <div class="section-title">{formatLongDay(selDay)}</div>
+  </div>
+  <div class="col">
+  <div class="section-title day">{formatLongDay(selDay)}</div>
   {#if holiday || weekend}
     <div class="small err">{holiday ?? 'Víkend'} – {holiday && weekend ? 'státní svátek o víkendu' : holiday ? 'státní svátek, nepracovní den' : 'nepracovní den'} · platby s „pracovní den“ se posunou</div>
   {/if}
@@ -105,11 +109,13 @@
   {/if}
   {#if dayOcc.length}<div class="section-title">Plánované</div>{#each dayOcc as o (o.planUid + ':' + o.original)}<OccRow {o} onopen={() => go('/plany/' + o.planUid)} />{/each}{/if}
   {#if dayTx.length}<div class="section-title">Pohyby</div>{#each dayTx as t (t.uid)}<TxRow {t} {fin} {comma} onclick={() => go('/pohyby/' + t.uid)} />{/each}{/if}
+  </div>
+  </div>
 </section>
 
 <style>
-  .cal { max-width: 900px; }
-  .top { align-items: flex-end; }
+  @media (min-width: 1100px) { .day { padding-top: 0; } .cell { min-height: 74px; } }
+  .top { align-items: flex-end; } .top > .grow { min-width: min(100%, 220px); }
   .center { text-align: center; }
   .plain { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
   .grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }

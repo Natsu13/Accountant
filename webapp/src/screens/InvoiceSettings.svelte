@@ -263,11 +263,13 @@
 </div>
 
 <style>
-  .settings { max-width: 860px; gap: 12px; padding-bottom: 72px; }
+  .settings { max-width: 1400px; gap: 12px; padding-bottom: 72px; }
   .tabs { display: flex; gap: 4px; flex-wrap: wrap; padding: 4px; border-radius: 24px; background: var(--surface-2); align-self: flex-start; }
   .tabs button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--muted); padding: 8px 14px; border-radius: 20px; cursor: pointer; font: inherit; }
   .tabs button.on { background: var(--primary-c); color: var(--on-primary-c); font-weight: 600; }
-  .pane { gap: 10px; }
+  .pane { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); gap: 10px 14px; align-items: start; }
+  .pane > :global(*) { grid-column: 1 / -1; min-width: 0; }
+  .pane > :global(.field), .pane > .grid2, .pane > .grid3 { grid-column: auto; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
   @media (max-width: 560px) { .grid2, .grid3 { grid-template-columns: 1fr; } }

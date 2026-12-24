@@ -102,7 +102,7 @@
 </section>
 
 <style>
-  .page { max-width: 720px; gap: 14px; }
+  .page { max-width: 1000px; gap: 14px; }
   .formats { padding: 14px; gap: 10px; }
   .g { gap: 6px; }
   .err { color: var(--error); }

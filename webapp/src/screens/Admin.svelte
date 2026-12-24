@@ -239,7 +239,7 @@
 </div>
 
 <style>
-  .page { max-width: 1000px; gap: 14px; container-type: inline-size; }
+  .page { max-width: 1400px; gap: 14px; container-type: inline-size; }
   .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
   .tile { display: flex; flex-direction: column; gap: 2px; }
   .tile span { color: var(--muted); font-size: .85rem; }

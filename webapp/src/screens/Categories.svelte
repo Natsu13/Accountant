@@ -69,23 +69,30 @@
 </script>
 
 <div class="split" class:editing={sel != null}>
-  <section class="list col">
+  <section class="list col cats">
     <div class="row wrap">
       <h1 class="grow">Kategorie</h1>
       <button class="btn primary" onclick={() => go('/kategorie/novy')}><Icon name="add" />Nová kategorie</button>
     </div>
-    <div class="seg">
+    <div class="seg kinds">
       <button class:on={listKind === 'EXPENSE'} onclick={() => (listKind = 'EXPENSE')}>Výdaje</button>
       <button class:on={listKind === 'INCOME'} onclick={() => (listKind = 'INCOME')}>Příjmy</button>
     </div>
-    {#each fin.categoryTree(listKind) as c (c.uid)}
-      <button class="list-row" class:sel={sel === c.uid} class:sub={!!c.parentId} onclick={() => go('/kategorie/' + c.uid)}>
-        <span class="dot" style:background={css(c.color)}></span>
-        <span class="grow ell">{c.name}</span>
-        {#if c.budget != null}<span class="muted small num">rozpočet {formatMoney(c.budget, c.budgetCurrency ?? s.defaultCurrency, s.decimalComma)}</span>{/if}
-      </button>
-    {/each}
-    {#if !fin.categoryTree(listKind).length}<p class="muted">Žádné kategorie.</p>{/if}
+    <div class="both">
+      {#each [['EXPENSE', 'Výdaje'], ['INCOME', 'Příjmy']] as [Kind, string][] as [k, label] (k)}
+        <div class="group" class:off={listKind !== k}>
+          <h2 class="section-title">{label}</h2>
+          {#each fin.categoryTree(k) as c (c.uid)}
+            <button class="list-row" class:sel={sel === c.uid} class:sub={!!c.parentId} onclick={() => go('/kategorie/' + c.uid)}>
+              <span class="dot" style:background={css(c.color)}></span>
+              <span class="grow ell">{c.name}</span>
+              {#if c.budget != null}<span class="muted small num">rozpočet {formatMoney(c.budget, c.budgetCurrency ?? s.defaultCurrency, s.decimalComma)}</span>{/if}
+            </button>
+          {/each}
+          {#if !fin.categoryTree(k).length}<p class="muted">Žádné kategorie.</p>{/if}
+        </div>
+      {/each}
+    </div>
   </section>
   {#if sel}
     <section class="editor card col">
@@ -120,4 +127,18 @@
   {/if}
 </div>
 
-<style>.list-row.sub { padding-left: 34px; }</style>
+<style>
+  .list-row.sub { padding-left: 34px; }
+  .cats { container-type: inline-size; }
+  .both { display: grid; gap: 14px; align-items: start; }
+  .group { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .group .section-title { display: none; }
+  .off { display: none; }
+  /* Vejdou se vedle sebe: taby nejsou potřeba. */
+  @container (min-width: 640px) {
+    .kinds { display: none; }
+    .both { grid-template-columns: 1fr 1fr; }
+    .group { display: flex; }
+    .group .section-title { display: block; }
+  }
+</style>

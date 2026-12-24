@@ -16,7 +16,7 @@
   const day = (n: number) => { const d = new Date(n * 86_400_000); return `${d.getUTCDate()}. ${d.getUTCMonth() + 1}. ${d.getUTCFullYear()}` }
 </script>
 
-<section class="col wa">
+<section class="cards wa">
   <h1>Záruky</h1>
   {#if expired === all.length}<p class="muted">Žádná platná záruka. Nastavíš ji u výdaje: v položkách účtenky klikni na množství a vyber délku záruky. Měsíc před koncem přijde upozornění do telefonu.</p>{/if}
   {#each list as w, i (i)}
@@ -37,7 +37,7 @@
 </section>
 
 <style>
-  .wa { max-width: 720px; }
+  .wa { --min: 380px; }
   .box { padding: 14px; gap: 12px; text-align: left; font: inherit; color: inherit; cursor: pointer; width: 100%; }
   .box .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .ic { color: var(--primary); }

@@ -54,7 +54,7 @@
 
 <style>
   .donut { display: flex; gap: 14px; align-items: center; height: 100%; min-height: 0; }
-  svg { height: 100%; max-height: 180px; aspect-ratio: 1; flex: none; }
+  svg { height: 100%; max-height: 180px; max-width: 45%; aspect-ratio: 1; flex: none; }
   .t1 { font-size: 7px; fill: var(--muted); } .t2 { font-size: 8.5px; font-weight: 600; fill: var(--text); }
   .legend { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; max-height: 100%; }
   .lg { display: flex; gap: 8px; align-items: center; border: 0; background: transparent; padding: 3px 4px; border-radius: 6px; cursor: pointer; font-size: .82rem; text-align: left; }

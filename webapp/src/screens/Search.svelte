@@ -123,7 +123,6 @@
 </section>
 
 <style>
-  .page { max-width: 820px; }
   .field { position: relative; display: flex; align-items: center; }
   .field > :global(svg) { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
   .field .input { width: 100%; padding-left: 42px; }
