@@ -564,6 +564,7 @@ class SyncEngine(
                 m.dirty -> {
                     // smazáno jinde, tady upraveno: úprava vyhrává a odešle se znovu jako nová verze
                     sql.execSQL("UPDATE sync_meta SET serverSeq = ? WHERE uid = ?", arrayOf<Any>(ch.seq, ch.uid))
+                    keepChildren(ch.collection, m.localId)
                     logConflict(ch.collection, ch.uid, setOf("*"), "upraveno zde", "smazáno jinde")
                 }
                 else -> {
@@ -581,7 +582,10 @@ class SyncEngine(
                 if (m.dirty && Merge.deleteWins(m.deletedAt, remote.time)) {
                     sql.execSQL("UPDATE sync_meta SET serverSeq = ? WHERE uid = ?", arrayOf<Any>(ch.seq, ch.uid))
                     logConflict(ch.collection, ch.uid, setOf("*"), "smazáno zde", "upraveno jinde")
-                } else writeClean(remote, ch.seq, remoteJson, unresolved)
+                } else {
+                    writeClean(remote, ch.seq, remoteJson, unresolved)
+                    if (m.dirty) restoreChildren(ch.collection, ch.uid, m.deletedAt, unresolved)
+                }
             }
             !m.dirty -> writeClean(remote, ch.seq, remoteJson, unresolved)
             else -> {
@@ -601,6 +605,36 @@ class SyncEngine(
                 // sloučená verze je nová lokální změna: zůstává dirty, základ = verze ze serveru
                 sql.execSQL("UPDATE sync_meta SET serverSeq = ?, base = ?, dirty = 1 WHERE uid = ?",
                     arrayOf<Any>(ch.seq, remoteJson, ch.uid))
+            }
+        }
+    }
+
+    /** Zachovaný záznam si nechá i svoje podřízené: označí se jako upravené, takže jejich smazání odjinud neplatí a odešlou se znovu. */
+    private fun keepChildren(table: String, localId: Long) {
+        for ((child, col) in SyncSchema.CHILDREN[table].orEmpty()) {
+            val ids = sql.query("SELECT id FROM $child WHERE $col = ?", arrayOf<Any>(localId)).use { c -> buildList { while (c.moveToNext()) add(c.getLong(0)) } }
+            for (id in ids) {
+                sql.execSQL("UPDATE sync_meta SET dirty = 1, updatedAt = ? WHERE tbl = ? AND localId = ?", arrayOf<Any>(System.currentTimeMillis(), child, id))
+                keepChildren(child, id)
+            }
+        }
+    }
+
+    /** Rodič se vrátil (úprava odjinud je novější než zdejší smazání): vrátit i podřízené smazané spolu s ním, z poslední společné verze. */
+    private fun restoreChildren(table: String, uid: String, deletedAt: Long, unresolved: MutableList<Pair<RecordCodec.Record, Long>>) {
+        class Gone(val uid: String, val deletedAt: Long, val dirty: Boolean, val seq: Long, val base: String)
+        for ((child, col) in SyncSchema.CHILDREN[table].orEmpty()) {
+            val gone = sql.query(
+                "SELECT uid, deletedAt, dirty, serverSeq, base FROM sync_meta WHERE tbl = ? AND ABS(deletedAt - ?) <= ? AND base LIKE ?",
+                arrayOf<Any>(child, deletedAt, SyncSchema.DELETED_TOGETHER_MS, "%$uid%"),
+            ).use { c -> buildList { while (c.moveToNext()) add(Gone(c.getString(0), c.getLong(1), c.getInt(2) == 1, c.getLong(3), c.getString(4))) } }
+            for (g in gone) {
+                val r = codec.decode(child, g.uid, g.base.encodeToByteArray())
+                if ((r.fields[col] as? kotlinx.serialization.json.JsonPrimitive)?.content != uid) continue
+                writeClean(r, g.seq, g.base, unresolved)
+                // smazání už na serveru je → poslat záznam znovu
+                if (!g.dirty) sql.execSQL("UPDATE sync_meta SET dirty = 1 WHERE uid = ?", arrayOf(g.uid))
+                restoreChildren(child, g.uid, g.deletedAt, unresolved)
             }
         }
     }
@@ -706,7 +740,8 @@ class SyncEngine(
                 db.withTransaction {
                     for ((p, item) in items) {
                         val seq = res.accepted[api.key(item.collection, item.uid)] ?: continue
-                        sql.execSQL("UPDATE sync_meta SET serverSeq = ?, base = ? WHERE uid = ?", arrayOf<Any?>(seq, sent[p.uid], p.uid))
+                        // u smazaného zůstane poslední verze: může se vrátit s rodičem (restoreChildren)
+                        sql.execSQL("UPDATE sync_meta SET serverSeq = ?, base = COALESCE(?, base) WHERE uid = ?", arrayOf<Any?>(seq, sent[p.uid], p.uid))
                         // mezitím upravené zůstane dirty a odešle se v dalším kole
                         sql.execSQL("UPDATE sync_meta SET dirty = 0 WHERE uid = ? AND updatedAt = ?", arrayOf<Any>(p.uid, p.updatedAt))
                     }

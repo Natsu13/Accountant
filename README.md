@@ -37,6 +37,7 @@ mezi telefony a webem, a to šifrovaně (end-to-end): server obsah nikdy nevidí
   převody mezi vlastními účty, kontrola zůstatku, učení kategorií.
 - **Opakované platby z historie** – najde pravidelné pohyby bez plánu a jedním klepnutím z nich udělá plán.
 - **Ceny z účtenek** – hledání položky, vývoj ceny, srovnání obchodů, cena za kg / l / kus.
+- **Osobní inflace** – o kolik zdražil tvůj vlastní nákup proti loňsku a srovnání s inflací ČSÚ.
 - **Tok peněz** – Sankey graf: odkud peníze přišly, přes které účty a kam odešly; přiblížení dvěma prsty.
 - **Měsíční přehled** – samostatná HTML stránka (uložit, sdílet, otevřít v prohlížeči).
 - **Rychlé zadání** – dlaždice v rychlém nastavení telefonu: napíšeš „oběd 150“ a zapíše se výdaj i s kategorií.

@@ -2,7 +2,7 @@
 // Pravidla synchronizace jako v aplikaci (SyncEngine): slučování po polích, smazání vs. úprava → novější vyhraje.
 import * as C from './crypto'
 import { Api, ApiError, key, type Change, type Tokens } from './api'
-import { deleteWins, mergeFields, type Fields } from './merge'
+import { CHILDREN, DELETED_TOGETHER_MS, deleteWins, mergeFields, parentsFirst, type Fields } from './merge'
 import * as idb from './idb'
 
 export interface Rec {
@@ -307,7 +307,7 @@ export class Vault {
     for (;;) {
       const page = await this.session.api.changes(this.session.vault, since)
       if (page.reset) { since = 0; full = true; seen.clear(); continue }
-      for (const ch of page.records) { seen.add(key(ch.collection, ch.uid)); this.applyRemote(ch) }
+      for (const ch of parentsFirst(page.records)) { seen.add(key(ch.collection, ch.uid)); this.applyRemote(ch) }
       since = page.hasMore ? page.records[page.records.length - 1].seq : Math.max(page.seq, page.records.at(-1)?.seq ?? 0)
       if (!page.hasMore) break
     }
@@ -327,15 +327,18 @@ export class Vault {
     const base = { collection: ch.collection, uid: ch.uid, seq: ch.seq }
     if (ch.deleted || !ch.data) {
       if (!local || !local.dirty || local.deleted) this.set(k, null)
-      else { this.set(k, { ...local, seq: ch.seq, base: null }); this.logConflict(ch.collection, ch.uid, ['*'], 'upraveno zde', 'smazáno jinde') }
+      else { this.set(k, { ...local, seq: ch.seq, base: null }); this.keepChildren(ch.collection, ch.uid); this.logConflict(ch.collection, ch.uid, ['*'], 'upraveno zde', 'smazáno jinde') }
       return
     }
     let time: number, fields: Fields
     try { [time, fields] = this.decode(ch) } catch { return }
     if (!local || !local.dirty) { this.set(k, { ...base, time, fields, base: fields, dirty: false, deleted: false }); return }
     if (local.deleted) {
-      this.set(k, deleteWins(local.time, time) ? { ...base, time: local.time, fields, base: fields, dirty: true, deleted: true }
-        : { ...base, time, fields, base: fields, dirty: false, deleted: false })
+      if (deleteWins(local.time, time)) this.set(k, { ...base, time: local.time, fields, base: fields, dirty: true, deleted: true })
+      else {
+        this.set(k, { ...base, time, fields, base: fields, dirty: false, deleted: false })
+        this.restoreChildren(ch.collection, ch.uid, local.time)
+      }
       return
     }
     const m = mergeFields(local.base, local.fields, local.time, fields, time)
@@ -349,6 +352,29 @@ export class Vault {
       dirty: JSON.stringify(m.fields) !== JSON.stringify(fields), deleted: false })
   }
 
+  private children(collection: string, uid: string): Rec[] {
+    const cols = CHILDREN[collection]
+    return cols ? [...this.recs.values()].filter((r) => cols.some(([t, c]) => r.collection === t && r.fields[c] === uid)) : []
+  }
+
+  /** Zachovaný záznam si nechá i svoje podřízené: jejich smazání odjinud neplatí a odešlou se znovu. */
+  private keepChildren(collection: string, uid: string) {
+    for (const r of this.children(collection, uid)) {
+      if (r.deleted) continue
+      this.set(key(r.collection, r.uid), { ...r, time: Date.now(), dirty: true })
+      this.keepChildren(r.collection, r.uid)
+    }
+  }
+
+  /** Rodič se vrátil (úprava odjinud je novější než zdejší smazání): vrátit i podřízené smazané spolu s ním. */
+  private restoreChildren(collection: string, uid: string, deletedAt: number) {
+    for (const r of this.children(collection, uid)) {
+      if (!r.deleted || Math.abs(r.time - deletedAt) > DELETED_TOGETHER_MS) continue
+      this.set(key(r.collection, r.uid), { ...r, fields: r.base ?? r.fields, dirty: r.base == null, deleted: false })
+      this.restoreChildren(r.collection, r.uid, r.time)
+    }
+  }
+
   private async push(): Promise<number> {
     const dirty = [...this.recs.values()].filter((r) => r.dirty)
     if (!dirty.length) return 0
@@ -359,13 +385,16 @@ export class Vault {
         collection: r.collection, uid: r.uid, baseSeq: r.seq, deleted: r.deleted,
         data: r.deleted ? null : C.sealRecord(this.session.mk, this.session.vault, r.collection, r.uid, C.utf8(JSON.stringify({ v: 1, t: r.time, f: r.fields }))),
       })))
+      for (const ch of parentsFirst(res.conflicts)) { this.applyRemote(ch); conflicts++ }
       for (const r of batch) {
         const k = key(r.collection, r.uid)
         const seq = res.accepted.get(k)
-        if (seq === undefined || this.recs.get(k) !== r) continue
+        const now = this.recs.get(k)
+        // smazání server přijal, ale záznam se mezitím vrátil (s rodičem) → poslat ho znovu
+        if (seq !== undefined && r.deleted && now && !now.deleted) this.set(k, { ...now, seq, base: null, dirty: true })
+        if (seq === undefined || now !== r) continue
         this.set(k, r.deleted ? null : { ...r, seq, base: r.fields, dirty: false })
       }
-      for (const ch of res.conflicts) { this.applyRemote(ch); conflicts++ }
     }
     return conflicts
   }

@@ -22,3 +22,21 @@ export function mergeFields(base: Fields | null, local: Fields, localTime: numbe
 }
 
 export const deleteWins = (deleteTime: number, editTime: number) => deleteTime >= editTime
+
+/** Co se maže spolu s rodičem: rodič → [tabulka, sloupec s odkazem] (SyncSchema.CHILDREN). Zachovaný rodič si je musí nechat. */
+export const CHILDREN: Record<string, [string, string][]> = {
+  accounts: [['transactions', 'accountId'], ['transactions', 'toAccountId'], ['goals', 'accountId']],
+  transactions: [['transaction_items', 'transactionId']],
+  persons: [['debt_imports', 'personId'], ['debt_items', 'personId'], ['debt_history', 'personId']],
+  debt_items: [['debt_sub_items', 'debtItemId']],
+  planned: [['planned_sub_items', 'plannedId'], ['planned_exceptions', 'plannedId'], ['planned_price_changes', 'plannedId']],
+  invoices: [['invoice_items', 'invoiceId']],
+}
+/** Smazané „spolu s rodičem“ = nejvýš tolik ms od něj. */
+export const DELETED_TOGETHER_MS = 2000
+const PARENTS = Object.keys(CHILDREN)
+/** Pořadí zpracování změn: rodiče před podřízenými. */
+export const parentsFirst = <T extends { collection: string }>(list: T[]): T[] => {
+  const order = (c: string) => { const i = PARENTS.indexOf(c); return i < 0 ? PARENTS.length : i }
+  return [...list].sort((a, b) => order(a.collection) - order(b.collection))
+}

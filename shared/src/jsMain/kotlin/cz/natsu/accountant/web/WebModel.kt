@@ -706,6 +706,24 @@ class WebModel(recordsJson: String) {
             JsShopPrice(it.shop, jsPoint(it.last), it.min.toDouble(), it.avg.toDouble(), it.count)
         }.toTypedArray()
 
+    /** Osobní inflace ([Inflation]): {periods, title, pct, pctText, summary, notes, official: [[popis, hodnota]], items}. CSV z ČSÚ můžou chybět. */
+    fun inflation(period: Int, currency: String, yearly: String, rolling: String, decimalComma: Boolean): String {
+        val r = Inflation.compute(pricePoints, currency, period)
+        fun pct(v: Double) = Inflation.percent(v, decimalComma)
+        return buildJsonObject {
+            put("periods", JsonArray(Inflation.periods(pricePoints, currency).map { JsonArray(listOf(JsonPrimitive(it), JsonPrimitive(Inflation.title(it)))) }))
+            r.pct?.let { put("pct", it); put("pctText", pct(it)); put("summary", Inflation.summary(r, currency, decimalComma)) }
+            put("notes", JsonArray((if (r.items.isEmpty()) listOf(Inflation.EMPTY) else Inflation.notes(r)).map { JsonPrimitive(it) }))
+            put("official", JsonArray(Inflation.officialRows(yearly, rolling, period, currency, decimalComma).map { (l, v) -> JsonArray(listOf(JsonPrimitive(l), JsonPrimitive(v))) }))
+            put("items", JsonArray(r.items.map { i ->
+                buildJsonObject {
+                    put("key", i.key); put("name", i.name); put("pct", i.pct); put("pctText", pct(i.pct))
+                    put("prices", Inflation.prices(i, currency, decimalComma))
+                }
+            }))
+        }.toString()
+    }
+
     // ---------- opakované pohyby ----------
 
     fun recurring(dismissed: Array<String>): Array<JsRecurring> = Recurring.detect(fin, todayDate(), dismissed.toSet()).map { c ->

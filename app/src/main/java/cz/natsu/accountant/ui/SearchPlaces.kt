@@ -50,6 +50,7 @@ object SearchPlaces {
         NavSection.YEAR_REPORT to "statistiky html souhrn roku největší výdaje obchody ušetřeno",
         NavSection.MONTH_CLOSE to "kontrola",
         NavSection.UNUSUAL to "upozornění zdražení dvakrát duplicitní platba nad průměrem",
+        NavSection.INFLATION to "zdražení zdražování ceny nákup účtenky čsú",
         NavSection.PRICES to "zboží obchody porovnání",
         NavSection.TAXES to "daňové přiznání osvč paušál kontrolní hlášení základ obrat",
         NavSection.WARRANTIES to "reklamace doklady účtenky",

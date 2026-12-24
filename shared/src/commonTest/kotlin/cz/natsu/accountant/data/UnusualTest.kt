@@ -63,6 +63,19 @@ class UnusualTest {
         assertEquals(0, detect(listOf(1, 8, 15, 21).flatMap { d -> listOf(tx(4_000, 2026, 12, d, "DPP"), tx(4_000, 2026, 12, d, "DPP")) }).count { it.date >= localDate(2026, 12, 15) })
     }
 
+    @Test fun occurrencePaidTwice() {
+        val term = localDate(2026, 12, 10).toEpochDay()
+        val a = tx(19_900, 2026, 12, 10, "Netflix", plan = 7).copy(occurrenceDate = term)
+        val b = tx(18_900, 2026, 12, 11, "Netflix", plan = 7).copy(occurrenceDate = term)
+        val hit = detect(listOf(a, b), listOf(netflix)).single()
+        assertEquals("occ:" + listOf(a.alias, b.alias).sorted().joinToString(":"), hit.key)
+        assertEquals("Termín zaplacený 2×: Netflix", hit.title)
+        assertEquals("Termín 10. 12.: 199,00 Kč a 189,00 Kč", plain(hit.text))
+        assertEquals(setOf(a.id, b.id), hit.txIds.toSet())
+        // jiný termín není omyl
+        assertEquals(0, detect(listOf(a, b.copy(occurrenceDate = term + 1)), listOf(netflix)).size)
+    }
+
     @Test fun categoryAboveAverage() {
         val rent = (6..12).map { tx(1_500_000, 2026, it, 1, "Nájem $it", cat = 3) }
         val food = (6..11).map { tx(400_000L + it, 2026, it, 3, "Nákup $it", cat = 1) }

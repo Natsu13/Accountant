@@ -243,6 +243,49 @@ class SyncE2ETest {
             a.str("SELECT GROUP_CONCAT(alias) FROM transactions")!!.split(',').toSet())
     }
 
+    /** Smazání proti úpravě stejného pohybu: novější úprava pohyb zachová i s položkami, novější smazání ho smaže všude. */
+    @Test fun deleteAgainstEdit() = runBlocking {
+        val email = "e2e-delete-${UUID.randomUUID()}@test.cz"
+        val password = "heslo-delete-123"
+        a.auth.register(server!!, email, password, "A")
+        val type = a.insert("account_types", "name" to "Běžný", "icon" to "bank", "fields" to "[]", "sortOrder" to 0)
+        val acc = a.insert("accounts", "alias" to "bezny", "name" to "Běžný účet", "typeId" to type, "currency" to "CZK",
+            "color" to 0, "initialBalance" to 0L, "initialExpression" to "", "inOverview" to 1, "fieldValues" to "{}",
+            "note" to "", "archived" to 0, "sortOrder" to 0, "createdAt" to 1L, "groupName" to "")
+        for (n in listOf("prvni", "druhy", "treti")) {
+            val tx = a.insert("transactions", "alias" to n, "kind" to "EXPENSE", "accountId" to acc, "amount" to 1000L,
+                "timestamp" to 1_765_000_000_000L, "title" to n, "note" to "", "expression" to "", "attachments" to "", "tags" to "")
+            a.insert("transaction_items", "transactionId" to tx, "name" to "Položka $n", "amount" to 1000L, "expression" to "", "sortOrder" to 0)
+        }
+        a.sync()
+        b.auth.login(server, email, password, "B")
+        b.sync()
+
+        // 1. smazané na serveru dřív, než druhé zařízení pošle svou úpravu
+        b.sql.execSQL("DELETE FROM transactions WHERE alias = 'prvni'")
+        Thread.sleep(20)
+        a.sql.execSQL("UPDATE transactions SET title = 'prvni upraveny' WHERE alias = 'prvni'")
+        b.sync()
+        repeat(2) { a.sync(); b.sync() }
+        // 2. úprava je na serveru dřív, než se odešle starší smazání
+        b.sql.execSQL("DELETE FROM transactions WHERE alias = 'druhy'")
+        Thread.sleep(20)
+        a.sql.execSQL("UPDATE transactions SET title = 'druhy upraveny' WHERE alias = 'druhy'")
+        repeat(2) { a.sync(); b.sync() }
+        // 3. smazání je novější než úprava
+        a.sql.execSQL("UPDATE transactions SET title = 'treti upraveny' WHERE alias = 'treti'")
+        Thread.sleep(20)
+        b.sql.execSQL("DELETE FROM transactions WHERE alias = 'treti'")
+        repeat(2) { a.sync(); b.sync() }
+        a.sync()
+
+        for ((n, d) in listOf("A" to a, "B" to b)) {
+            assertEquals(n, "druhy upraveny,prvni upraveny", d.str("SELECT GROUP_CONCAT(title) FROM (SELECT title FROM transactions ORDER BY title)"))
+            assertEquals(n, "Položka druhy,Položka prvni", d.str("SELECT GROUP_CONCAT(name) FROM (SELECT i.name FROM transaction_items i ORDER BY i.name)"))
+            assertEquals(n, 0L, d.long("SELECT COUNT(*) FROM sync_meta WHERE dirty = 1"))
+        }
+    }
+
     @Test fun doubleConfirmationMerged() = runBlocking {
         val email = "e2e-double-${UUID.randomUUID()}@test.cz"
         val password = "heslo-double-123"

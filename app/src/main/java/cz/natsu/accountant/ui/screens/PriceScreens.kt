@@ -43,10 +43,10 @@ import cz.natsu.accountant.ui.SectionTitle
 import cz.natsu.accountant.ui.rememberFinance
 import cz.natsu.accountant.ui.rememberSettings
 
-private val CHEAP = Color(0xFF43A047)
+internal val CHEAP = Color(0xFF43A047)
 
 @Composable
-private fun rememberPricePoints(): List<PricePoint>? {
+internal fun rememberPricePoints(): List<PricePoint>? {
     val fin = rememberFinance()
     val dao = LocalContainer.current.db.transactions()
     val items = remember(dao) { dao.observeAllItems() }.collectAsStateWithLifecycle(null).value

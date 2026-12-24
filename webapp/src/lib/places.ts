@@ -19,6 +19,7 @@ const EXTRA: Place[] = [
   section('Odběratelé', '/odberatele', 'people', 'klienti zákazníci ares ič'),
   section('Výhled zůstatku', '/vyhled', 'showChart', 'předpověď budoucnost'),
   section('Roční přehled', '/statistiky/rok', 'chart', 'statistiky souhrn roku největší výdaje obchody ušetřeno'),
+  section('Osobní inflace', '/statistiky/inflace', 'showChart', 'zdražení zdražování ceny nákup účtenky čsú'),
   section('Předplatné', '/predplatne', 'subscriptions', 'pravidelné platby'),
   section('Import výpisu', '/import-banky', 'upload', 'banka csv pdf air bank'),
   section('Kurzy měn', '/kurzy', 'chart', 'čnb euro dolar převod'),

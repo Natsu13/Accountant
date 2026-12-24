@@ -95,6 +95,7 @@ object Routes {
     const val YEAR_REPORT = "yearreport"
     const val FLOW = "flow"
     const val PRICES = "prices"
+    const val INFLATION = "inflation"
     const val WARRANTIES = "warranties"
     const val TAXES = "taxes"
     const val TAX_RETURN = "taxReturn"
@@ -240,6 +241,7 @@ fun AppRoot(openRoute: String? = null, onRouteOpened: () -> Unit = {}) {
             composable(Routes.TYPES) { AccountTypesScreen(nav) }
             composable(Routes.CATEGORIES) { CategoriesScreen(nav) }
             composable(Routes.BUDGETS) { BudgetsScreen(nav) }
+            composable(Routes.INFLATION) { cz.natsu.accountant.ui.screens.InflationScreen(nav) }
             composable(Routes.PRICES) { cz.natsu.accountant.ui.screens.PriceSearchScreen(nav) }
             composable("prices/detail?q={q}&exact={exact}", listOf(
                 navArgument("q") { type = NavType.StringType; defaultValue = "" },

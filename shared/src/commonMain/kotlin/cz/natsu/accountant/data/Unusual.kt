@@ -119,6 +119,15 @@ object Unusual {
                     "2× ${money(b, b.amount, fin, dc)} " + if (day(a) == day(b)) "ve stejný den" else "dva dny po sobě", listOf(b.id, a.id))
             }
         }
+        // Stejný termín plánu zaplacený víckrát s jinou částkou nebo z jiného účtu (úplně stejné sloučí synchronizace sama)
+        for ((k, txs) in expenses.filter { it.plannedId != null && it.occurrenceDate != null }.groupBy { it.plannedId!! to it.occurrenceDate!! }) {
+            if (txs.size < 2 || txs.last().timestamp < from) continue
+            val p = fin.plannedById[k.first] ?: continue
+            out += UnusualAlert("occ:" + txs.map { it.alias }.sorted().joinToString(":"), UnusualKind.DUPLICATE, day(txs.last()),
+                "Termín zaplacený ${txs.size}×: ${p.title}",
+                "Termín ${dateOfEpochDay(k.second).let { "${it.dayOfMonth}. ${it.monthValue}." }}: " +
+                    txs.joinToString(" a ") { money(it, it.amount, fin, dc) }, txs.reversed().map { it.id }, plannedId = p.id)
+        }
         return out
     }
 

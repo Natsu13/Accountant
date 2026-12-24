@@ -55,6 +55,9 @@ class AppContainer(val context: Context) {
             !syncPrefs.settings.value.receiptsWifiOnly || !cm.isActiveNetworkMetered
         })
 
+    /** Inflace podle ČSÚ pro osobní inflaci. */
+    val inflation = cz.natsu.accountant.rates.InflationStore(context.filesDir)
+
     /** Daňová pravidla podle roků ze serveru. */
     val taxYears = cz.natsu.accountant.sync.TaxYearsStore(java.io.File(context.filesDir, "tax_years.json"), syncAccount, sync)
 

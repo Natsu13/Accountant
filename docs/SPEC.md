@@ -186,6 +186,9 @@ Jeden mechanismus pro platby i příjmy, liší se znaménkem. Každý plánovan
 - **Ceny z účtenek** (8. 12. 2026): `Prices` – hledání položek výdajů (bez diakritiky, začátky slov), výrobky podle normalizovaného
   názvu, obchod = první slovo názvu pohybu. Více → Ceny z účtenek: nejčastěji kupované, detail s grafem ceny, srovnáním obchodů a nákupy;
   „Srovnat vše pro dotaz“ spojí různé názvy. Cena za jednotku (ks, kg, l), když je u položky množství.
+- **Osobní inflace** (24. 12. 2026): `Inflation` – výrobky (název + jednotka) koupené v obou obdobích, obvyklá cena = medián, váha = útrata
+  v novějším období; skok ceny přes trojnásobek se vynechá. Období: posledních 12 měsíců, nebo uzavřený rok. Inflace ČSÚ z otevřených dat
+  (CEN0101ET01, CEN0101ET05), aplikace i prohlížeč je stahují přímo nejvýš jednou denně; ukazuje se jen u korun.
 - **Množství u položek a sjednocení názvů** (8. 12. 2026): `TransactionItem.quantity/unit` (DB v19), parser účtenek bere množství
   z řádků „2 ks x 11,90“ / „0,931 kg * 84,90“, editor má pole Množství. Při čtení účtenky `ItemNameMatcher` přejmenuje položky
   na už zapsané (naučené přejmenování → stejný název bez diakritiky/velikosti → podobný název se stejnými čísly, Levenshtein ≥ 0,8);

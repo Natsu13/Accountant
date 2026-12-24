@@ -48,6 +48,21 @@ object SyncSchema {
         "received_docs" to mapOf("supplierId" to "invoice_suppliers", "transactionId" to "transactions"),
     )
 
+    /**
+     * Co se maže spolu s rodičem: rodič → [(tabulka, sloupec s odkazem)]. Když rodiče zachová novější úprava,
+     * musí se zachovat i tyhle záznamy (jinak by zůstal např. pohyb bez položek). Stejně web v `merge.ts`.
+     */
+    val CHILDREN: Map<String, List<Pair<String, String>>> = mapOf(
+        "accounts" to listOf("transactions" to "accountId", "transactions" to "toAccountId", "goals" to "accountId"),
+        "transactions" to listOf("transaction_items" to "transactionId"),
+        "persons" to listOf("debt_imports" to "personId", "debt_items" to "personId", "debt_history" to "personId"),
+        "debt_items" to listOf("debt_sub_items" to "debtItemId"),
+        "planned" to listOf("planned_sub_items" to "plannedId", "planned_exceptions" to "plannedId", "planned_price_changes" to "plannedId"),
+        "invoices" to listOf("invoice_items" to "invoiceId"),
+    )
+    /** Smazané „spolu s rodičem“ = nejvýš tolik ms od něj (web maže záznamy jeden po druhém). */
+    const val DELETED_TOGETHER_MS = 2000L
+
     /** Klíče v JSON sloupci `dashboard_widgets.config`, které odkazují na řádky. */
     val WIDGET_CONFIG_REFS = mapOf("accountId" to "accounts", "noteId" to "notes", "personId" to "persons", "tripId" to "trips")
 
