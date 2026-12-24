@@ -63,6 +63,9 @@ data class AppSettings(
     val closeChecked: String = "",
     /** Skrytá upozornění na neobvyklé platby (klíče čárkami) – viz Unusual. */
     val dismissedAlerts: String = "",
+    /** „Kolik můžu dnes utratit“: účty (AccountScope) a rezerva v nejmenší jednotce výchozí měny. */
+    val dailyAccounts: String = "overview",
+    val dailyReserve: Long = 0,
 ) {
     val quick: QuickActions get() = QuickActions.parse(quickActions)
 
@@ -118,6 +121,8 @@ class SettingsRepository(context: Context, prefsName: String = "settings") {
             if (s.navBar.isNotBlank()) put("navBar", s.navBar)
             if (s.closedMonths.isNotBlank()) put("closedMonths", s.closedMonths)
             if (s.closeChecked.isNotBlank()) put("closeChecked", s.closeChecked)
+            if (s.dailyAccounts != "overview") put("dailyAccounts", s.dailyAccounts)
+            if (s.dailyReserve != 0L) put("dailyReserve", s.dailyReserve.toString())
             if (s.dismissedAlerts.isNotBlank()) put("dismissedAlerts", s.dismissedAlerts)
         }
 
@@ -151,6 +156,7 @@ class SettingsRepository(context: Context, prefsName: String = "settings") {
                 closedMonths = m["closedMonths"] ?: d.closedMonths,
                 closeChecked = m["closeChecked"] ?: d.closeChecked,
                 dismissedAlerts = m["dismissedAlerts"] ?: d.dismissedAlerts,
+                dailyAccounts = m["dailyAccounts"] ?: d.dailyAccounts, dailyReserve = m["dailyReserve"]?.toLongOrNull() ?: 0,
             )
         }
     }

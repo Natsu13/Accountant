@@ -78,7 +78,7 @@ fun NetWorthScreen(nav: NavController) {
             item {
                 ChoiceChips(WorthRange.entries, range, { it.label }, { range = it })
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Včetně dluhů s lidmi", Modifier.weight(1f))
+                    Text(if (fin.loans.any { it.inNetWorth }) "Včetně dluhů s lidmi a půjček" else "Včetně dluhů s lidmi", Modifier.weight(1f))
                     Switch(withDebts, { withDebts = it })
                 }
             }
@@ -94,7 +94,7 @@ fun NetWorthScreen(nav: NavController) {
                             val diff = last.total - series.first().total
                             Text("${if (diff >= 0) "+" else ""}${money(diff)} za zvolené období",
                                 color = if (diff >= 0) Color(0xFF2E7D32) else MaterialTheme.colorScheme.error)
-                            Text("Účty ${money(last.accounts)}" + if (withDebts) " · lidé ${money(last.debts)}" else "",
+                            Text("Účty ${money(last.accounts)}" + if (withDebts) " · ${if (fin.loans.any { it.inNetWorth }) "dluhy" else "lidé"} ${money(last.debts)}" else "",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }

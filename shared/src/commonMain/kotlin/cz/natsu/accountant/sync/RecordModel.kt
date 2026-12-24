@@ -77,6 +77,8 @@ class RecordModel {
                 planned = all("planned"),
                 plannedExceptions = all("planned_exceptions"),
                 priceChanges = all("planned_price_changes"),
+                loans = all("loans"),
+                loanEvents = all("loan_events"),
             ).also { cache = it }
         }
 
@@ -161,6 +163,11 @@ class RecordModel {
             "invoices" to Invoice.serializer(),
             "invoice_items" to InvoiceItem.serializer(),
             "received_docs" to ReceivedDoc.serializer(),
+            "loans" to Loan.serializer(),
+            "loan_events" to LoanEvent.serializer(),
+            "meters" to Meter.serializer(),
+            "meter_readings" to MeterReading.serializer(),
+            "vouchers" to Voucher.serializer(),
         )
     }
 }

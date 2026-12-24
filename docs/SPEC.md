@@ -186,6 +186,16 @@ Jeden mechanismus pro platby i příjmy, liší se znaménkem. Každý plánovan
 - **Ceny z účtenek** (8. 12. 2026): `Prices` – hledání položek výdajů (bez diakritiky, začátky slov), výrobky podle normalizovaného
   názvu, obchod = první slovo názvu pohybu. Více → Ceny z účtenek: nejčastěji kupované, detail s grafem ceny, srovnáním obchodů a nákupy;
   „Srovnat vše pro dotaz“ spojí různé názvy. Cena za jednotku (ks, kg, l), když je u položky množství.
+- **Kolik můžu dnes utratit** (24. 12. 2026): `DailyLimit` – (zůstatky − plánované výdaje do výplaty − rezerva + co dnes padlo mimo plány) / dny do výplaty, minus dnešek.
+  Výplata = nejbližší plánovaný příjem do 62 dní, který má aspoň polovinu největšího; bez něj konec měsíce. Příjmy se nepočítají, účty spořicích cílů se vynechají
+  (kromě ručně vybraných). Nastavení `dailyAccounts`, `dailyReserve` se synchronizují. Dlaždice `DAILY`, widget `DailyWidget`.
+- **Půjčky, energie, poukazy** (24. 12. 2026, DB 41): tabulky `loans` + `loan_events`, `meters` + `meter_readings`, `vouchers` (`EvidenceDao`), výpočty `Loans`, `Meters`, `Vouchers`, `Barcodes`.
+  Půjčka: anuita se splátkou v den v měsíci, úrok za měsíc (1/12 roční sazby), události = mimořádná splátka, nová sazba, nová splátka; zbytek se vždy dopočítá. Do majetku přes `NetWorth`.
+  Měřič: období rok od `periodStart`, odhad rovnoměrně, nebo podle loňska, když jsou odečty; pokles stavu = nový měřič. Poukaz: hodnota nepovinná, upozornění 14 a 3 dny předem.
+  Kódy: Code 128 a EAN kreslí `Barcodes` (telefon i web), ostatní druhy jen telefon (ZXing, `CardCodes`); každý kód se před zobrazením přečte zpět.
+  Verze 1.28 a starší neznámé dlaždice `DAILY` a `VOUCHERS` neotevřou: nejdřív aktualizovat telefony, pak dlaždice přidávat.
+- **Výběr barvy a ikony** (24. 12. 2026, DB 42 `Voucher.icon`): `ColorPicker` / `ColorPick.svelte` = 7 barev (`Palette.quick`, `QUICK_COLORS`) a míchátko (odstín, sytost, jas, kód); platí i pro barvu faktur, barva motivu aplikace zůstává.
+  Web má ikony z `IconCatalog` ve vygenerovaném `iconCatalog.ts`; po změně katalogu `WEB_ICONS=write` a test `WebIconsTest`, který shodu hlídá.
 - **Osobní inflace** (24. 12. 2026): `Inflation` – výrobky (název + jednotka) koupené v obou obdobích, obvyklá cena = medián, váha = útrata
   v novějším období; skok ceny přes trojnásobek se vynechá. Období: posledních 12 měsíců, nebo uzavřený rok. Inflace ČSÚ z otevřených dat
   (CEN0101ET01, CEN0101ET05), aplikace i prohlížeč je stahují přímo nejvýš jednou denně; ukazuje se jen u korun.

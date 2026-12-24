@@ -4,12 +4,9 @@ package cz.natsu.accountant.ui
 
 import cz.natsu.accountant.data.refHint
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,7 +17,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.FilledIconToggleButton
 import androidx.compose.material3.OutlinedButton
@@ -67,7 +63,6 @@ import cz.natsu.accountant.AppContainer
 import cz.natsu.accountant.calc.CalcContext
 import cz.natsu.accountant.calc.NoRates
 import cz.natsu.accountant.data.FinanceState
-import cz.natsu.accountant.data.Palette
 import cz.natsu.accountant.money.Money
 import cz.natsu.accountant.rates.RateTable
 import cz.natsu.accountant.settings.AppSettings
@@ -236,23 +231,6 @@ fun IconBadge(icon: ImageVector, color: Int) {
         Modifier.size(40.dp).background(Color(color), CircleShape),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, null, tint = Color.White) }
-}
-
-@Composable
-fun ColorPicker(selected: Int, onSelect: (Int) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Palette.colors.forEach { c ->
-            Box(
-                Modifier.size(36.dp).background(Color(c), CircleShape)
-                    .then(
-                        if (c == selected) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                        else Modifier
-                    )
-                    .clickable { onSelect(c) },
-                contentAlignment = Alignment.Center,
-            ) { if (c == selected) Icon(Icons.Default.Check, null, tint = Color.White) }
-        }
-    }
 }
 
 @Composable

@@ -21,6 +21,8 @@ data class FinanceState(
     val planned: List<PlannedPayment> = emptyList(),
     val plannedExceptions: List<PlannedException> = emptyList(),
     val priceChanges: List<PlannedPriceChange> = emptyList(),
+    val loans: List<Loan> = emptyList(),
+    val loanEvents: List<LoanEvent> = emptyList(),
 ) {
     val plannedById = planned.associateBy { it.id }
     val personById = persons.associateBy { it.id }

@@ -45,6 +45,11 @@ data class Backup(
     val invoices: List<Invoice> = emptyList(),
     val invoiceItems: List<InvoiceItem> = emptyList(),
     val receivedDocs: List<ReceivedDoc> = emptyList(),
+    val loans: List<Loan> = emptyList(),
+    val loanEvents: List<LoanEvent> = emptyList(),
+    val meters: List<Meter> = emptyList(),
+    val meterReadings: List<MeterReading> = emptyList(),
+    val vouchers: List<Voucher> = emptyList(),
     /** Jen starší exporty v1/v2: fotky účtenek v Base64 (nové jsou v ZIPu zvlášť). */
     val receipts: Map<String, String> = emptyMap(),
 ) {
@@ -128,6 +133,8 @@ class BackupManager(private val db: AppDatabase, private val receiptsDir: java.i
             plannedExceptions = dao.plannedExceptions(), priceChanges = dao.priceChanges(), notes = db.notes().all(), dashboard = db.dashboard().all(), goals = db.goals().all(), trips = db.trips().all(),
             invoiceSuppliers = inv.allSuppliers(), invoiceSeries = inv.allSeries(),
             invoiceClients = inv.allClients(), invoices = inv.allInvoices(), invoiceItems = inv.allItems(), receivedDocs = inv.allReceived(),
+            loans = db.evidence().allLoans(), loanEvents = db.evidence().allLoanEvents(), meters = db.evidence().allMeters(),
+            meterReadings = db.evidence().allReadings(), vouchers = db.evidence().allVouchers(),
         )
     }
 
@@ -203,6 +210,7 @@ class BackupManager(private val db: AppDatabase, private val receiptsDir: java.i
         db.notes().clear()
         db.goals().clear()
         db.trips().clear()
+        db.evidence().clearAll()
         inv.clearAll()
         db.dashboard().clear()
         dao.clearPriceChanges(); dao.clearPlannedExceptions(); dao.clearPlannedSubItems(); dao.clearPlanned()
@@ -222,6 +230,7 @@ class BackupManager(private val db: AppDatabase, private val receiptsDir: java.i
         db.notes().insertAll(b.notes)
         db.goals().insertAll(b.goals)
         db.trips().insertAll(b.trips)
+        db.evidence().run { insertLoans(b.loans); insertLoanEvents(b.loanEvents); insertMeters(b.meters); insertReadings(b.meterReadings); insertVouchers(b.vouchers) }
         inv.insertSuppliers(b.invoiceSuppliers); inv.insertSeriesAll(b.invoiceSeries)
         inv.insertClients(b.invoiceClients); inv.insertInvoices(b.invoices); inv.insertItems(b.invoiceItems); inv.insertReceived(b.receivedDocs)
         if (b.dashboard.isEmpty()) db.dashboard().seedIfEmpty() else db.dashboard().insertAll(b.dashboard)

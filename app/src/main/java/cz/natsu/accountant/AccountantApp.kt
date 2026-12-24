@@ -122,6 +122,7 @@ class AppContainer(val context: Context) {
                 .collect {
                     cz.natsu.accountant.widget.BalanceWidget.refresh(context)
                     cz.natsu.accountant.widget.WaitingWidget.refresh(context)
+                    cz.natsu.accountant.widget.DailyWidget.refresh(context)
                 }
         }
         // lokální změny dat → synchronizace za chvíli (jen když opravdu něco čeká na odeslání)

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Close
@@ -529,7 +530,7 @@ private val TILE_SHAPE = RoundedCornerShape(12.dp)
 private val BALANCE_TILES = setOf(WidgetType.TOTAL, WidgetType.ACCOUNTS, WidgetType.PIE_ACCOUNTS, WidgetType.FORECAST, WidgetType.PENDING,
     WidgetType.NEXT_PAYMENT)
 /** Dlaždice, které si nadpis kreslí samy (vejdou se do jednoho řádku). */
-private val NO_HEADER = setOf(WidgetType.TOTAL, WidgetType.ACCOUNT, WidgetType.NOTE_VALUE, WidgetType.INV_BILLED, WidgetType.INV_TURNOVER)
+private val NO_HEADER = setOf(WidgetType.TOTAL, WidgetType.ACCOUNT, WidgetType.NOTE_VALUE, WidgetType.INV_BILLED, WidgetType.INV_TURNOVER, WidgetType.DAILY)
 private val TX_TILES = setOf(WidgetType.PIE_CATEGORIES, WidgetType.PIE_INCOME_EXPENSE, WidgetType.MONTHLY, WidgetType.RECENT)
 
 private fun DashboardWidget.scope(): AccountScope =
@@ -546,6 +547,8 @@ private fun WidgetType.icon() = when (this) {
     WidgetType.DEBTS_DUE -> Icons.Default.Alarm
     WidgetType.BUDGETS -> Icons.Default.Savings
     WidgetType.GOALS -> Icons.Default.Flag
+    WidgetType.DAILY -> Icons.Default.Today
+    WidgetType.VOUCHERS -> Icons.Default.CardGiftcard
     WidgetType.NOTE, WidgetType.NOTE_TEXT, WidgetType.NOTE_VALUE -> Icons.Default.Calculate
     WidgetType.DEBTS -> Icons.Default.People
     WidgetType.RECENT -> Icons.AutoMirrored.Filled.ReceiptLong
@@ -764,7 +767,7 @@ private fun WidgetTile(w: DashboardWidget, nav: NavController) {
         border = if (hero) null else androidx.compose.foundation.BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
     ) {
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = if (w.height == 1) 10.dp else 14.dp).clipToBounds()) {
-            if (w.type !in NO_HEADER) {
+            if (w.type !in NO_HEADER && !(w.type == WidgetType.VOUCHERS && w.height <= 1)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(w.type.icon(), null, Modifier.size(16.dp), tint = cs.primary)
                     Spacer(Modifier.width(8.dp))
@@ -1030,6 +1033,8 @@ private fun WidgetTile(w: DashboardWidget, nav: NavController) {
                 WidgetType.NOTE_TEXT -> NoteText(w.noteId, content, nav)
                 WidgetType.BUDGETS -> BudgetsTile(nav, maxRows = (w.height * 2).coerceAtLeast(1), modifier = content)
                 WidgetType.GOALS -> GoalsTile(nav, maxRows = w.height.coerceAtLeast(1) + w.height / 2, modifier = content)
+                WidgetType.DAILY -> DailyTile(nav, w.config["title"], compact = w.height <= 1, modifier = content)
+                WidgetType.VOUCHERS -> VouchersTile(nav, maxRows = w.height.let { if (it <= 1) 1 else it * 2 - 2 }, modifier = content)
                 WidgetType.NOTE_VALUE -> NoteSingleValue(w, nav)
                 WidgetType.RECENT -> Column(content) {
                     fin.transactions.filter { it.accountId in scopedIds || it.toAccountId in scopedIds }.take(12).forEach { t -> TxRow(t, fin, dc) { nav.navigate(Routes.txEdit(t.id)) } }

@@ -13,6 +13,7 @@ object SyncSchema {
         "planned_sub_items", "planned_exceptions", "planned_price_changes",
         "goals", "trips", "dashboard_widgets",
         "invoice_suppliers", "invoice_series", "invoice_clients", "invoices", "invoice_items", "received_docs",
+        "loans", "loan_events", "meters", "meter_readings", "vouchers",
     ) // shodu s SyncMeta.TABLES (triggery v aplikaci) hlídá SyncEngine
 
     /** tabulka → (sloupec → cílová tabulka) */
@@ -45,6 +46,8 @@ object SyncSchema {
             "repeatPlannedId" to "planned", "plannedId" to "planned",
         ),
         "invoice_items" to mapOf("invoiceId" to "invoices"),
+        "loan_events" to mapOf("loanId" to "loans"),
+        "meter_readings" to mapOf("meterId" to "meters"),
         "received_docs" to mapOf("supplierId" to "invoice_suppliers", "transactionId" to "transactions"),
     )
 
@@ -59,6 +62,8 @@ object SyncSchema {
         "debt_items" to listOf("debt_sub_items" to "debtItemId"),
         "planned" to listOf("planned_sub_items" to "plannedId", "planned_exceptions" to "plannedId", "planned_price_changes" to "plannedId"),
         "invoices" to listOf("invoice_items" to "invoiceId"),
+        "loans" to listOf("loan_events" to "loanId"),
+        "meters" to listOf("meter_readings" to "meterId"),
     )
     /** Smazané „spolu s rodičem“ = nejvýš tolik ms od něj (web maže záznamy jeden po druhém). */
     const val DELETED_TOGETHER_MS = 2000L

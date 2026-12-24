@@ -355,6 +355,42 @@ class SyncE2ETest {
     }
 
     /** Stejný termín zrušený/posunutý na dvou zařízeních → jedna výjimka, novější hodnota, nic nevisí. */
+    /** Půjčky, měřiče a poukazy; zařízení, které je ve starší verzi přeskočilo, si je po aktualizaci stáhne. */
+    @Test fun newTablesAfterUpdate() = runBlocking {
+        val email = "e2e-tables-${UUID.randomUUID()}@test.cz"
+        val password = "heslo-tables-123"
+        a.auth.register(server!!, email, password, "A")
+        val dao = a.db.evidence()
+        val loan = dao.insert(cz.natsu.accountant.data.Loan(name = "Hypotéka", currency = "CZK", principal = 300_000_000, startDate = 20103, rate = 5.0, payment = 1_979_867, color = 0))
+        dao.insert(cz.natsu.accountant.data.LoanEvent(loanId = loan, day = 20300, amount = 100, rate = 4.89))
+        val meter = dao.insert(cz.natsu.accountant.data.Meter(name = "Byt", kind = "GAS", unit = "m³", currency = "CZK", price = 2.0, factor = 10.6, periodStart = 20454))
+        dao.insert(cz.natsu.accountant.data.MeterReading(meterId = meter, day = 20454, value = 12000.0))
+        dao.insert(cz.natsu.accountant.data.Voucher(name = "Klub", currency = "CZK", code = "123", format = "CODE_128", color = 0, icon = "cafe"))
+        assertEquals(5, a.sync().pushed)
+        b.auth.login(server, email, password, "B")
+        b.sync()
+        suspend fun check() {
+            val d = b.db.evidence()
+            assertEquals(5.0, d.allLoans().single().rate, 0.0)
+            assertEquals(d.allLoans().single().id to 4.89, d.allLoanEvents().single().let { it.loanId to it.rate })
+            assertEquals(d.allMeters().single().id to 12000.0, d.allReadings().single().let { it.meterId to it.value })
+            assertEquals(null to "123", d.allVouchers().single().let { it.remaining to it.code })
+            assertEquals("cafe", d.allVouchers().single().icon)
+        }
+        check()
+        // jako by B při stahování tabulky ještě neznalo
+        val added = listOf("loans", "loan_events", "meters", "meter_readings", "vouchers")
+        for (t in added.reversed()) { b.sql.execSQL("DELETE FROM $t"); b.sql.execSQL("DELETE FROM sync_meta WHERE tbl = '$t'") }
+        b.account.syncedTables = SyncMeta.TABLES.filterNot { it in added }.joinToString(",")
+        b.account.syncedColumns = b.account.syncedColumns!!.filterNot { it.substringBefore(':') in added }.toSet()
+        b.sync()
+        check()
+        assertEquals(0, b.long("SELECT COUNT(*) FROM sync_meta WHERE dirty = 1"))
+        // smazaná půjčka vezme i svoje změny
+        a.db.evidence().delete(a.db.evidence().allLoans().single()); a.sync(); b.sync()
+        assertEquals(0, b.long("SELECT COUNT(*) FROM loans") + b.long("SELECT COUNT(*) FROM loan_events"))
+    }
+
     @Test fun exceptionCollisionMerged() = runBlocking {
         setupPlan("e2e-exc-${UUID.randomUUID()}@test.cz", "heslo-exc-123")
         a.insert("planned_exceptions", "plannedId" to a.long("SELECT id FROM planned"), "occurrenceDate" to 20830L, "skip" to 1)

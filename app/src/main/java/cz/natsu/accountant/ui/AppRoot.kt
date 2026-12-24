@@ -97,6 +97,13 @@ object Routes {
     const val PRICES = "prices"
     const val INFLATION = "inflation"
     const val WARRANTIES = "warranties"
+    const val DAILY = "daily"
+    const val LOANS = "loans"
+    const val METERS = "meters"
+    const val VOUCHERS = "vouchers"
+    fun loanEdit(id: Long = 0) = "loan/edit/$id"
+    fun meterEdit(id: Long = 0) = "meter/edit/$id"
+    fun voucherEdit(id: Long = 0) = "voucher/edit/$id"
     const val TAXES = "taxes"
     const val TAX_RETURN = "taxReturn"
     const val RECEIVED = "received"
@@ -261,6 +268,13 @@ fun AppRoot(openRoute: String? = null, onRouteOpened: () -> Unit = {}) {
             composable("received/{id}", listOf(navArgument("id") { type = NavType.LongType })) { cz.natsu.accountant.ui.screens.ReceivedDocScreen(nav, it.arguments!!.getLong("id")) }
             composable(Routes.TAX_RETURN) { cz.natsu.accountant.ui.screens.TaxReturnScreen(nav) }
             composable(Routes.WARRANTIES) { cz.natsu.accountant.ui.screens.WarrantiesScreen(nav) }
+            composable(Routes.DAILY) { cz.natsu.accountant.ui.screens.DailyLimitScreen(nav) }
+            composable(Routes.LOANS) { cz.natsu.accountant.ui.screens.LoansScreen(nav) }
+            composable("loan/edit/{id}", listOf(navArgument("id") { type = NavType.LongType })) { cz.natsu.accountant.ui.screens.LoanEditScreen(nav, it.arguments!!.getLong("id")) }
+            composable(Routes.METERS) { cz.natsu.accountant.ui.screens.MetersScreen(nav) }
+            composable("meter/edit/{id}", listOf(navArgument("id") { type = NavType.LongType })) { cz.natsu.accountant.ui.screens.MeterEditScreen(nav, it.arguments!!.getLong("id")) }
+            composable(Routes.VOUCHERS) { cz.natsu.accountant.ui.screens.VouchersScreen(nav) }
+            composable("voucher/edit/{id}", listOf(navArgument("id") { type = NavType.LongType })) { cz.natsu.accountant.ui.screens.VoucherEditScreen(nav, it.arguments!!.getLong("id")) }
             composable(Routes.UNUSUAL) { cz.natsu.accountant.ui.screens.UnusualScreen(nav) }
             composable(Routes.TRIPS) { cz.natsu.accountant.ui.screens.TripsScreen(nav) }
             composable(Routes.GOALS) { cz.natsu.accountant.ui.screens.GoalsScreen(nav) }

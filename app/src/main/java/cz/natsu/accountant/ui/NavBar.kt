@@ -29,6 +29,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CardGiftcard
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.House
+import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.ShowChart
@@ -135,6 +139,10 @@ enum class NavSection(
     UNUSUAL("unusual", "Neobvyklé platby", "Neobvyklé", Icons.Default.NotificationImportant, Routes.UNUSUAL, "Přehledy"),
     PRICES("prices", "Ceny z účtenek", "Ceny", Icons.Default.ShoppingCart, Routes.PRICES, "Přehledy"),
     INFLATION("inflation", "Osobní inflace", "Inflace", Icons.Default.Percent, Routes.INFLATION, "Přehledy"),
+    DAILY("daily", "Kolik můžu dnes utratit", "Dnes", Icons.Default.Today, Routes.DAILY, "Plánování"),
+    LOANS("loans", "Půjčky a hypotéka", "Půjčky", Icons.Default.House, Routes.LOANS, "Plánování"),
+    METERS("meters", "Energie a zálohy", "Energie", Icons.Default.Bolt, Routes.METERS, "Přehledy"),
+    VOUCHERS("vouchers", "Poukazy a karty", "Poukazy", Icons.Default.CardGiftcard, Routes.VOUCHERS, "Nástroje"),
     WARRANTIES("warranties", "Záruky", "Záruky", Icons.Default.VerifiedUser, Routes.WARRANTIES, "Přehledy"),
     SEARCH("search", "Hledat", "Hledat", Icons.Default.Search, Routes.SEARCH, "Nástroje"),
     NOTES("notes", "Poznámky", "Poznámky", Icons.Default.Calculate, Routes.NOTES, "Nástroje"),

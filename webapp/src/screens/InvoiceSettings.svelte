@@ -3,6 +3,9 @@
   import { untrack } from 'svelte'
   import Icon from '../components/Icon.svelte'
   import Pick from '../components/Pick.svelte'
+  import ColorPick from '../components/ColorPick.svelte'
+  import { parseHex } from '../lib/color'
+  import { css } from '../lib/ui'
   import { app, go } from '../lib/state.svelte'
   import { b, del, fieldsOf, put } from '../lib/records'
   import { IT } from '../lib/shared'
@@ -84,9 +87,8 @@
 
   // ---------- vzhled ----------
   const templates = JSON.parse(IT.templates()) as { id: string; name: string }[]
-  const colors = IT.colors()
+  const colors = IT.colors().map((c) => 0xff000000 + parseHex(c)!)
   let tplOpts = $derived([...templates.map((t) => ({ value: t.id, label: t.name })), ...(s(f.customTemplate) ? [{ value: 'custom', label: 'Vlastní' }] : [])])
-  let hex = $state(untrack(() => s(f.accentColor)))
   let previewOn = $state(false)
   let sample = $derived(previewOn ? fin.model.invoiceSample(JSON.stringify(f), todayEpoch(), comma, qrDataUri) : '')
   let frame = $state<HTMLIFrameElement>()
@@ -212,10 +214,7 @@
     {:else if tab === 'LOOK'}
       <Pick label="Šablona" options={tplOpts} value={s(f.template)} onchange={(v) => (f = { ...f, template: v })} />
       <div class="field"><span>Barva</span>
-        <div class="swatches">{#each colors as c}<button style:background={c} class:on={c.toLowerCase() === s(f.accentColor).toLowerCase()} aria-label={c}
-          onclick={() => { f = { ...f, accentColor: c }; hex = c }}></button>{/each}</div></div>
-      <label class="field narrow"><span>Vlastní barva (#RRGGBB)</span><input class="input" class:bad={!IT.isColor(hex)} value={hex}
-        oninput={(e) => { hex = e.currentTarget.value.trim(); if (IT.isColor(hex)) f = { ...f, accentColor: hex.toUpperCase() } }} /></label>
+        <ColorPick {colors} value={parseHex(s(f.accentColor)) ?? colors[0]} onchange={(c) => (f = { ...f, accentColor: css(c).toUpperCase() })} /></div>
       <div class="field"><span>Logo</span>
         <div class="row wrap">{#if s(f.logo)}<img class="logo" src={s(f.logo)} alt="Logo" />{/if}
           <label class="btn"><Icon name="image" />{s(f.logo) ? 'Změnit' : 'Vybrat logo'}<input type="file" accept="image/*" hidden onchange={pickLogo} /></label>
@@ -278,7 +277,6 @@
   h3 { margin: 4px 0 0; font-size: .95rem; color: var(--primary); }
   .hash { font-size: 1.2rem; color: var(--muted); width: 18px; text-align: center; }
   .sedit { gap: 10px; padding: 12px; }
-  .narrow { max-width: 260px; }
   .logo { max-height: 48px; max-width: 160px; background: #fff; border-radius: 6px; padding: 2px; }
   .acc { cursor: pointer; }
   .page { overflow: hidden; border-radius: 8px; background: #e5e7eb; }

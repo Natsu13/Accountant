@@ -24,6 +24,10 @@
   import InvoiceImport from './screens/InvoiceImport.svelte'
   import MonthClose from './screens/MonthClose.svelte'
   import Unusual from './screens/Unusual.svelte'
+  import DailyLimit from './screens/DailyLimit.svelte'
+  import Loans from './screens/Loans.svelte'
+  import Meters from './screens/Meters.svelte'
+  import Vouchers from './screens/Vouchers.svelte'
   import Warranties from './screens/Warranties.svelte'
   import NetWorth from './screens/NetWorth.svelte'
   import Subscriptions from './screens/Subscriptions.svelte'
@@ -145,6 +149,14 @@
           <TaxReturn />
         {:else if page === 'dane'}
           <Taxes />
+        {:else if page === 'dnes'}
+          <DailyLimit />
+        {:else if page === 'pujcky'}
+          <Loans />
+        {:else if page === 'energie'}
+          <Meters />
+        {:else if page === 'poukazy'}
+          <Vouchers />
         {:else if page === 'zaruky'}
           <Warranties />
         {:else if page === 'predplatne'}

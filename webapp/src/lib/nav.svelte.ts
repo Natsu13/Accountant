@@ -23,6 +23,10 @@ const PAGES: Page[] = [
   { path: '/statistiky', label: 'Statistiky', icon: 'M3 13h4v8H3zm7-6h4v14h-4zm7 3h4v11h-4zM3 3h18v2H3z' },
   { path: '/poznamky', label: 'Poznámky', icon: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zm2 16H8v-2h8zm0-4H8v-2h8zm-3-5V3.5L18.5 9z' },
   { path: '/kategorie', label: 'Kategorie', icon: 'M12 2 6.5 11h11zm5.5 11a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9M3 13.5h8v8H3z' },
+  { path: '/dnes', label: 'Dnes utratit', icon: 'M19 3h-1V1h-2v2H8V1H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2m0 16H5V8h14zM7 10h5v5H7z' },
+  { path: '/pujcky', label: 'Půjčky', icon: 'M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z' },
+  { path: '/energie', label: 'Energie', icon: 'M11 21h-1l1-7H7.5c-.88 0-.33-.75-.31-.78C8.48 10.94 10.42 7.54 13.01 3h1l-1 7h3.51c.4 0 .62.19.4.66C12.97 17.55 11 21 11 21' },
+  { path: '/poukazy', label: 'Poukazy', icon: 'M20 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2m0 14H4v-6h16zm0-10H4V6h16z' },
   { path: '/lide', label: 'Lidé', icon: 'M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6m-8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6m0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5C15 14.17 10.33 13 8 13m8 0c-.29 0-.62.02-.97.05C16.19 13.89 17 15.02 17 16.5V19h6v-2.5c0-2.33-4.67-3.5-7-3.5' },
 ]
 
@@ -34,7 +38,9 @@ export const isOn = (page: string, path: string) => ('/' + page) === path || (pa
 
 /** Rozložení menu: „/,/pohyby|/cile“ – před svislítkem v menu, za ním pod „Více“. */
 export interface NavLayout { shown: Page[]; hidden: Page[] }
-export const defaultLayout = (): NavLayout => ({ shown: [...PAGES], hidden: [] })
+/** Ve výchozím menu rovnou pod „Více“, ať není hlavní menu dlouhé. */
+const EXTRA = ['/dnes', '/pujcky', '/energie', '/poukazy']
+export const defaultLayout = (): NavLayout => ({ shown: PAGES.filter((p) => !EXTRA.includes(p.path)), hidden: PAGES.filter((p) => EXTRA.includes(p.path)) })
 export function parseLayout(raw: string | undefined): NavLayout {
   if (!raw) return defaultLayout()
   const [a, b = ''] = raw.split('|')

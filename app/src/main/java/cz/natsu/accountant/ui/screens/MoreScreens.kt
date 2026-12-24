@@ -12,6 +12,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CardGiftcard
+import androidx.compose.material.icons.filled.House
+import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.material.icons.filled.Search
@@ -119,6 +122,8 @@ fun MoreScreen(nav: NavController) {
             MoreItem("Rozpočty", "Měsíční limity výdajů podle kategorií", Icons.Default.Savings) { nav.navigate(Routes.BUDGETS) }
             MoreItem("Předplatné", "Kolik měsíčně a ročně stojí pravidelné platby, zdražení, podíly lidí", Icons.Default.Subscriptions) { nav.navigate(Routes.SUBSCRIPTIONS) }
             MoreItem("Spořicí cíle", "Na co šetříš, kolik měsíčně a kdy to bude", Icons.Default.Flag) { nav.navigate(Routes.GOALS) }
+            MoreItem("Kolik můžu dnes utratit", "Částka na den do výplaty po plánovaných platbách a rezervě", Icons.Default.Today) { nav.navigate(Routes.DAILY) }
+            MoreItem("Půjčky a hypotéka", "Zbývající dluh, úroky a co udělá mimořádná splátka", Icons.Default.House) { nav.navigate(Routes.LOANS) }
             MoreItem("Výlety a projekty", "Rozpočet na dovolenou nebo rekonstrukci, kolik zbývá a za co to bylo", Icons.Default.Luggage) { nav.navigate(Routes.TRIPS) }
             MoreItem("Najít opakované platby", "Pravidelné pohyby z historie, ze kterých jde udělat plán", Icons.Default.EventRepeat) { nav.navigate(Routes.RECURRING) }
 
@@ -146,9 +151,11 @@ fun MoreScreen(nav: NavController) {
             MoreItem("Neobvyklé platby", "Zdražení, stejná platba dvakrát, útrata nad průměrem", Icons.Default.NotificationImportant) { nav.navigate(Routes.UNUSUAL) }
             MoreItem("Ceny z účtenek", "Najdi položku a porovnej ceny mezi obchody a v čase", Icons.Default.ShoppingCart) { nav.navigate(Routes.PRICES) }
             MoreItem("Osobní inflace", "O kolik zdražil tvůj nákup z účtenek a jak je na tom ČSÚ", Icons.Default.Percent) { nav.navigate(Routes.INFLATION) }
+            MoreItem("Energie a zálohy", "Odečty elektřiny, plynu a vody, odhad přeplatku nebo nedoplatku", Icons.Default.Bolt) { nav.navigate(Routes.METERS) }
             MoreItem("Záruky", "Do kdy platí záruka na věci z účtenek", Icons.Default.VerifiedUser) { nav.navigate(Routes.WARRANTIES) }
 
             SectionTitle("Nástroje")
+            MoreItem("Poukazy a karty", "Dárkové poukazy a věrnostní karty s kódem pro pokladnu", Icons.Default.CardGiftcard) { nav.navigate(Routes.VOUCHERS) }
             MoreItem("Poznámky", "Poznámky s výpočty, proměnnými a převody měn", Icons.Default.Calculate) {
                 nav.navigate(Routes.NOTES)
             }

@@ -13,6 +13,7 @@ export const BACKUP_TABLES: [string, string][] = [
   ['plannedExceptions', 'planned_exceptions'], ['priceChanges', 'planned_price_changes'], ['goals', 'goals'], ['trips', 'trips'], ['dashboard', 'dashboard_widgets'],
   ['invoiceSuppliers', 'invoice_suppliers'], ['invoiceSeries', 'invoice_series'],
   ['invoiceClients', 'invoice_clients'], ['invoices', 'invoices'], ['invoiceItems', 'invoice_items'], ['receivedDocs', 'received_docs'],
+  ['loans', 'loans'], ['loanEvents', 'loan_events'], ['meters', 'meters'], ['meterReadings', 'meter_readings'], ['vouchers', 'vouchers'],
 ]
 
 /** SyncSchema.REFS */
@@ -39,13 +40,15 @@ const REFS: Record<string, Record<string, string>> = {
   },
   invoice_items: { invoiceId: 'invoices' },
   received_docs: { supplierId: 'invoice_suppliers', transactionId: 'transactions' },
+  loan_events: { loanId: 'loans' },
+  meter_readings: { meterId: 'meters' },
 }
 const WIDGET_CONFIG_REFS: Record<string, string> = { accountId: 'accounts', noteId: 'notes', personId: 'persons', tripId: 'trips' }
 const FILE_COLUMNS: Record<string, string[]> = { transactions: ['receiptImage'], debt_items: ['receiptImage'], debt_imports: ['storedPath'] }
 const FILE_LIST_COLUMNS: Record<string, string[]> = { transactions: ['attachments'] }
 /** SharedSync.SHARED_KEYS */
 export const SHARED_KEYS = ['defaultCurrency', 'decimalMode', 'budgetStartDay', 'accountGroup', 'accountSort', 'autoRates', 'ratesPer100',
-  'totalGreen', 'totalRed', 'thresholdsSet', 'optimistic', 'reminderDays', 'calendarAccounts', 'appIcon', 'closedMonths', 'dismissedAlerts']
+  'totalGreen', 'totalRed', 'thresholdsSet', 'optimistic', 'reminderDays', 'calendarAccounts', 'appIcon', 'closedMonths', 'dismissedAlerts', 'dailyAccounts', 'dailyReserve']
 
 export interface BackupRecord { collection: string; uid: string; fields: Fields }
 export interface ParsedBackup { records: BackupRecord[]; settings: Record<string, string>; images: Map<string, Uint8Array>; counts: Record<string, number>; exportedAt: number | null }
@@ -102,7 +105,7 @@ export function toRecords(data: any, newUid: () => string = () => crypto.randomU
   for (const k of SHARED_KEYS) {
     let v = data.settings?.[k]
     if (v == null) continue
-    if (k === 'calendarAccounts' && String(v).startsWith('ids:'))
+    if ((k === 'calendarAccounts' || k === 'dailyAccounts') && String(v).startsWith('ids:'))
       v = 'uids:' + String(v).slice(4).split(',').map((x) => ref('accounts', Number(x))).filter(Boolean).join(',')
     settings[k] = String(v)
   }

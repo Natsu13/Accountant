@@ -287,5 +287,10 @@
     "invoices": [],
     "invoiceItems": [],
     "receivedDocs": [],
+    "loans": [],
+    "loanEvents": [],
+    "meters": [],
+    "meterReadings": [],
+    "vouchers": [],
     "receipts": {}
 }

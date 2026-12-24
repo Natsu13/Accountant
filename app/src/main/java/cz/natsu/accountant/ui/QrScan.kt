@@ -46,7 +46,10 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /** Přečte QR kódy z obrázku (v telefonu, bez internetu). */
-private suspend fun readQr(context: android.content.Context, uri: Uri): List<String> {
+private suspend fun readQr(context: android.content.Context, uri: Uri): List<String> =
+    readCodes(context, uri, Barcode.FORMAT_QR_CODE, Barcode.FORMAT_AZTEC).mapNotNull { it.rawValue }
+
+private suspend fun readCodes(context: android.content.Context, uri: Uri, format: Int, vararg more: Int): List<Barcode> {
     val bmp = withContext(Dispatchers.IO) {
         val r = context.contentResolver
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -57,11 +60,11 @@ private suspend fun readQr(context: android.content.Context, uri: Uri): List<Str
             ?: error("Obrázek nejde načíst")
     }
     val client = BarcodeScanning.getClient(
-        BarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE, Barcode.FORMAT_AZTEC).build()
+        BarcodeScannerOptions.Builder().setBarcodeFormats(format, *more).build()
     )
     return suspendCancellableCoroutine { cont ->
         client.process(InputImage.fromBitmap(bmp, 0))
-            .addOnSuccessListener { codes -> client.close(); cont.resume(codes.mapNotNull { it.rawValue }) }
+            .addOnSuccessListener { codes -> client.close(); cont.resume(codes) }
             .addOnFailureListener { e -> client.close(); cont.resumeWithException(e) }
     }
 }
@@ -126,4 +129,45 @@ fun QrPaymentButton(onPayment: (PaymentQr) -> Unit, onOther: (String) -> Unit, a
         },
         confirmButton = { TextButton(enabled = !busy, onClick = { open = false }) { Text("Zavřít") } },
     )
+}
+
+private val CARD_FORMATS = mapOf(Barcode.FORMAT_CODE_128 to "CODE_128", Barcode.FORMAT_EAN_13 to "EAN_13", Barcode.FORMAT_EAN_8 to "EAN_8", Barcode.FORMAT_QR_CODE to "QR_CODE",
+    Barcode.FORMAT_CODE_39 to "CODE_39", Barcode.FORMAT_ITF to "ITF", Barcode.FORMAT_CODABAR to "CODABAR", Barcode.FORMAT_AZTEC to "AZTEC", Barcode.FORMAT_PDF417 to "PDF_417",
+    Barcode.FORMAT_DATA_MATRIX to "DATA_MATRIX")
+
+/** Vyfotit nebo vybrat obrázek karty; vrátí číslo a druh kódu ([cz.natsu.accountant.data.Barcodes]). */
+@Composable
+fun CardCodeButton(onCode: (String, String) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val store = LocalContainer.current.receipts
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    fun handle(uri: Uri) {
+        busy = true
+        message = null
+        scope.launch {
+            try {
+                val found = readCodes(context, uri, Barcode.FORMAT_ALL_FORMATS).firstNotNullOfOrNull { b -> CARD_FORMATS[b.format]?.let { f -> b.rawValue?.let { it to f } } }
+                if (found != null) onCode(found.first, found.second) else message = "Na obrázku se nenašel žádný kód. Zkus ho vyfotit zblízka a ostře."
+            } catch (e: Exception) {
+                message = "Nepovedlo se: ${e.message}"
+            }
+            busy = false
+        }
+    }
+    val cameraUri = remember { FileProvider.getUriForFile(context, context.packageName + ".files", store.cameraFile()) }
+    val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) handle(cameraUri) }
+    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let { handle(it) } }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button({ takePicture.launch(cameraUri) }, Modifier.weight(1f), enabled = !busy) {
+                Icon(Icons.Default.PhotoCamera, null); Spacer(Modifier.width(8.dp)); Text("Vyfotit kód", maxLines = 1)
+            }
+            OutlinedButton({ pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, Modifier.weight(1f), enabled = !busy) {
+                Icon(Icons.Default.PhotoLibrary, null); Spacer(Modifier.width(8.dp)); Text("Z obrázku", maxLines = 1)
+            }
+        }
+        message?.let { Text(it, color = androidx.compose.material3.MaterialTheme.colorScheme.error) }
+    }
 }

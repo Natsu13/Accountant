@@ -30,7 +30,7 @@ class FinanceRepository(
     private data class Extra(
         val persons: List<Person>, val debts: List<DebtItem>,
         val planned: List<PlannedPayment>, val exceptions: List<PlannedException>,
-        val prices: List<PlannedPriceChange>,
+        val prices: List<PlannedPriceChange>, val loans: List<Loan> = emptyList(), val loanEvents: List<LoanEvent> = emptyList(),
     )
 
     val state: StateFlow<FinanceState> = combine(
@@ -38,9 +38,11 @@ class FinanceRepository(
         combine(
             debts.observePersons(), debts.observeItems(), plannedDao.observeAll(), plannedDao.observeExceptions(),
             plannedDao.observePriceChanges(),
-        ) { p, d, pl, ex, pr -> Extra(p, d, pl, ex, pr) },
+        ) { p, d, pl, ex, pr -> Extra(p, d, pl, ex, pr) }
+            .combine(db.evidence().observeLoans()) { e, l -> e.copy(loans = l) }
+            .combine(db.evidence().observeLoanEvents()) { e, l -> e.copy(loanEvents = l) },
     ) { t, a, x, c, e ->
-        FinanceState(true, t, a, x, c, Balances.compute(a, x), e.persons, e.debts, e.planned, e.exceptions, e.prices)
+        FinanceState(true, t, a, x, c, Balances.compute(a, x), e.persons, e.debts, e.planned, e.exceptions, e.prices, e.loans, e.loanEvents)
     }.stateIn(scope, SharingStarted.Eagerly, FinanceState())
 
     // ---- ID (alias) ----
@@ -549,4 +551,7 @@ object Palette {
         0xFF039BE5, 0xFF00ACC1, 0xFF00897B, 0xFF43A047, 0xFF7CB342, 0xFFC0CA33,
         0xFFFDD835, 0xFFFFB300, 0xFFFB8C00, 0xFFF4511E, 0xFF6D4C41, 0xFF757575,
     ).map { it.toInt() }
+
+    /** Barvy nabízené k výběru, ostatní si jde namíchat; na webu QUICK_COLORS. */
+    val quick: List<Int> = listOf(0xFFE53935, 0xFFFB8C00, 0xFFFDD835, 0xFF43A047, 0xFF1E88E5, 0xFF8E24AA, 0xFF757575).map { it.toInt() }
 }

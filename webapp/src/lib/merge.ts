@@ -31,6 +31,8 @@ export const CHILDREN: Record<string, [string, string][]> = {
   debt_items: [['debt_sub_items', 'debtItemId']],
   planned: [['planned_sub_items', 'plannedId'], ['planned_exceptions', 'plannedId'], ['planned_price_changes', 'plannedId']],
   invoices: [['invoice_items', 'invoiceId']],
+  loans: [['loan_events', 'loanId']],
+  meters: [['meter_readings', 'meterId']],
 }
 /** Smazané „spolu s rodičem“ = nejvýš tolik ms od něj. */
 export const DELETED_TOGETHER_MS = 2000

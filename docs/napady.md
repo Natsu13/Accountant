@@ -47,6 +47,8 @@ API jiných bank až na konci.
 - ~~**Měsíční uzávěrka**~~ – hotovo (Více → Měsíční uzávěrka, web: Uzávěrka): pohyby bez kategorie s návrhem podle obchodníka,
   nepotvrzené termíny, kontrola zůstatků, rozpočty, shrnutí a uzavření měsíce; připomínka prvních 7 dní období.
   Uzavření se synchronizuje mezi telefonem a webem (rozdělaná kontrola zůstatků ne) a nic nezamyká.
+- ~~**Kolik můžu dnes utratit, půjčky, energie, poukazy**~~ – hotovo (`DailyLimit.kt`, `Loans.kt`, `Meters.kt`, `Vouchers.kt`). Zbývá: focení kódu karty na webu.
+- **Nákupní seznam s odhadem ceny** (z cen z účtenek) a **smlouvy s výpovědní lhůtou** – navrženo, zatím nevybráno.
 - ~~**Osobní inflace**~~ – hotovo (`Inflation.kt`, Více → Osobní inflace, web: Statistiky → Osobní inflace).
 - ~~**Výlety a projekty**~~ – hotovo (`Trips.kt`, Více → Výlety a projekty, web: Výlety): štítek s rozpočtem, měnou a termínem; kolik zbývá
   a kolik vychází na den, útrata podle kategorií, výdaje v termínu bez štítku jde přidat, nové výdaje v termínu dostanou štítek samy.

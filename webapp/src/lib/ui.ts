@@ -14,6 +14,9 @@ export function matchesQuery(q: string, ...texts: (string | null | undefined)[])
 export const PALETTE = [0xffe53935, 0xffd81b60, 0xff8e24aa, 0xff5e35b1, 0xff3949ab, 0xff1e88e5, 0xff039be5, 0xff00acc1, 0xff00897b,
   0xff43a047, 0xff7cb342, 0xffc0ca33, 0xfffdd835, 0xffffb300, 0xfffb8c00, 0xfff4511e, 0xff6d4c41, 0xff757575, 0xff546e7a]
 
+/** Barvy nabízené k výběru (Palette.quick), ostatní si jde namíchat. */
+export const QUICK_COLORS = [0xffe53935, 0xfffb8c00, 0xfffdd835, 0xff43a047, 0xff1e88e5, 0xff8e24aa, 0xff757575]
+
 export function newUid(): string { return crypto.randomUUID() }
 
 export interface Slice { label: string; value: number; color: number; text: string }

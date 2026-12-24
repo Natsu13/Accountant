@@ -20,6 +20,7 @@
     return months == null ? f0 : Math.max(toEpochDay(plusMonths(t, -months)), f0)
   })
   type P = [number, number, number]
+  let hasLoans = $derived(fin && app.vault!.all('loans').some((l) => Number(l.fields.inNetWorth)))
   let series = $derived(JSON.parse(fin.model.netWorth(from, tDay, cur, rates, withDebts, 160)) as P[])
   // Konce měsíců s měsíční změnou (nejnovější nahoře)
   let monthRows = $derived.by(() => {
@@ -57,8 +58,8 @@
 <section class="col nw">
   <h1>Vývoj majetku</h1>
   <div class="row wrap">
-    <div class="chips grow">{#each RANGES as [l, v]}<button class="chip" class:on={months === v} onclick={() => (months = v)}>{l}</button>{/each}</div>
-    <label class="switch"><input type="checkbox" bind:checked={withDebts} /> Včetně dluhů s lidmi</label>
+    <div class="chips ranges">{#each RANGES as [l, v]}<button class="chip" class:on={months === v} onclick={() => (months = v)}>{l}</button>{/each}</div>
+    <label class="switch"><input type="checkbox" bind:checked={withDebts} /> Včetně dluhů s lidmi{hasLoans ? ' a půjček' : ''}</label>
   </div>
   {#if !last}
     <p class="muted">Zatím žádné pohyby.</p>
@@ -69,7 +70,7 @@
       <span class="muted small">Čisté jmění dnes</span>
       <b class="big num">{m(last[1] + last[2])}</b>
       <span class:inc={diff >= 0} class:err={diff < 0}>{diff >= 0 ? '+' : ''}{m(diff)} za zvolené období</span>
-      <span class="muted small">Účty {m(last[1])}{withDebts ? ` · lidé ${m(last[2])}` : ''}</span>
+      <span class="muted small">Účty {m(last[1])}{withDebts ? ` · ${hasLoans ? 'dluhy' : 'lidé'} ${m(last[2])}` : ''}</span>
     </div>
     {#if totals.length > 1}
       <div class="muted small">{hover != null ? `${short(series[hover][0])}: ${m(totals[hover])}` : `${short(series[0][0])} → ${short(last[0])}`}</div>
@@ -96,6 +97,7 @@
 </section>
 
 <style>
+  .ranges { flex: 1 1 260px; }
   .sum { padding: 14px; gap: 2px; }
   .big { font-size: 1.8rem; }
   .chart { width: 100%; height: auto; background: var(--surface); border-radius: 12px; touch-action: none; }

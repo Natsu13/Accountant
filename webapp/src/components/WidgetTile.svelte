@@ -20,6 +20,8 @@
     ['BUDGETS', 'Rozpočty', 'Čerpání měsíčních rozpočtů kategorií', 4, 2],
     ['GOALS', 'Spořicí cíle', 'Pokrok spořicích cílů', 4, 2],
     ['DEBTS_DUE', 'Očekávané splátky', 'Dluhy se splatností: po splatnosti, dnes a nejbližší (všichni nebo jeden člověk)', 2, 2],
+    ['DAILY', 'Dnes můžeš utratit', 'Kolik vychází na den do výplaty po plánovaných platbách a rezervě', 2, 2],
+    ['VOUCHERS', 'Poukazy a karty', 'Platné poukazy a věrnostní karty, klepnutím se ukáže kód', 4, 2],
     ['INV_OPEN', 'Neuhrazené faktury', 'Kolik čeká na úhradu a kolik je po splatnosti', 2, 2],
     ['INV_DUE', 'Splatnost faktur', 'Faktury po splatnosti a ty, které brzy budou splatné', 4, 2],
     ['INV_BILLED', 'Vyfakturováno', 'Součet vystavených faktur za období a srovnání s předchozím', 2, 2],
@@ -28,7 +30,7 @@
     ['INV_TURNOVER', 'Obrat a limit', 'Letošní obrat podle DUZP proti limitu (DPH, paušál)', 4, 1],
     ['INV_RECENT', 'Poslední faktury', 'Nejnovější faktury se stavem', 4, 3],
     ['TRIP_LEFT', 'Zbývá z výletu', 'Zbytek rozpočtu v obou měnách a kolik je utraceno', 4, 2],
-    ['TRIP_TODAY', 'Dnes můžeš utratit', 'Denní částka bez toho, co už dnes padlo', 2, 2],
+    ['TRIP_TODAY', 'Dnes na výletě', 'Denní částka bez toho, co už dnes padlo', 2, 2],
     ['TRIP_COUNTDOWN', 'Odpočet výletu', 'Za kolik dní začíná, kolikátý je den, po návratu souhrn', 2, 2],
     ['TRIP_CONVERT', 'Rychlý převod', 'Cena v místní měně hned v korunách a kolik je to z denní částky', 4, 2],
     ['TRIP_RATE', 'Kurz měny', 'Kurz ČNB, změna za týden a graf', 4, 2],
@@ -48,7 +50,7 @@
   export const LABEL: Record<string, string> = Object.fromEntries(WIDGET_TYPES.map((t) => [t[0], t[1]]))
   export const TYPE_ICON: Record<string, IconName> = {
     TOTAL: 'bank', ACCOUNT: 'wallet', ACCOUNTS: 'wallet', PIE_CATEGORIES: 'pie', PIE_INCOME_EXPENSE: 'pie', PIE_ACCOUNTS: 'pie', FORECAST: 'showChart',
-    PENDING: 'repeat', NEXT_PAYMENT: 'event', DEBTS_DUE: 'alarm', BUDGETS: 'payments', GOALS: 'flag', NOTE: 'calculate', NOTE_TEXT: 'calculate',
+    PENDING: 'repeat', NEXT_PAYMENT: 'event', DEBTS_DUE: 'alarm', BUDGETS: 'payments', DAILY: 'today', VOUCHERS: 'payments', GOALS: 'flag', NOTE: 'calculate', NOTE_TEXT: 'calculate',
     NOTE_VALUE: 'calculate', DEBTS: 'people', RECENT: 'history', MONTHLY: 'barChart',
     INV_OPEN: 'payments', INV_DUE: 'alarm', INV_BILLED: 'payments', INV_MONTHLY: 'barChart', INV_CLIENTS: 'people', INV_TURNOVER: 'chart', INV_RECENT: 'file',
     TRIP_LEFT: 'payments', TRIP_TODAY: 'today', TRIP_COUNTDOWN: 'event', TRIP_CONVERT: 'swap', TRIP_RATE: 'showChart', TRIP_SPENDING: 'history', TRIP_CATEGORIES: 'pie', TRIP_DAYS: 'barChart', TRIP_DEBTS: 'people',
@@ -56,6 +58,9 @@
 </script>
 
 <script lang="ts">
+  import { daily } from '../lib/daily'
+  import CatalogIcon from './CatalogIcon.svelte'
+  import VoucherCard, { type Voucher } from './VoucherCard.svelte'
   import Icon from './Icon.svelte'
   // Jedna dlaždice přehledu (WidgetTile v HomeScreen).
   import { app, go } from '../lib/state.svelte'
@@ -73,7 +78,8 @@
   import TripTile from './TripTile.svelte'
 
   const TX_TILES = new Set(['PIE_CATEGORIES', 'PIE_INCOME_EXPENSE', 'MONTHLY', 'RECENT'])
-  const NO_HEADER = new Set(['TOTAL', 'ACCOUNT', 'NOTE_VALUE', 'INV_BILLED', 'INV_TURNOVER'])
+  let voucher = $state<string | null>(null)
+  const NO_HEADER = new Set(['TOTAL', 'ACCOUNT', 'NOTE_VALUE', 'INV_BILLED', 'INV_TURNOVER', 'DAILY'])
 
   let { w, preview = false }: { w: Widget; preview?: boolean } = $props()
   let isTrip = $derived(w.type.startsWith('TRIP_'))
@@ -212,7 +218,7 @@
 
 <div class="tile" class:hero class:preview>
   {#if isTrip}<TripTile {w} icon={TYPE_ICON[w.type] ?? 'dashboard'} label={LABEL[w.type] ?? w.type} />{/if}
-  {#if !isTrip && !NO_HEADER.has(w.type)}
+  {#if !isTrip && !NO_HEADER.has(w.type) && !(w.type === 'VOUCHERS' && w.height === 1)}
     <div class="head">
       <Icon name={TYPE_ICON[w.type] ?? 'dashboard'} size={16} />
       <span class="grow ell">{w.config.title || LABEL[w.type] || w.type}</span>
@@ -344,6 +350,23 @@
           <div class="bar"><div style:width="{Math.min(100, (p?.ratio ?? 0) * 100)}%" style:background={css(Number(g.fields.color ?? 0xff43a047))}></div></div>
         {/each}
       </button>
+    {:else if w.type === 'DAILY'}
+      {@const r = daily()}
+      <button class="plain daily" onclick={() => go('/dnes')}>
+        <span class="small ell" class:err={r.bad}>{r.bad ? r.title : w.config.title || r.title}</span>
+        <span class="big num" class:err={r.bad}>{r.main}</span>
+        {#if w.height > 1}<span class="small muted">{r.until}</span>{/if}
+      </button>
+    {:else if w.type === 'VOUCHERS'}
+      {@const rows = (JSON.parse(fin.model.vouchers(dc)) as Voucher[]).filter((v) => v.active)}
+      {#if !rows.length}<button class="plain small muted" onclick={() => go('/poukazy')}>Přidej poukaz nebo kartu</button>{/if}
+      <div class="vouchers">
+        {#each rows as v (v.uid)}
+          <button class="vrow" style:background={css(v.color)} style:color={v.dark ? '#000' : '#fff'} onclick={() => (voucher = v.uid)}><CatalogIcon name={v.icon} size={18} /><b class="grow ell">{v.name}</b>{#if v.value}<span class="num">{v.value.split(' z ')[0]}</span>{/if}</button>
+        {/each}
+      </div>
+      {@const open = rows.find((v) => v.uid === voucher)}
+      {#if open}<VoucherCard v={open} onclose={() => (voucher = null)} />{/if}
     {:else if w.type === 'DEBTS_DUE'}
       {@const person = fin.persons.find((x) => x.uid === w.config.personId)}
       {@const due = [...fin.model.dueEntries(person?.uid ?? null)]}
@@ -440,4 +463,7 @@
   .nl { white-space: pre-wrap; }
   .small-dot { width: 8px; height: 8px; }
   .preview { pointer-events: none; }
+  .daily { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.2; min-width: 0; max-width: 100%; }
+  .vouchers { display: flex; flex-direction: column; gap: 6px; min-width: 0; overflow: auto; }
+  .vrow { display: flex; gap: 8px; border: 0; border-radius: 10px; padding: 6px 10px; font: inherit; text-align: left; cursor: pointer; min-width: 0; }
 </style>

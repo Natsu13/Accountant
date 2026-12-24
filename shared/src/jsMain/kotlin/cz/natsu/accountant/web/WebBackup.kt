@@ -20,6 +20,7 @@ internal object WebBackup {
         "goals" to "goals", "trips" to "trips", "dashboard_widgets" to "dashboard",
         "invoice_suppliers" to "invoiceSuppliers", "invoice_series" to "invoiceSeries",
         "invoice_clients" to "invoiceClients", "invoices" to "invoices", "invoice_items" to "invoiceItems", "received_docs" to "receivedDocs",
+        "loans" to "loans", "loan_events" to "loanEvents", "meters" to "meters", "meter_readings" to "meterReadings", "vouchers" to "vouchers",
     )
     private val WIDGET_REFS = mapOf("accountId" to "accounts", "noteId" to "notes", "personId" to "persons", "tripId" to "trips")
     private val JSON = Json { encodeDefaults = true }
@@ -65,7 +66,7 @@ internal object WebBackup {
             put("exportedAt", exportedAt)
             putJsonObject("settings") {
                 for ((k, v) in settings) {
-                    if (k == "calendarAccounts" && v.startsWith("uids:"))
+                    if ((k == "calendarAccounts" || k == "dailyAccounts") && v.startsWith("uids:"))
                         put(k, "ids:" + v.removePrefix("uids:").split(',').mapNotNull { idOfUid("accounts", it.trim()) }.joinToString(","))
                     else put(k, v)
                 }

@@ -37,11 +37,15 @@ mezi telefony a webem, a to šifrovaně (end-to-end): server obsah nikdy nevidí
   převody mezi vlastními účty, kontrola zůstatku, učení kategorií.
 - **Opakované platby z historie** – najde pravidelné pohyby bez plánu a jedním klepnutím z nich udělá plán.
 - **Ceny z účtenek** – hledání položky, vývoj ceny, srovnání obchodů, cena za kg / l / kus.
+- **Kolik můžu dnes utratit** – jedno číslo na den do výplaty po plánovaných platbách a rezervě; i jako dlaždice a widget na plochu.
+- **Půjčky a hypotéka** – zbývající dluh, úroky, konec fixace a co udělá mimořádná splátka; dluh se odečte ve vývoji majetku.
+- **Energie a zálohy** – odečty elektřiny, plynu, vody a tepla, odhad přeplatku nebo nedoplatku a zálohy, aby to vyšlo.
+- **Poukazy a karty** – dárkové poukazy a věrnostní karty s kódem pro pokladnu, zůstatkem a upozorněním na konec platnosti.
 - **Osobní inflace** – o kolik zdražil tvůj vlastní nákup proti loňsku a srovnání s inflací ČSÚ.
 - **Tok peněz** – Sankey graf: odkud peníze přišly, přes které účty a kam odešly; přiblížení dvěma prsty.
 - **Měsíční přehled** – samostatná HTML stránka (uložit, sdílet, otevřít v prohlížeči).
 - **Rychlé zadání** – dlaždice v rychlém nastavení telefonu: napíšeš „oběd 150“ a zapíše se výdaj i s kategorií.
-- **Další** – lidé a dluhy, poznámky s výpočty, QR platby, widgety na plochu (zůstatek, čeká na potvrzení), záruky věcí z účtenek, rychlé akce, zámek, denní záloha, export/import JSON.
+- **Další** – lidé a dluhy, poznámky s výpočty, QR platby, widgety na plochu (zůstatek, čeká na potvrzení, dnes můžeš utratit), záruky věcí z účtenek, rychlé akce, zámek, denní záloha, export/import JSON.
 
 ## Obrazovky
 

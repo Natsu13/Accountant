@@ -10,9 +10,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,10 +22,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,11 +36,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import cz.natsu.accountant.data.CzechIban
+import cz.natsu.accountant.ui.ColorPicker
 import cz.natsu.accountant.data.Invoice
 import cz.natsu.accountant.data.InvoiceDocument
 import cz.natsu.accountant.data.InvoiceItem
@@ -121,22 +118,9 @@ internal fun InvoiceAppearance(sup: InvoiceSupplier, nav: NavController) {
             { save(sup.copy(template = it.id)) }, Modifier.fillMaxWidth())
 
         Text("Barva", style = MaterialTheme.typography.labelLarge)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            InvoiceTemplates.COLORS.forEach { c ->
-                val selected = c.equals(sup.accentColor, ignoreCase = true)
-                Box(
-                    Modifier.size(36.dp).background(hexColor(c), CircleShape)
-                        .border(if (selected) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                        .clickable { save(sup.copy(accentColor = c)) },
-                )
-            }
+        ColorPicker(hexColor(sup.accentColor.takeIf { InvoiceTemplates.isColor(it) } ?: InvoiceTemplates.DEFAULT_COLOR).toArgb(), InvoiceTemplates.COLORS.map { hexColor(it).toArgb() }) { c ->
+            save(sup.copy(accentColor = "#%06X".format(c and 0xFFFFFF)))
         }
-        var hex by remember(sup.accentColor) { mutableStateOf(sup.accentColor) }
-        OutlinedTextField(hex, { v ->
-            hex = v.trim()
-            if (InvoiceTemplates.isColor(hex)) save(sup.copy(accentColor = hex.uppercase()))
-        }, label = { Text("Vlastní barva (#RRGGBB)") }, singleLine = true, isError = !InvoiceTemplates.isColor(hex),
-            modifier = Modifier.widthIn(max = 260.dp))
 
         Text("Logo", style = MaterialTheme.typography.labelLarge)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -8,7 +8,7 @@ import cz.natsu.accountant.time.*
 
 /**
  * Vývoj majetku (čisté jmění) v čase: součet všech účtů a k tomu zůstatky dluhů s lidmi
- * („dluží mně“ plus, „dlužím já“ mínus). Cizí měny přepočtené dnešním kurzem.
+ * („dluží mně“ plus, „dlužím já“ mínus) a bez zbývajících dluhů z půjček ([Loans]). Cizí měny přepočtené dnešním kurzem.
  */
 object NetWorth {
     /** Stav ke konci dne [day] (epochDay) v nejmenší jednotce cílové měny. */
@@ -59,6 +59,7 @@ object NetWorth {
         acc.forEach { (d, v) -> if (d < from) a += v }
         debt.forEach { (d, v) -> if (d < from) b += v }
         val step = maxOf(1L, (to - from + maxPoints - 1) / maxPoints)
+        val loans = if (withDebts) Loans.debtAt(fin.loans, fin.loanEvents) else { _ -> emptyList() }
         val out = ArrayList<Point>()
         var day = from
         var last = from - 1
@@ -66,7 +67,7 @@ object NetWorth {
             val until = minOf(day, to)
             for (x in (last + 1)..until) { a += acc[x] ?: 0; b += debt[x] ?: 0 }
             last = until
-            out += Point(until, a, b)
+            out += Point(until, a, b - loans(until).sumOf { (c, v) -> toCur(v, c, currency, rates) })
             if (until >= to) break
             day += step
         }

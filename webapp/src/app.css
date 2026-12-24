@@ -145,3 +145,11 @@ input[type='date']::-webkit-calendar-picker-indicator:hover { opacity: 1; }
 .modal.wide { width: min(900px, 100%); }
 @keyframes fade { from { opacity: 0; } }
 @keyframes rise { from { opacity: 0; transform: translateY(12px) scale(.98); } }
+
+/* Karta s řádky „popis – hodnota“ (denní limit, půjčky, energie) */
+.facts { gap: 6px; }
+.fact { display: flex; justify-content: space-between; gap: 12px; min-width: 0; }
+.fact > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.fact > :last-child { text-align: right; white-space: normal; min-width: 0; overflow-wrap: anywhere; }
+.facts button.plain { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.facts button.plain.col { display: flex; }

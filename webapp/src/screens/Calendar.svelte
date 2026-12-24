@@ -115,7 +115,7 @@
 
 <style>
   @media (min-width: 1100px) { .day { padding-top: 0; } .cell { min-height: 74px; } }
-  .top { align-items: flex-end; } .top > .grow { min-width: min(100%, 220px); }
+  .top { align-items: flex-end; } .top > .switch { min-height: 40px; } .top > .grow { min-width: min(100%, 220px); }
   .center { text-align: center; }
   .plain { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
   .grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }

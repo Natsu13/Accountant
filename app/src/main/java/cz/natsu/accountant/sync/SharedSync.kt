@@ -35,10 +35,12 @@ class SharedSync(
         val SHARED_KEYS = listOf(
             "defaultCurrency", "decimalMode", "budgetStartDay", "accountGroup", "accountSort", "autoRates", "ratesPer100",
             "totalGreen", "totalRed", "thresholdsSet", "optimistic", "reminderDays", "calendarAccounts", "appIcon",
-            "closedMonths", "dismissedAlerts",
+            "closedMonths", "dismissedAlerts", "dailyAccounts", "dailyReserve",
         )
+        /** Výběry účtů: v telefonu ids, mezi zařízeními uid. */
+        private val ACCOUNT_KEYS = setOf("calendarAccounts", "dailyAccounts")
         /** Klíče přidané později – viz init. */
-        private val ADOPTED = listOf("closedMonths", "dismissedAlerts")
+        private val ADOPTED = listOf("closedMonths", "dismissedAlerts", "dailyAccounts", "dailyReserve")
         private const val ALIAS_PREFS = "item_aliases"
         private const val ALIAS_KEY = "aliases"
     }
@@ -92,7 +94,7 @@ class SharedSync(
             val m = SettingsRepository.toMap(settings.settings.value)
             SHARED_KEYS.associateWith { k ->
                 val v = m[k]
-                if (k == "calendarAccounts" && v != null && v.startsWith("ids:"))
+                if (k in ACCOUNT_KEYS && v != null && v.startsWith("ids:"))
                     JsonPrimitive("uids:" + v.removePrefix("ids:").split(',').mapNotNull { it.toLongOrNull()?.let(uidOf) }.joinToString(","))
                 else v?.let(::JsonPrimitive) ?: JsonNull
             }
@@ -109,7 +111,7 @@ class SharedSync(
                 val m = SettingsRepository.toMap(cur).toMutableMap()
                 for (k in SHARED_KEYS) {
                     var v = (fields[k] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content
-                    if (k == "calendarAccounts" && v != null && v.startsWith("uids:"))
+                    if (k in ACCOUNT_KEYS && v != null && v.startsWith("uids:"))
                         v = "ids:" + v.removePrefix("uids:").split(',').mapNotNull(idOf).joinToString(",")
                     if (v == null) m.remove(k) else m[k] = v
                 }

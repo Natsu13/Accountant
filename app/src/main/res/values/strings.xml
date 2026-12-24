@@ -3,4 +3,5 @@
     <string name="widget_description">Součet účtů a nejbližší plánované platby</string>
     <string name="waiting_widget_description">Platby čekající na potvrzení, zapíšou se jedním klepnutím</string>
     <string name="quick_entry">Rychlé zadání</string>
+    <string name="daily_widget_description">Kolik můžeš dnes utratit, aby peníze vyšly do výplaty</string>
 </resources>

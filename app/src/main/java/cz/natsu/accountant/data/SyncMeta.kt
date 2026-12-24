@@ -29,6 +29,7 @@ object SyncMeta {
         "planned", "planned_sub_items", "planned_exceptions", "planned_price_changes",
         "notes", "dashboard_widgets", "goals", "trips",
         "invoice_suppliers", "invoice_series", "invoice_clients", "invoices", "invoice_items", "received_docs",
+        "loans", "loan_events", "meters", "meter_readings", "vouchers",
     )
 
     private const val NOW = "CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)"

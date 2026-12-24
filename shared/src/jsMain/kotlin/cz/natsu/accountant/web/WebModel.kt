@@ -706,6 +706,83 @@ class WebModel(recordsJson: String) {
             JsShopPrice(it.shop, jsPoint(it.last), it.min.toDouble(), it.avg.toDouble(), it.count)
         }.toTypedArray()
 
+    // ---------- denní limit, půjčky, energie, poukazy ----------
+
+    private fun pairs(l: List<Pair<String, String>>) = JsonArray(l.map { (a, b) -> JsonArray(listOf(JsonPrimitive(a), JsonPrimitive(b))) })
+
+    /** „Kolik můžu dnes utratit“ ([DailyLimit]); [accountUids] = vybrané účty, [skipGoals] = bez účtů spořicích cílů. */
+    fun dailyLimit(accountUids: Array<String>, skipGoals: Boolean, ctx: JsCalcContext, currency: String, reserve: Double, decimalComma: Boolean): String {
+        val today = todayDate()
+        val list = accountsOf(accountUids).let { if (skipGoals) DailyLimit.withoutGoals(it, m.all("goals")) else it }
+        val r = DailyLimit.compute(fin, list, occFor(today.plusYears(-1), today.plusDays(DailyLimit.HORIZON_DAYS), ctx), today, currency, ctx.toCtx().rates, reserve.toLong())
+        val ids = list.map { it.id }.toSet()
+        return buildJsonObject {
+            put("title", DailyLimit.title(r)); put("main", DailyLimit.main(r, decimalComma)); put("bad", r.left < 0)
+            put("until", DailyLimit.until(r)); put("hint", DailyLimit.hint(r, decimalComma)); put("rows", pairs(DailyLimit.rows(r, decimalComma)))
+            put("notes", JsonArray(DailyLimit.notes(r).map(::JsonPrimitive)))
+            put("upcoming", JsonArray(r.upcoming.map { (d, o) ->
+                buildJsonObject {
+                    put("plan", uid(o.planned.id)); put("title", o.planned.title); put("day", d.toEpochDay().toInt())
+                    put("amount", Money.format((o.amount ?: 0L) * o.signIn(ids), fin.accountById[o.planned.accountId]?.currency ?: currency, decimalComma))
+                }
+            }))
+        }.toString()
+    }
+
+    /** Půjčky: [{uid, name, color, balance, ratio, percent, rows, chart: [[den, dluh]], events: [{uid, day, text}]}]. */
+    fun loans(decimalComma: Boolean): String = JsonArray(fin.loans.sortedWith(compareBy({ it.archived }, { it.sortOrder }, { it.id })).map { l ->
+        val s = Loans.status(l, fin.loanEvents)
+        buildJsonObject {
+            put("uid", uid(l.id)); put("name", l.name); put("color", l.color); put("archived", l.archived); put("done", s.done); put("never", s.plan.end == null)
+            put("balance", Money.format(s.balance, l.currency, decimalComma)); put("principal", Money.format(l.principal, l.currency, decimalComma)); put("ratio", s.ratio)
+            put("rows", pairs(Loans.rows(s, decimalComma)))
+            put("events", JsonArray(fin.loanEvents.filter { it.loanId == l.id }.sortedByDescending { it.day }.map { e ->
+                buildJsonObject { put("uid", uid(e.id)); put("day", e.day.toInt()); put("text", Loans.eventText(l, e, decimalComma)) }
+            }))
+        }
+    }).toString()
+    fun loanWhatIf(loanUid: String, extra: Double, more: Double, decimalComma: Boolean): String =
+        fin.loans.firstOrNull { uid(it.id) == loanUid }?.let { Loans.whatIfText(it, Loans.whatIf(it, fin.loanEvents, extra.toLong(), more.toLong()), decimalComma) } ?: ""
+    fun parseNumber(s: String): Double? = Loans.parse(s)
+    fun formatNumber(v: Double, decimalComma: Boolean): String = Loans.number(v, decimalComma)
+
+    /** Druhy měřičů: [[kód, název, jednotka, přepočet, účtovaná jednotka]]. */
+    fun meterKinds(): String = JsonArray(Meters.KINDS.map { JsonArray(listOf(JsonPrimitive(it.code), JsonPrimitive(it.label), JsonPrimitive(it.unit), JsonPrimitive(it.factor), JsonPrimitive(it.billed))) }).toString()
+    /** Měřiče: [{uid, name, kind, headline: [popis, částka] | null, bad, rows, note, last, readings: [{uid, day, value, usage}]}]. */
+    fun meters(decimalComma: Boolean): String {
+        val readings = m.all<MeterReading>("meter_readings")
+        return JsonArray(m.all<Meter>("meters").sortedWith(compareBy({ it.archived }, { it.sortOrder }, { it.id })).map { x ->
+            val e = Meters.estimate(x, readings)
+            buildJsonObject {
+                put("uid", uid(x.id)); put("name", x.name); put("kind", Meters.kind(x.kind).label); put("unit", x.unit); put("archived", x.archived)
+                if (e != null) put("headline", Meters.headline(x, e, decimalComma).let { (a, b) -> JsonArray(listOf(JsonPrimitive(a), JsonPrimitive(b))) })
+                put("bad", e != null && x.advance > 0 && e.difference < 0)
+                put("rows", if (e != null) pairs(Meters.rows(x, e, decimalComma)) else JsonArray(emptyList()))
+                put("note", if (e != null) Meters.note(x, e) else Meters.NO_ESTIMATE)
+                put("readings", JsonArray(Meters.history(x, readings).map { u ->
+                    buildJsonObject {
+                        put("uid", uid(u.reading.id)); put("day", u.reading.day.toInt()); put("value", "${Loans.number(u.reading.value, decimalComma)} ${x.unit}")
+                        put("usage", Meters.usageText(x, u, decimalComma))
+                    }
+                }))
+            }
+        }).toString()
+    }
+
+    /** Poukazy a karty v pořadí k zobrazení: [{uid, name, color, dark, icon, value, validity, active, soon, code, format}]. */
+    fun vouchers(decimalComma: Boolean): String = todayDate().let { t ->
+        JsonArray(Vouchers.sort(m.all("vouchers"), t).map { v ->
+            buildJsonObject {
+                put("uid", uid(v.id)); put("name", v.name); put("color", v.color); put("dark", Vouchers.darkText(v.color)); put("icon", v.icon ?: Vouchers.DEFAULT_ICON); put("note", v.note)
+                put("value", Vouchers.value(v, decimalComma)); put("validity", Vouchers.validity(v, t)); put("active", Vouchers.active(v, t)); put("soon", Vouchers.soon(v, t))
+                put("code", v.code); put("format", v.format)
+            }
+        }).toString()
+    }
+    fun barcodeFormats(): String = pairs(Barcodes.FORMATS).toString()
+    fun barcodeGuess(code: String): String = Barcodes.guess(code)
+    fun barcodeBars(format: String, code: String): String? = Barcodes.bars(format, code)
+
     /** Osobní inflace ([Inflation]): {periods, title, pct, pctText, summary, notes, official: [[popis, hodnota]], items}. CSV z ČSÚ můžou chybět. */
     fun inflation(period: Int, currency: String, yearly: String, rolling: String, decimalComma: Boolean): String {
         val r = Inflation.compute(pricePoints, currency, period)
