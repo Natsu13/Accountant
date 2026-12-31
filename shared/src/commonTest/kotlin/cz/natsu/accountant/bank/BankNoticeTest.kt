@@ -1,10 +1,56 @@
 package cz.natsu.accountant.bank
 
+import cz.natsu.accountant.data.*
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class BankNoticeTest {
+    private val hour = 3_600_000L
+    private fun tx(amount: Long, foreign: Long? = null, estimate: Boolean = foreign != null, source: String? = null, ts: Long = 100 * hour, id: Long = 1, account: Long = 1) =
+        Transaction(id = id, alias = "t$id", kind = TxKind.EXPENSE, accountId = account, amount = amount, timestamp = ts, title = "Nákup", source = source,
+            foreignAmount = foreign, foreignCurrency = foreign?.let { "JPY" }, foreignEstimate = estimate)
+    private fun link(n: BankNotice, t: Transaction, bank: String = "Air Bank", ts: Long = 101 * hour) = BankNotices.matchTransaction(n, bank, 1, "CZK", ts, listOf(t)) != null
+
+    /** Nákup za 2 500 ¥ odhadnutý na 340 Kč; banka strhne podle svého kurzu. */
+    @Test fun linksPurchaseWithBankRate() {
+        val shop = tx(34_000, 2_500)
+        val czk = BankNotice(35_120, "CZK", false, "LAWSON")
+        assertEquals(true, link(czk, shop))
+        assertEquals(true, link(BankNotice(2_500, "JPY", false, ""), shop))
+        assertEquals(false, link(BankNotice(2_600, "JPY", false, ""), shop))
+        assertEquals(false, link(czk.copy(amount = 40_000), shop))
+        assertEquals(false, link(czk.copy(income = true), shop))
+        assertEquals(false, link(czk, shop, ts = 113 * hour))
+        assertEquals(false, link(czk, shop.copy(accountId = 2)))
+        // skutečná částka už známá, nebo pohyb bez cizí měny: musí sedět přesně
+        assertEquals(false, link(czk, shop.copy(foreignEstimate = false)))
+        assertEquals(true, link(czk, tx(35_120)))
+        // stejná banka podruhé = jiná platba; Wallet a po něm banka = ta samá
+        assertEquals(false, link(czk, shop.copy(source = "notice:Air Bank")))
+        assertEquals(true, link(czk, shop.copy(source = "notice:auto:Google Wallet")))
+    }
+
+    @Test fun findsPaymentRecordedBeforePurchase() {
+        val yen = ForeignAmount(2_500, "JPY")
+        fun find(t: Transaction, cost: Long, f: ForeignAmount?, now: Long = 101 * hour) = BankNotices.matchRecorded(cost, f, 1, now, listOf(t)).isNotEmpty()
+        val bank = tx(35_120, source = "notice:auto:Air Bank")
+        assertEquals(true, find(bank, 34_000, yen))
+        assertEquals(false, find(bank, 34_000, null))
+        assertEquals(true, find(bank, 35_120, null))
+        assertEquals(false, find(bank.copy(source = null), 35_120, null))
+        assertEquals(false, find(bank, 34_000, yen, now = 103 * hour))
+        assertEquals(true, find(tx(34_000, 2_500, source = "notice:Google Wallet"), 34_000, yen))
+    }
+
+    @Test fun rescaleKeepsTotalAndShares() {
+        fun item(a: Long, p: Long? = null) = TransactionItem(transactionId = 1, name = "x", amount = a, personId = p?.let { 1 }, personAmount = p)
+        val out = ForeignPay.rescale(listOf(item(10_000, 5_000), item(25_001), item(-1_001)), 34_000, 35_120)
+        assertEquals(35_120, out.sumOf { it.amount })
+        assertEquals(5_165L, out[0].personAmount)
+        assertEquals(34_000, ForeignPay.rescale(out, 35_120, 34_000).sumOf { it.amount })
+    }
+
     private fun p(title: String, text: String) = BankNotices.parse(title, text)
 
     @Test fun cardPayment() {

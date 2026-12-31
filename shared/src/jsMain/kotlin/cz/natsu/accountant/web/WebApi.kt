@@ -3,11 +3,11 @@
 package cz.natsu.accountant.web
 
 import cz.natsu.accountant.calc.*
-import cz.natsu.accountant.data.DebtCsvImport
-import cz.natsu.accountant.data.CzechHolidays
+import cz.natsu.accountant.data.*
 import cz.natsu.accountant.money.Money
 import cz.natsu.accountant.num.*
 import cz.natsu.accountant.time.*
+import kotlinx.serialization.json.*
 
 // Rozhraní sdílené logiky pro web v TypeScriptu (webapp/). Desetinná čísla jako text („123.45“),
 // částky v nejmenších jednotkách jako number (do 2^53 přesně).
@@ -120,4 +120,56 @@ object Shared {
 
     fun holidayName(year: Int, month: Int, day: Int): String? = CzechHolidays.name(localDate(year, month, day))
     fun workingDays(year: Int, month: Int): Int = CzechHolidays.workingDays(year, month)
+}
+
+/** Sazby DPH a nákupní seznam pro web. Úpravy a pole seznamu jsou JSON texty ve stejném tvaru, jaký ukládá aplikace. */
+@JsExport
+object ShoppingWeb {
+    private fun VatCountry.json(changed: Boolean) = buildJsonObject {
+        put("code", code); put("name", name); put("currency", currency); put("own", own); put("changed", changed); put("rates", JsonArray(rates.map(::JsonPrimitive)))
+    }
+    private fun country(json: String) = Json.parseToJsonElement(json).jsonObject.let { o ->
+        fun s(k: String) = o.getValue(k).jsonPrimitive.content
+        VatCountry(s("code"), s("name"), s("currency"), o.getValue("rates").jsonArray.map { it.jsonPrimitive.int })
+    }
+
+    fun vatCountries(edits: String, query: String): String {
+        val e = VatEdits.parse(edits)
+        return JsonArray(e.book().search(query).map { it.json(it.code in e.rates) }).toString()
+    }
+    /** Den posledního načtení (epoch day), null = nikdy. */
+    fun vatLoadedAt(edits: String): Int? = VatEdits.parse(edits).loadedAt?.toInt()
+    /** Uloží zemi; prázdný kód = nová vlastní. */
+    fun vatSave(edits: String, country: String): String {
+        val e = VatEdits.parse(edits); val c = country(country)
+        return e.with(if (c.code.isEmpty()) c.copy(code = e.newCode()) else c).encode()
+    }
+    /** Smaže vlastní zemi nebo vrátí výchozí sazby. */
+    fun vatReset(edits: String, code: String): String = VatEdits.parse(edits).without(code).encode()
+    fun vatSourceUrl(): String = VatSource.URL
+    fun vatSourceName(): String = VatSource.NAME
+    /** Rozdíly staženého seznamu proti současným sazbám: [{země…, old}]; poškozený seznam vyhodí chybu. */
+    fun vatChanges(edits: String, text: String, today: Int): String =
+        JsonArray(VatSource.changes(VatEdits.parse(edits).book(), VatSource.parse(text, dateOfEpochDay(today.toLong()))).map { (c, n) ->
+            JsonObject(c.copy(rates = n).json(false) + ("old" to JsonArray(c.rates.map(::JsonPrimitive))))
+        }).toString()
+    fun vatLoaded(edits: String, today: Int): String = VatEdits.parse(edits).copy(loadedAt = today.toLong()).encode()
+    fun parseRate(text: String): Int? = Shopping.parseRate(text)
+    fun rateText(rate: Int, decimalComma: Boolean): String = Shopping.rateText(rate, decimalComma)
+
+    internal fun list(fields: String) = ShoppingData().withListFields(Json.parseToJsonElement(fields).jsonObject.mapNotNull { (k, v) -> v.takeIf { it !is JsonNull }?.let { k to it.jsonPrimitive.content } }.toMap())
+    internal fun ShoppingData.out() = JsonObject(listFields().mapValues { JsonPrimitive(it.value) }).toString()
+    fun shoppingList(fields: String, decimalComma: Boolean): String = JsonArray(list(fields).list.map { e ->
+        val q = Shopping.quantityText(CartItem(quantity = e.quantity, unit = e.unit), decimalComma)
+        buildJsonObject {
+            put("id", e.id); put("name", e.name); put("done", e.done)
+            put("quantity", if (e.unit == CartUnit.KS) "$q ks" else q)
+            put("text", if (e.unit == CartUnit.KS && e.quantity == 1) e.name else "${e.name} $q")
+        }
+    }).toString()
+    fun shoppingAdd(fields: String, text: String): String = list(fields).addToList(text).out()
+    fun shoppingCheck(fields: String, id: Int, done: Boolean): String = list(fields).check(id, done).out()
+    fun shoppingEdit(fields: String, id: Int, text: String): String = list(fields).edit(id, text).out()
+    fun shoppingRemove(fields: String, id: Int): String = list(fields).removed(id).out()
+    fun shoppingClearDone(fields: String): String = list(fields).withoutDone().out()
 }

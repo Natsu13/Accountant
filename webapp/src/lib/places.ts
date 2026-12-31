@@ -9,7 +9,7 @@ export interface Place { label: string; path: string; words: string; setting: bo
 const SECTION_WORDS: Record<string, string> = {
   '/': 'domů widgety dlaždice', '/pohyby': 'transakce platby výdaje příjmy převody historie', '/ucty': 'peněženka banka zůstatek',
   '/kalendar': 'dny termíny', '/plany': 'plánované pohyby trvalé příkazy opakované', '/faktury': 'fakturace dobropis záloha',
-  '/rozpocty': 'limity', '/majetek': 'vývoj čisté jmění graf', '/uzaverka': 'měsíční kontrola', '/neobvykle': 'upozornění zdražení dvakrát duplicitní platba nad průměrem', '/vylety': 'projekty dovolená cesta rekonstrukce štítek rozpočet', '/dane': 'dph daňové přiznání osvč paušál kontrolní hlášení obrat', '/dnes': 'kolik můžu denní limit výplata rezerva útrata', '/pujcky': 'hypotéka úvěr úrok splátka fixace dluh', '/energie': 'zálohy elektřina plyn voda odečet měřič přeplatek nedoplatek', '/poukazy': 'dárkové karty věrnostní čárový kód slevy',
+  '/rozpocty': 'limity', '/majetek': 'vývoj čisté jmění graf', '/uzaverka': 'měsíční kontrola', '/neobvykle': 'upozornění zdražení dvakrát duplicitní platba nad průměrem', '/vylety': 'projekty dovolená cesta rekonstrukce štítek rozpočet', '/dane': 'dph daňové přiznání osvč paušál kontrolní hlášení obrat', '/dnes': 'kolik můžu denní limit výplata rezerva útrata', '/pujcky': 'hypotéka úvěr úrok splátka fixace dluh', '/energie': 'zálohy elektřina plyn voda odečet měřič přeplatek nedoplatek', '/nakup': 'nákupní kalkulačka košík co koupit obchod účtenka sleva rozdělit', '/cenik': 'zboží služby položky rychlá faktura prodej kasa', '/dph': 'daň procenta sazba země', '/poukazy': 'dárkové karty věrnostní čárový kód slevy',
   '/zaruky': 'reklamace doklady účtenky', '/cile': 'spořicí spoření úspory',
   '/statistiky': 'grafy tok peněz ceny z účtenek', '/poznamky': 'výpočty kalkulačka', '/kategorie': 'podkategorie barvy', '/lide': 'dluhy půjčky osoby',
 }
@@ -17,6 +17,7 @@ const section = (label: string, path: string, icon: IconName, words: string): Pl
 const setting = (label: string, path: string, icon: IconName, words: string): Place => ({ label, path, icon, words, setting: true })
 
 const EXTRA: Place[] = [
+  section('Nákupní seznam', '/nakup/seznam', 'check', 'co koupit nákup obchod'),
   section('Odběratelé', '/odberatele', 'people', 'klienti zákazníci ares ič'),
   section('Výhled zůstatku', '/vyhled', 'showChart', 'předpověď budoucnost'),
   section('Roční přehled', '/statistiky/rok', 'chart', 'statistiky souhrn roku největší výdaje obchody ušetřeno'),

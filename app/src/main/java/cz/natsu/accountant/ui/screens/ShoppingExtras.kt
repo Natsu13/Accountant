@@ -185,7 +185,7 @@ internal fun ListSheet(data: ShoppingData, currency: String, rates: RateProvider
                     Modifier.animateItem().clickable(enabled = !e.done) { onPick(e); onDismiss() },
                     { Checkbox(e.done, { v -> update { it.check(e.id, v) } }) },
                     { Text(q + (price?.let { " · naposledy ${Money.format(it, currency, dc)}" } ?: "")) },
-                    { IconButton({ update { d -> d.copy(list = d.list.filterNot { it.id == e.id }) } }) { Icon(Icons.Default.Close, "Smazat ${e.name}", Modifier.size(20.dp)) } })
+                    { IconButton({ update { it.removed(e.id) } }) { Icon(Icons.Default.Close, "Smazat ${e.name}", Modifier.size(20.dp)) } })
             }
         }
         val open = data.list.count { !it.done }

@@ -28,6 +28,9 @@
   import Loans from './screens/Loans.svelte'
   import Meters from './screens/Meters.svelte'
   import Vouchers from './screens/Vouchers.svelte'
+  import PriceList from './screens/PriceList.svelte'
+  import Shopping from './screens/Shopping.svelte'
+  import VatRates from './screens/VatRates.svelte'
   import Warranties from './screens/Warranties.svelte'
   import NetWorth from './screens/NetWorth.svelte'
   import Subscriptions from './screens/Subscriptions.svelte'
@@ -155,6 +158,9 @@
           <Loans />
         {:else if page === 'energie'}
           <Meters />
+        {:else if page === 'nakup'}<Shopping />
+        {:else if page === 'cenik'}<PriceList />
+        {:else if page === 'dph'}<VatRates />
         {:else if page === 'poukazy'}
           <Vouchers />
         {:else if page === 'zaruky'}

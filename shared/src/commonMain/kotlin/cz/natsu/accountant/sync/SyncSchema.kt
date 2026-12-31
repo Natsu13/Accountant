@@ -13,7 +13,7 @@ object SyncSchema {
         "planned_sub_items", "planned_exceptions", "planned_price_changes",
         "goals", "trips", "dashboard_widgets",
         "invoice_suppliers", "invoice_series", "invoice_clients", "invoices", "invoice_items", "received_docs",
-        "loans", "loan_events", "meters", "meter_readings", "vouchers",
+        "loans", "loan_events", "meters", "meter_readings", "vouchers", "price_items",
     ) // shodu s SyncMeta.TABLES (triggery v aplikaci) hlídá SyncEngine
 
     /** tabulka → (sloupec → cílová tabulka) */

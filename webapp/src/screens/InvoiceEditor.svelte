@@ -4,9 +4,11 @@
   import { untrack } from 'svelte'
   import Icon from '../components/Icon.svelte'
   import Pick from '../components/Pick.svelte'
+  import Popup from '../components/Popup.svelte'
   import { app, go } from '../lib/state.svelte'
   import { del, fieldsOf, put, type Fields } from '../lib/records'
-  import { newUid } from '../lib/ui'
+  import { matchesQuery, newUid } from '../lib/ui'
+  import { priceItems, priceRows, type PriceItem } from '../lib/pricelist.svelte'
   import { evaluateAmount } from '../lib/calc'
   import { toInput } from '../lib/money'
   import { formatDay, fromEpochDay, isoDay, toEpochDay } from '../lib/dates'
@@ -43,6 +45,19 @@
     return src.length ? src.map((r) => ({ name: s(r.fields.name), qty: String(n(r.fields.quantity)).replace('.', comma ? ',' : '.'), unit: s(r.fields.unit),
       price: toInput(n(r.fields.unitPrice), cur, comma), vat: n(r.fields.vatRate) })) : [{ name: '', qty: '1', unit: '', price: '', vat: vat0 }]
   }))
+  // položky z ceníku podle způsobu cen a měny téhle faktury
+  let priceBtn = $state<HTMLButtonElement>(), pricing = $state(false), priceQuery = $state('')
+  let prices = $derived(priceItems().filter((p) => !p.archived))
+  function addPrice(p: PriceItem) {
+    const cur = s(f.currency) || 'CZK', r = priceRows([[p.uid, 1]], s(f.supplierId) || null, s(f.vatMode), cur)
+    if (r.missing) { errors = [`Chybí kurz pro ${r.missing}, „${p.name}“ nejde přidat.`]; return }
+    const it = r.items[0]
+    const row: Row = { name: it.name, qty: '1', unit: it.unit, price: toInput(it.unitPrice, cur, comma), vat: it.vatRate }
+    const same = rows.find((x) => x.name === row.name && x.price === row.price && x.unit === row.unit && x.vat === row.vat && x.qty.trim() !== '' && Number.isInteger(Number(x.qty)))
+    if (same) same.qty = String(Number(same.qty) + 1)
+    else if (rows.length === 1 && !rows[0].name.trim() && !rows[0].price.trim()) rows[0] = row
+    else rows.push(row)
+  }
   let editNumber = $state(untrack(() => s(f.number).trim() !== ''))
   let errors = $state<string[]>([])
   let confirmDelete = $state(false)
@@ -230,7 +245,14 @@
     {#if lineText[i]}<div class="small muted right">{lineText[i]}</div>{/if}
   </div>
 {/each}
-<button class="btn text" onclick={() => rows.push({ name: '', qty: '1', unit: '', price: '', vat: vatOn ? 21 : 0 })}><Icon name="add" />Přidat položku</button>
+<div class="row wrap"><button class="btn text" onclick={() => rows.push({ name: '', qty: '1', unit: '', price: '', vat: vatOn ? 21 : 0 })}><Icon name="add" />Přidat položku</button>
+  {#if prices.length}<button class="btn text" bind:this={priceBtn} onclick={() => { priceQuery = ''; pricing = !pricing }}><Icon name="flag" />Z ceníku</button>{/if}</div>
+{#if pricing && priceBtn}
+  <Popup anchor={priceBtn} onclose={() => (pricing = false)} label="Vybrat z ceníku" width={340}>
+    <input class="input" type="search" placeholder="Hledat v ceníku" aria-label="Hledat v ceníku" bind:value={priceQuery} />
+    <div class="prices">{#each prices.filter((p) => matchesQuery(priceQuery, p.name, p.code, p.category)) as p (p.uid)}<button class="list-row" onclick={() => addPrice(p)}><span class="grow">{p.name}</span><span class="num small">{p.priceText}</span></button>{:else}<span class="muted">Nic nenalezeno.</span>{/each}</div>
+  </Popup>
+{/if}
 
 <div class="tot card">
   {#if vatOn}
@@ -269,5 +291,6 @@
   .item { display: flex; flex-direction: column; gap: 6px; padding: 10px; }
   .item .q { width: 90px; } .item .u { width: 100px; } .item .p { flex: 1; min-width: 120px; } .item .v { width: 90px; }
   .right { text-align: right; }
+  .prices { max-height: 300px; overflow-y: auto; } .prices .list-row { width: 100%; }
   .tot { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; }
 </style>

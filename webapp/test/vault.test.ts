@@ -3,6 +3,8 @@ import * as C from '../src/lib/crypto'
 import { key, type Change } from '../src/lib/api'
 vi.hoisted(() => { const s = { getItem: () => null, setItem() {}, removeItem() {} }; Object.assign(globalThis, { sessionStorage: s, localStorage: s }) })
 import { Vault, type Session } from '../src/lib/vault.svelte'
+import { SHOPPING_UID } from '../src/lib/merge'
+import { SW } from '../src/lib/shared'
 
 // Dvě zařízení proti serveru v paměti: smazání na jednom, úprava na druhém (stejně jako SyncE2ETest.deleteAgainstEdit).
 let mk: Uint8Array
@@ -69,4 +71,32 @@ test('novější smazání platí všude', async () => {
   edit(a); vi.advanceTimersByTime(20); remove(b)
   await settle(a, b)
   expect(state(a)).toEqual([[], [], 0]); expect(state(b)).toEqual(state(a))
+})
+
+test('nákupní seznam: věci přidané na dvou zařízeních se spojí, smazaná zmizí', async () => {
+  vi.useFakeTimers({ now: 1_000_000 })
+  const s = server(), a = s.device(), b = s.device()
+  const list = (v: Vault) => SW.shoppingList(JSON.stringify(v.get('shared', SHOPPING_UID)?.fields ?? {}), true)
+  const names = (v: Vault) => (JSON.parse(list(v)) as { name: string }[]).map((e) => e.name).sort()
+  const change = (v: Vault, f: (raw: string) => string) => v.put('shared', SHOPPING_UID, JSON.parse(f(JSON.stringify(v.get('shared', SHOPPING_UID)?.fields ?? {}))))
+  change(a, (r) => SW.shoppingAdd(r, 'mléko\nrohlík 5')); vi.advanceTimersByTime(20); change(b, (r) => SW.shoppingAdd(r, 'máslo'))
+  await settle(a, b)
+  expect([names(a), names(b), a.pending + b.pending]).toEqual([['mléko', 'máslo', 'rohlík'], ['mléko', 'máslo', 'rohlík'], 0])
+  const id = (v: Vault, n: string) => (JSON.parse(list(v)) as { id: number; name: string }[]).find((e) => e.name === n)!.id
+  change(a, (r) => SW.shoppingRemove(r, id(a, 'mléko'))); vi.advanceTimersByTime(20); change(b, (r) => SW.shoppingCheck(r, id(b, 'rohlík'), true))
+  await settle(a, b)
+  expect(names(a)).toEqual(['máslo', 'rohlík']); expect(list(a)).toBe(list(b)); expect(list(a)).toContain('"done":true')
+  vi.useRealTimers()
+})
+
+test('sazby DPH: uložení, vlastní země, rozdíl staženého seznamu', () => {
+  let e = SW.vatSave('', JSON.stringify({ code: 'CZ', name: 'Česko', currency: 'CZK', rates: [2200, 1200] }))
+  const cz = () => (JSON.parse(SW.vatCountries(e, 'česk')) as { rates: number[]; changed: boolean }[])[0]
+  expect(cz()).toMatchObject({ rates: [2200, 1200], changed: true })
+  e = SW.vatSave(e, JSON.stringify({ code: '', name: 'Testov', currency: 'EUR', rates: [500] }))
+  const own = JSON.parse(SW.vatCountries(e, 'testov'))[0]
+  expect(own).toMatchObject({ own: true, rates: [500] })
+  e = SW.vatReset(SW.vatReset(e, own.code), 'CZ')
+  expect(cz().changed).toBe(false); expect(JSON.parse(SW.vatCountries(e, 'testov'))).toEqual([])
+  expect(SW.vatLoadedAt(SW.vatLoaded(e, 20000))).toBe(20000)
 })

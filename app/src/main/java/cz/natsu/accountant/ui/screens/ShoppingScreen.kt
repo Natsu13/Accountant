@@ -59,9 +59,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
-import cz.natsu.accountant.calc.Calc
-import cz.natsu.accountant.calc.CalcContext
-import cz.natsu.accountant.calc.CalcException
 import cz.natsu.accountant.calc.Currencies
 import cz.natsu.accountant.calc.NoRates
 import cz.natsu.accountant.calc.RateProvider
@@ -76,25 +73,6 @@ private const val PREFS = "shopping"
 
 /** Limit na nákup spočítaný v měně nákupu. */
 private data class LimitInfo(val amount: Long, val now: LimitState, val next: LimitState, val left: Long)
-
-/** Cena za kus z rozepsaného výrazu; [error] se ukáže, jen když výraz opravdu nejde spočítat (ne u nedopsaného „50 +“). */
-private data class DraftPrice(val minor: Long?, val currency: String, val error: String?)
-
-private fun draftPrice(expr: String, currency: String, base: CalcContext): DraftPrice {
-    val e = expr.trim().trimEnd('+', '−', '-', '×', '*', '÷', '/', '(', ' ')
-    if (e.isBlank()) return DraftPrice(null, currency, null)
-    // „(50 + 20“ během psaní: závorky se dopočítají
-    val closed = e + ")".repeat((e.count { it == '(' } - e.count { it == ')' }).coerceAtLeast(0))
-    return try {
-        val v = Calc.evaluateExpression(closed, base.copy(defaultCurrency = currency, relativePercent = true)) ?: return DraftPrice(null, currency, null)
-        val cur = v.currency ?: currency
-        DraftPrice(Money.toMinor(v.amount, cur), cur, null)
-    } catch (x: CalcException) {
-        DraftPrice(null, currency, x.message)
-    } catch (x: ArithmeticException) {
-        DraftPrice(null, currency, "Číslo je příliš velké")
-    }
-}
 
 internal fun moneyIn(minor: Long, from: String, to: String, rates: RateProvider): Long? =
     if (from == to) minor else runCatching { Money.toMinor(convert(Money.fromMinor(minor, from), from, to, rates), to) }.getOrNull()
@@ -164,7 +142,7 @@ fun ShoppingScreen(nav: NavController) {
     var priceDialog by remember { mutableStateOf(false) }
     var clear by remember { mutableStateOf(false) }
     val draft = cart.draft
-    val price = remember(draft.expression, draft.currency, ctx) { draftPrice(draft.expression, draft.currency, ctx) }
+    val price = remember(draft.expression, draft.currency, ctx) { Shopping.draftPrice(draft.expression, draft.currency, ctx) }
     fun draft(f: (CartItem) -> CartItem) = up { it.copy(draft = f(it.draft)) }
     val draftLine = price.minor?.let { Shopping.line(draft.copy(price = it, currency = price.currency), cart.currency, rates) }
     val list = rememberLazyListState()
@@ -346,7 +324,7 @@ private fun Header(
         if (!compact || limit == null) Row {
             Text("Teď ${Money.format(balance, account.currency, dc)}" + (alt(balance, account.currency)?.let { " ($it)" } ?: ""), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium,
                 color = on.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(if (percent == null) (if (balance <= 0) "na účtu nic není" else "") else percentText(percent, dc) + " z účtu", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = on)
+            Text(if (percent == null) (if (balance <= 0) "na účtu nic není" else "") else Shopping.percentText(percent, dc) + " z účtu", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = on)
         }
         if (limit != null) {
             val state = maxOf(limit.now, limit.next)
@@ -365,9 +343,6 @@ private fun Header(
         if (t.missing.isNotEmpty()) Text("Nezapočteno, chybí kurz: ${t.missing.joinToString()}. Stáhni ho v Kurzech měn.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
     }
 }
-
-private fun percentText(p: Double, dc: Boolean): String =
-    if (p > 0 && p < 0.1) "méně než 0${if (dc) "," else "."}1 %" else kotlin.math.round(p * 10).toLong().let { "${it / 10}${if (dc) "," else "."}${it % 10} %" }
 
 // ---------- účtenka ----------
 
@@ -476,7 +451,8 @@ private fun EntryPanel(
     val d = cart.draft
     val focus = LocalFocusManager.current
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val valid = price.minor != null && price.minor > 0 && line?.gross != null && !line.over
+    val minor = price.minor; val problem = price.error
+    val valid = minor != null && minor > 0 && line?.gross != null && !line.over
     Surface(shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp), color = MaterialTheme.colorScheme.surfaceContainer, shadowElevation = 8.dp) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)) {
             // s DPH / bez DPH, sazba, dopočet sazby ze dvou cen
@@ -503,18 +479,18 @@ private fun EntryPanel(
                         style = if (compact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold,
                         color = if (d.expression.isBlank()) muted.copy(alpha = 0.5f) else MaterialTheme.colorScheme.onSurface)
                     val info = when {
-                        price.error != null -> price.error
-                        price.minor == null -> "Cena ${d.unit.priceLabel}, jde i 50 − 20 %"
+                        problem != null -> problem
+                        minor == null -> "Cena ${d.unit.priceLabel}, jde i 50 − 20 %"
                         line?.over == true -> "Podíly lidí jsou vyšší než cena"
-                        price.minor <= 0 -> "Cena musí být větší než nula"
+                        minor <= 0 -> "Cena musí být větší než nula"
                         else -> {
-                            val (g, n) = Shopping.split(price.minor, d.withVat, d.rate)
+                            val (g, n) = Shopping.split(minor, d.withVat, d.rate)
                             fun f(v: Long) = Money.format(v, price.currency, dc)
-                            "= ${f(price.minor)}${if (d.unit == CartUnit.KS) "" else " " + d.unit.priceLabel} · " + if (d.withVat) "bez DPH ${f(n)}" else "s DPH ${f(g)}"
+                            "= ${f(minor)}${if (d.unit == CartUnit.KS) "" else " " + d.unit.priceLabel} · " + if (d.withVat) "bez DPH ${f(n)}" else "s DPH ${f(g)}"
                         }
                     }
                     Text(info, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        color = if (price.error != null || (price.minor ?: 1) <= 0 || line?.over == true) MaterialTheme.colorScheme.error else muted)
+                        color = if (problem != null || (minor ?: 1) <= 0 || line?.over == true) MaterialTheme.colorScheme.error else muted)
                 }
                 IconButton({ onKeys(!keys) }, Modifier.size(38.dp)) {
                     Icon(if (keys) Icons.Default.KeyboardHide else Icons.Default.Keyboard, if (keys) "Schovat klávesnici" else "Ukázat klávesnici", Modifier.size(20.dp))
@@ -805,7 +781,7 @@ private fun CodeDialog(start: String, onDismiss: () -> Unit, onSave: (String) ->
 @Composable
 private fun OtherPriceDialog(d: CartItem, currency: String, known: List<Int>, dc: Boolean, onDismiss: () -> Unit, onSave: (Int, String?) -> Unit) {
     val ctx = rememberCalcContext().copy(relativePercent = true)
-    val start = draftPrice(d.expression, d.currency, ctx).minor?.let { Money.toInput(it, currency, dc) }.orEmpty()
+    val start = Shopping.draftPrice(d.expression, d.currency, ctx).minor?.let { Money.toInput(it, currency, dc) }.orEmpty()
     var gross by remember { mutableStateOf(if (d.withVat) start else "") }
     var net by remember { mutableStateOf(if (d.withVat) "" else start) }
     val g = evaluateAmount(gross, currency, ctx).minor

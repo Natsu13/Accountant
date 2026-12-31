@@ -28,7 +28,11 @@ data class PendingNotice(
 
 /** Vyřízený návrh: [alias] = zapsaný pohyb (prázdné = zahozený nebo zapsaný přes editor). */
 @Serializable
-data class DoneNotice(val notice: PendingNotice, val alias: String = "")
+data class DoneNotice(val notice: PendingNotice, val alias: String = "", val linked: LinkedBefore? = null)
+
+/** Platba se propojila s pohybem zapsaným jinak: jeho hodnoty bez banky, aby šlo propojení vrátit. [linkedAmount] = částka po propojení. */
+@Serializable
+data class LinkedBefore(val amount: Long, val expression: String, val source: String?, val estimate: Boolean, val linkedAmount: Long)
 
 /** Zachycené oznámení z bankovní aplikace (i nerozpoznané) – pro kontrolu a doladění rozboru. */
 @Serializable
@@ -219,11 +223,15 @@ class BankNoticeStore(context: Context, prefsName: String = "bank_notices") {
     }
 
     /** Návrh je vyřízený; [alias] = zapsaný pohyb (jde vrátit přes [reopen]). */
-    @Synchronized fun finish(id: String, alias: String = "") {
+    @Synchronized fun finish(id: String, alias: String = "", linked: LinkedBefore? = null) {
         val p = get(id) ?: return
-        saveDone((done + DoneNotice(p, alias)).takeLast(MAX_DONE))
+        saveDone((done + DoneNotice(p, alias, linked)).takeLast(MAX_DONE))
         save(_pending.value.filter { it.id != id })
     }
+
+    /** Pohyb [alias] zapsaný z oznámení převzal nákup: „Vrátit“ pak nesmí smazat celý nákup, jen ho odpojit. */
+    @Synchronized fun relink(alias: String, before: LinkedBefore) =
+        saveDone(done.map { if (alias.isNotEmpty() && it.alias == alias) it.copy(linked = before) else it })
 
     fun getDone(id: String) = done.firstOrNull { it.notice.id == id }
 

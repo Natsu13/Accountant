@@ -57,7 +57,7 @@ fun VatScreen(nav: NavController) {
         LazyColumn(Modifier.padding(padding).imePadding().fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Používají se v nákupní kalkulačce. Klepnutím na zemi sazby upravíš.", style = MaterialTheme.typography.bodyMedium)
+                    Text("Používají se v nákupní kalkulačce a synchronizují se s webem. Klepnutím na zemi sazby upravíš.", style = MaterialTheme.typography.bodyMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ActionButton(Icons.Default.CloudDownload, if (busy) "Načítám…" else "Načíst sazby", Modifier.weight(1f), enabled = !busy) {
                             busy = true; message = null

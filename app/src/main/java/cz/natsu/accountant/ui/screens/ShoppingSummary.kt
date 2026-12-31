@@ -1,6 +1,7 @@
 package cz.natsu.accountant.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -56,6 +57,16 @@ internal fun ShoppingSummary(
     val cost = moneyIn(pay, cart.currency, account.currency, rates)
     val people = cart.people.filter { (t.people[it.key] ?: 0) > 0 }
     val name = title.trim().ifBlank { "Nákup" }
+    // banka může být rychlejší: platba už je zapsaná z oznámení, nákup se s ní spojí
+    val foreign = cart.currency != account.currency
+    var linkBank by rememberSaveable { mutableStateOf(true) }
+    val candidates = remember(fin.transactions, cost, pay, account.id) {
+        cost?.takeIf { it > 0 }?.let { cz.natsu.accountant.bank.BankNotices.matchRecorded(it, if (foreign) cz.natsu.accountant.data.ForeignAmount(pay, cart.currency) else null, account.id, System.currentTimeMillis(), fin.transactions) }.orEmpty()
+    }
+    // platba, která už má svoje položky, patří k jinému nákupu
+    val paid by produceState<Transaction?>(null, candidates) { value = candidates.firstOrNull { c.finance.items(it.id).isEmpty() } }
+
+    val bank = paid?.takeIf { linkBank }
 
     AppScaffold(title = "Přehled nákupu", onBack = { if (!busy) onBack() }) { padding ->
         Column(Modifier.padding(padding).imePadding().fillMaxSize()) {
@@ -64,12 +75,12 @@ internal fun ShoppingSummary(
                     val on = MaterialTheme.colorScheme.onPrimaryContainer
                     Text(if (uses.isEmpty()) "Celkem" else "K úhradě", color = on, style = MaterialTheme.typography.labelLarge)
                     Text(Money.format(pay, cart.currency, dc), color = on, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-                    if (cost != null && cart.currency != account.currency) Text("≈ ${Money.format(cost, account.currency, dc)} z účtu", color = on)
+                    if (cost != null && foreign) Text(if (bank != null && !bank.foreignEstimate) "Z účtu banka strhla ${Money.format(bank.amount, account.currency, dc)}" else "≈ ${Money.format(cost, account.currency, dc)} z účtu", color = on)
                     uses.forEach { Text("Poukaz ${it.voucher.name}: ${Money.format(-it.amount, cart.currency, dc)}", color = on, style = MaterialTheme.typography.bodyMedium) }
                     val saved = t.discount + t.lines.sumOf { it.discount }
                     if (saved > 0) Text("Slevy ušetřily ${Money.format(saved, cart.currency, dc)}", color = on, style = MaterialTheme.typography.bodyMedium)
                     Text("Bez DPH ${Money.format(t.net, cart.currency, dc)} · DPH ${Money.format(t.total - t.net, cart.currency, dc)}", color = on, style = MaterialTheme.typography.bodySmall)
-                    cost?.let { Text("Na účtu ${account.name} zbude ${Money.format(fin.balance(account.id) - it, account.currency, dc)}", color = on, style = MaterialTheme.typography.bodySmall) }
+                    cost?.let { Text("Na účtu ${account.name} zbude ${Money.format(fin.balance(account.id) - (if (bank != null) 0 else it), account.currency, dc)}", color = on, style = MaterialTheme.typography.bodySmall) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ActionButton(Icons.Default.Sell, cart.discount?.let { "Sleva ${it.text(dc)}" } ?: "Sleva", Modifier.weight(1f), primary = false) { discount = true }
@@ -78,6 +89,16 @@ internal fun ShoppingSummary(
                 OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Obchod nebo název") }, placeholder = { Text("Nákup") }, singleLine = true)
                 Dropdown("Kategorie", listOf(NONE) + categoryTree(fin, CategoryKind.EXPENSE), fin.categoryById[categoryId] ?: NONE, { categoryLabel(it, fin) }, { categoryId = it.id },
                     Modifier.fillMaxWidth(), leading = { LeadSlot(it.color) }, itemLabel = { it.name }, itemLeading = { LeadSlot(it.color, indent = it.parentId != null) })
+                paid?.let { p ->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer).clickable { linkBank = !linkBank }.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Propojit s platbou z banky", style = MaterialTheme.typography.titleMedium)
+                            Text("${p.title} · ${Money.format(p.amount, account.currency, dc)}. Z účtu se odečte jen jednou.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        Switch(linkBank, { linkBank = it })
+                    }
+                }
                 if (people.isNotEmpty()) {
                     Text("Rozdělení", style = MaterialTheme.typography.titleMedium)
                     Text("Tvoje část: ${Money.format(t.people[ShoppingCart.ME] ?: 0, cart.currency, dc)}", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -109,7 +130,7 @@ internal fun ShoppingSummary(
                     busy = true; error = null
                     scope.launch {
                         try {
-                            save(c, cart, t, uses, account, full!!, cost!!, name, categoryId.takeIf { it >= 0 }, debts.toSet(), dc, up)
+                            save(c, cart, t, uses, account, full!!, cost!!, name, categoryId.takeIf { it >= 0 }, debts.toSet(), dc, bank, up)
                             onSaved()
                         } catch (e: kotlinx.coroutines.CancellationException) {
                             if (e !is kotlinx.coroutines.TimeoutCancellationException) throw e
@@ -128,7 +149,7 @@ internal fun ShoppingSummary(
 }
 
 private suspend fun save(
-    c: AppContainer, cart: ShoppingCart, t: CartTotals, uses: List<VoucherUse>, account: Account, full: Long, cost: Long, title: String, categoryId: Long?, debts: Set<Int>, dc: Boolean, up: ((ShoppingCart) -> ShoppingCart) -> Unit,
+    c: AppContainer, cart: ShoppingCart, t: CartTotals, uses: List<VoucherUse>, account: Account, full: Long, cost: Long, title: String, categoryId: Long?, debts: Set<Int>, dc: Boolean, paid: Transaction?, up: ((ShoppingCart) -> ShoppingCart) -> Unit,
 ) {
     val repo = c.finance
     val debtors = LinkedHashMap<Int, Long>()
@@ -148,12 +169,18 @@ private suspend fun save(
         cart.items.forEachIndexed { i, x -> if (x.code.isNotBlank()) add("${x.name.ifBlank { "Položka ${i + 1}" }}: ${x.code}") }
     }.joinToString("\n")
     val foreign = cart.currency != account.currency
-    repo.saveTransaction(
-        Transaction(alias = repo.suggestAlias(title), kind = TxKind.EXPENSE, accountId = account.id, amount = cost, categoryId = categoryId, timestamp = System.currentTimeMillis(),
+    val new = Transaction(alias = repo.suggestAlias(title), kind = TxKind.EXPENSE, accountId = account.id, amount = cost, categoryId = categoryId, timestamp = System.currentTimeMillis(),
             title = title, note = note, expression = Money.toInput(cost, account.currency, dc),
-            foreignAmount = if (foreign) t.total - uses.sumOf { it.amount } else null, foreignCurrency = if (foreign) cart.currency else null, foreignEstimate = foreign),
-        Shopping.transactionItems(t, full, debtors, uses, full - cost),
-    )
+            foreignAmount = if (foreign) t.total - uses.sumOf { it.amount } else null, foreignCurrency = if (foreign) cart.currency else null, foreignEstimate = foreign)
+    if (paid == null) repo.saveTransaction(new, Shopping.transactionItems(t, full, debtors, uses, full - cost))
+    else {
+        // částku na účtu určuje banka, cena z obchodu zůstane v „Zaplaceno v cizí měně“
+        val total = if (paid.amount == cost) full else kotlin.math.round(full.toDouble() * paid.amount / cost).toLong()
+        val merged = paid.copy(title = title, categoryId = categoryId ?: paid.categoryId, note = listOf(paid.note, note).filter { it.isNotBlank() }.joinToString("\n"),
+            foreignAmount = new.foreignAmount, foreignCurrency = new.foreignCurrency, foreignEstimate = foreign && paid.foreignEstimate)
+        repo.saveTransaction(merged, Shopping.transactionItems(t, total, debtors, uses, total - paid.amount))
+        c.bankNotices.relink(paid.alias, cz.natsu.accountant.notify.LinkedBefore(cost, new.expression, null, foreign, paid.amount))
+    }
     // odečte se až po zápisu pohybu, aby při chybě poukaz nepřišel o peníze
     uses.forEach { u -> c.db.evidence().update(u.voucher.copy(remaining = u.voucher.remaining!! - u.own)) }
     if (categoryId != null) cz.natsu.accountant.notify.ReminderWorker.runNow(c.context)

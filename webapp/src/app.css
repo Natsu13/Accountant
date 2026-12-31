@@ -59,6 +59,14 @@ h1 { font-size: 1.35rem; } h2 { font-size: 1.1rem; } h3 { font-size: .95rem; }
 .input, select.input, textarea.input { width: 100%; border: 1px solid var(--outline); border-radius: 8px; background: var(--surface); padding: 9px 11px; }
 .input:focus { outline: 2px solid var(--primary); outline-offset: -1px; border-color: transparent; }
 .input.bad { border-color: var(--error); }
+/* částka a výběr měny jako jedno pole */
+.joined { display: flex; align-items: stretch; border: 1px solid var(--outline); border-radius: 8px; background: var(--surface); }
+.joined:focus-within { outline: 2px solid var(--primary); outline-offset: -1px; border-color: transparent; } .joined.bad { border-color: var(--error); }
+.joined .input, .joined .input:focus, .joined .trigger.open { border: 0; outline: 0; background: transparent; }
+.joined > .input { flex: 1; min-width: 0; }
+.joined .pick { flex: none; margin: 0; } .joined .pick .trigger { width: 94px; height: 100%; border-radius: 0 7px 7px 0; position: relative; }
+.joined .pick .trigger::before { content: ''; position: absolute; left: 0; top: 22%; bottom: 22%; width: 1px; background: var(--outline); }
+.joined .pick .trigger:hover, .joined .pick .trigger:focus-visible { background: var(--surface-2); }
 textarea.input { resize: vertical; min-height: 64px; }
 .hint { font-size: .78rem; color: var(--muted); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }

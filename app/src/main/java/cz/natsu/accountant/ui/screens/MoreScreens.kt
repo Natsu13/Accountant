@@ -53,6 +53,7 @@ import cz.natsu.accountant.ui.AmountField
 import cz.natsu.accountant.ui.evaluateAmount
 import cz.natsu.accountant.ui.rememberCalcContext
 import androidx.compose.material.icons.filled.CurrencyExchange
+import androidx.compose.material.icons.filled.Sell
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.TaskAlt
@@ -132,6 +133,7 @@ fun MoreScreen(nav: NavController) {
             MoreItem("Faktury", "Vystavení, úhrady, QR platba, dobropisy", Icons.Default.Description) {
                 nav.navigate(Routes.INVOICES)
             }
+            MoreItem("Ceník", "Zboží a služby s cenou, rychlá faktura pár klepnutími", Icons.Default.Sell) { nav.navigate(Routes.PRICE_LIST) }
             MoreItem("Odběratelé", "Klienti pro faktury, načtení údajů z ARES podle IČ", Icons.Default.People) {
                 nav.navigate(Routes.INVOICE_CLIENTS)
             }
@@ -164,6 +166,7 @@ fun MoreScreen(nav: NavController) {
             MoreItem("Import výpisu z banky", "PDF Air Bank nebo CSV: spárování, kontrola zůstatku", Icons.Default.UploadFile) {
                 nav.navigate(Routes.bankImport())
             }
+            MoreItem("Sazby DPH", "Sazby zemí, úpravy a načtení aktuálních", Icons.Default.Percent) { nav.navigate(Routes.VAT) }
             MoreItem("Kurzy měn", "Kurzovní lístek ČNB a jeho stažení", Icons.Default.CurrencyExchange) { nav.navigate(Routes.RATES) }
             MoreItem("Export a import", "Všechna data do souboru a zpět", Icons.Default.ImportExport) { nav.navigate(Routes.BACKUP) }
 
@@ -386,11 +389,6 @@ fun SettingsScreen(nav: NavController, focus: String = "") {
             )
             Text("Např. 15, když ti 15. chodí výplata: rozpočet pak běží od 15. do 14. dalšího měsíce.",
                 style = MaterialTheme.typography.bodySmall)
-            Text("DPH", Modifier.fillMaxWidth().searchTarget("vat", focus), style = MaterialTheme.typography.titleSmall)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Sazby zemí pro nákupní kalkulačku. Jdou upravit i načíst z internetu.", Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.bodySmall)
-                ActionButton(Icons.Default.Percent, "Sazby DPH", primary = false) { nav.navigate(Routes.VAT) }
-            }
             Text("Widget na ploše", Modifier.fillMaxWidth().searchTarget("widget", focus), style = MaterialTheme.typography.titleSmall)
             cz.natsu.accountant.ui.AccountScopePicker(
                 cz.natsu.accountant.ui.AccountScope.decode(s.widgetAccounts),

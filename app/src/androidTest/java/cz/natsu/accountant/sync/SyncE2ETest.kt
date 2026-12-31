@@ -38,7 +38,8 @@ class SyncE2ETest {
         val dir = File(ctx.cacheDir, "sync_test_$name").apply { deleteRecursively(); mkdirs() }
         val settings = cz.natsu.accountant.settings.SettingsRepository(ctx, "sync_test_settings_$name").also { it.replaceAll(emptyMap()) }
         val notices = cz.natsu.accountant.notify.BankNoticeStore(ctx, "sync_test_notices_$name").also { it.update { cz.natsu.accountant.notify.NoticeConfig() } }
-        val shared = SharedSync(ctx, settings, notices, "sync_test_shared_$name").also { it.reset() }
+        val shopping = cz.natsu.accountant.data.ShoppingStore(ctx, "sync_test_shopping_$name").also { it.update { cz.natsu.accountant.data.ShoppingData() } }
+        val shared = SharedSync(ctx, settings, notices, "sync_test_shared_$name", shopping).also { it.reset() }
         val engine = SyncEngine(db, account, dir, shared = shared.takeIf { withShared })
         val auth = SyncAuth(account)
         val sql get() = db.openHelper.writableDatabase
@@ -170,6 +171,24 @@ class SyncE2ETest {
         val upgraded = SharedSync(ctx, b.settings, b.notices, "sync_test_shared_b")
         assertEquals("2026-10", b.settings.settings.value.closedMonths)
         assertEquals(false, upgraded.isDirty(SharedSync.SETTINGS_UID))
+    }
+
+    /** Nákupní seznam: věci přidané na obou zařízeních se spojí, odškrtnutí a smazání se přenese. */
+    @Test fun shoppingList() = runBlocking {
+        a = Device("a", withShared = true); b = Device("b", withShared = true)
+        val email = "e2e-${UUID.randomUUID()}@test.cz"
+        a.auth.register(server!!, email, "heslo heslo", "A")
+        fun names(d: Device) = d.shopping.data.value.list.map { it.name + (if (it.done) "+" else "") }.sorted()
+        a.shopping.update { it.addToList("mléko\nrohlík 5") }
+        b.shopping.update { it.addToList("máslo") }
+        a.sync(); b.auth.login(server, email, "heslo heslo", "B"); b.sync(); a.sync()
+        assertEquals(listOf("mléko", "máslo", "rohlík"), names(a)); assertEquals(names(a), names(b))
+        a.shopping.update { d -> d.removed(d.list.first { it.name == "mléko" }.id) }
+        b.shopping.update { d -> d.check(d.list.first { it.name == "rohlík" }.id, true) }
+        a.sync(); b.sync(); a.sync()
+        assertEquals(listOf("máslo", "rohlík+"), names(a)); assertEquals(names(a), names(b))
+        assertEquals(false, a.shared.isDirty(SharedSync.SHOPPING_UID)); assertEquals(false, b.shared.isDirty(SharedSync.SHOPPING_UID))
+        assertEquals(1, b.shopping.data.value.list.count { it.quantity == 5 })
     }
 
     @Test fun bankNoticeSettings() = runBlocking {
@@ -366,7 +385,8 @@ class SyncE2ETest {
         val meter = dao.insert(cz.natsu.accountant.data.Meter(name = "Byt", kind = "GAS", unit = "m³", currency = "CZK", price = 2.0, factor = 10.6, periodStart = 20454))
         dao.insert(cz.natsu.accountant.data.MeterReading(meterId = meter, day = 20454, value = 12000.0))
         dao.insert(cz.natsu.accountant.data.Voucher(name = "Klub", currency = "CZK", code = "123", format = "CODE_128", color = 0, icon = "cafe"))
-        assertEquals(5, a.sync().pushed)
+        dao.insertPriceItems(listOf(cz.natsu.accountant.data.PriceItem(name = "Káva", price = 5500, currency = "CZK", vatRate = 12, color = 0)))
+        assertEquals(6, a.sync().pushed)
         b.auth.login(server, email, password, "B")
         b.sync()
         suspend fun check() {
@@ -376,10 +396,11 @@ class SyncE2ETest {
             assertEquals(d.allMeters().single().id to 12000.0, d.allReadings().single().let { it.meterId to it.value })
             assertEquals(null to "123", d.allVouchers().single().let { it.remaining to it.code })
             assertEquals("cafe", d.allVouchers().single().icon)
+            assertEquals("Káva" to 5500L, d.allPriceItems().single().let { it.name to it.price })
         }
         check()
         // jako by B při stahování tabulky ještě neznalo
-        val added = listOf("loans", "loan_events", "meters", "meter_readings", "vouchers")
+        val added = listOf("loans", "loan_events", "meters", "meter_readings", "vouchers", "price_items")
         for (t in added.reversed()) { b.sql.execSQL("DELETE FROM $t"); b.sql.execSQL("DELETE FROM sync_meta WHERE tbl = '$t'") }
         b.account.syncedTables = SyncMeta.TABLES.filterNot { it in added }.joinToString(",")
         b.account.syncedColumns = b.account.syncedColumns!!.filterNot { it.substringBefore(':') in added }.toSet()

@@ -2,6 +2,7 @@ package cz.natsu.accountant.data
 
 import cz.natsu.accountant.calc.RateProvider
 import cz.natsu.accountant.money.Money
+import cz.natsu.accountant.time.nowMillis
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -12,9 +13,9 @@ data class KnownProduct(
     val unit: CartUnit = CartUnit.KS, val day: Long = 0,
 )
 
-/** Řádek nákupního seznamu. [quantity] v kusech, g nebo ml podle [unit]. */
+/** Řádek nákupního seznamu. [quantity] v kusech, g nebo ml podle [unit], [at] = kdy přibyl (pořadí). [id] je náhodné, seznam vzniká na víc zařízeních. */
 @Serializable
-data class ListEntry(val id: Int, val name: String, val quantity: Int = 1, val unit: CartUnit = CartUnit.KS, val done: Boolean = false)
+data class ListEntry(val id: Int, val name: String, val quantity: Int = 1, val unit: CartUnit = CartUnit.KS, val done: Boolean = false, val at: Long = 0)
 
 enum class LimitKind(val label: String) { NONE("Bez limitu"), AMOUNT("Pevná částka"), PERCENT("Procenta z účtu"), DAILY("Kolik můžu dnes utratit") }
 
@@ -41,10 +42,7 @@ enum class LimitState { OK, NEAR, OVER }
 
 /** Co si nákupní kalkulačka pamatuje mezi nákupy. */
 @Serializable
-data class ShoppingData(val products: List<KnownProduct> = emptyList(), val list: List<ListEntry> = emptyList(), val limit: ShopLimit = ShopLimit(),
-    /** Poslední použité id v seznamu; nesmí se opakovat, drží se ho položky v košíku. */
-    val lastId: Int = 0,
-) {
+data class ShoppingData(val products: List<KnownProduct> = emptyList(), val list: List<ListEntry> = emptyList(), val limit: ShopLimit = ShopLimit(),) {
     fun byCode(code: String): KnownProduct? = code.trim().takeIf { it.isNotEmpty() }?.let { c -> products.lastOrNull { it.code == c } }
     fun byName(name: String): KnownProduct? = Prices.normalize(name).takeIf { it.length > 1 }?.let { n -> products.lastOrNull { Prices.normalize(it.name) == n } }
 
@@ -58,7 +56,17 @@ data class ShoppingData(val products: List<KnownProduct> = emptyList(), val list
 
     /** Přidá řádky textu („mléko 2“, „3x rohlík“, „jablka 500 g“); čárky a nové řádky oddělují položky. */
     fun addToList(text: String): ShoppingData = text.split('\n', ';').flatMap { l -> l.split(Regex(""",(?!\d)""")) }.map { it.trim() }.filter { it.isNotEmpty() }
-        .fold(this) { d, l -> d.copy(list = d.list + parseEntry(l).copy(id = d.lastId + 1), lastId = d.lastId + 1) }
+        .fold(this) { d, l -> d.copy(list = d.list + parseEntry(l).copy(id = d.newId(), at = maxOf(nowMillis(), (d.list.maxOfOrNull { it.at } ?: 0) + 1))) }
+
+    private fun newId(): Int = generateSequence { kotlin.random.Random.nextInt(1, Int.MAX_VALUE) }.first { n -> list.none { it.id == n } }
+
+    /** Přepíše název a množství podle textu („mléko 3“). */
+    fun edit(id: Int, text: String) = if (text.isBlank()) this else copy(list = list.map { if (it.id == id) parseEntry(text.trim()).copy(id = it.id, done = it.done, at = it.at) else it })
+    fun removed(id: Int) = copy(list = list.filterNot { it.id == id })
+
+    /** Seznam pro synchronizaci: každá věc je samostatné pole, aby se změny z telefonu a webu sloučily. */
+    fun listFields(): Map<String, String> = list.associate { it.id.toString() to json.encodeToString(ListEntry.serializer(), it) }
+    fun withListFields(f: Map<String, String>) = copy(list = f.values.mapNotNull { runCatching { json.decodeFromString(ListEntry.serializer(), it) }.getOrNull() }.sortedWith(compareBy({ it.at }, { it.id })))
 
     fun check(id: Int, done: Boolean) = copy(list = list.map { if (it.id == id) it.copy(done = done) else it })
 

@@ -456,7 +456,7 @@ class FinanceRepository(
                     cz.natsu.accountant.bank.RowStatus.MATCHED -> r.matchedTx?.let { t ->
                         val fixed = r.applyTo(t) { Money.toInput(it, cur, decimalComma()) }
                         // oprava odhadu na skutečnou částku se promítne i do splátky dluhu, která z pohybu vznikla
-                        if (r.correction != null) saveTransaction(fixed, txs.items(t.id)) else txs.update(fixed)
+                        if (r.correction != null) saveTransaction(fixed, ForeignPay.rescale(txs.items(t.id), t.amount, fixed.amount)) else txs.update(fixed)
                     }
                     cz.natsu.accountant.bank.RowStatus.PLANNED -> r.occurrence?.let {
                         confirmOccurrence(it, kotlin.math.abs(b.amount), ts(b.booked),

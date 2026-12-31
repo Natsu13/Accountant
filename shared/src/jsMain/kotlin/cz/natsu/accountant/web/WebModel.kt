@@ -38,7 +38,7 @@ internal fun jsRates(rates: (String) -> String?) = RateProvider { c -> if (c == 
  */
 @JsExport
 class WebModel(recordsJson: String) {
-    private val m = RecordModel().apply { load(Json.parseToJsonElement(recordsJson).jsonArray) }
+    internal val m = RecordModel().apply { load(Json.parseToJsonElement(recordsJson).jsonArray) }
     private val fin get() = m.state
 
     private fun id(table: String, uid: String?) = m.idOrNull(table, uid)
@@ -710,11 +710,32 @@ class WebModel(recordsJson: String) {
 
     private fun pairs(l: List<Pair<String, String>>) = JsonArray(l.map { (a, b) -> JsonArray(listOf(JsonPrimitive(a), JsonPrimitive(b))) })
 
-    /** „Kolik můžu dnes utratit“ ([DailyLimit]); [accountUids] = vybrané účty, [skipGoals] = bez účtů spořicích cílů. */
-    fun dailyLimit(accountUids: Array<String>, skipGoals: Boolean, ctx: JsCalcContext, currency: String, reserve: Double, decimalComma: Boolean): String {
+    internal fun daily(accountUids: Array<String>, skipGoals: Boolean, ctx: JsCalcContext, currency: String, reserve: Double): DailyLimit.Result {
         val today = todayDate()
         val list = accountsOf(accountUids).let { if (skipGoals) DailyLimit.withoutGoals(it, m.all("goals")) else it }
-        val r = DailyLimit.compute(fin, list, occFor(today.plusYears(-1), today.plusDays(DailyLimit.HORIZON_DAYS), ctx), today, currency, ctx.toCtx().rates, reserve.toLong())
+        return DailyLimit.compute(fin, list, occFor(today.plusYears(-1), today.plusDays(DailyLimit.HORIZON_DAYS), ctx), today, currency, ctx.toCtx().rates, reserve.toLong())
+    }
+
+    /**
+     * Položky faktury z ceníku: {vatMode, items: [{name, quantity, unit, unitPrice, vatRate}], missing}. [picksJson] = [[uid, množství]],
+     * [vatMode] null = zvolí se podle cen v ceníku.
+     */
+    fun priceRows(picksJson: String, supplierUid: String?, vatMode: String?, currency: String, rates: (String) -> String?): String {
+        val payer = (supplierUid?.let { m.row("invoice_suppliers", it) as? InvoiceSupplier } ?: inv.suppliers.firstOrNull())?.vatPayer == true
+        val picks = Json.parseToJsonElement(picksJson).jsonArray.mapNotNull { e ->
+            (m.row("price_items", e.jsonArray[0].jsonPrimitive.content) as? PriceItem)?.let { it to e.jsonArray[1].jsonPrimitive.content.toDouble() }
+        }
+        val r = PriceList.rows(picks, payer, VatMode.entries.firstOrNull { it.name == vatMode }, currency, jsRates(rates))
+        return buildJsonObject {
+            put("vatMode", r.vatMode.name); put("missing", r.missing.joinToString())
+            put("items", JsonArray(r.items.map { i -> buildJsonObject { put("name", i.name); put("quantity", i.quantity); put("unit", i.unit); put("unitPrice", i.unitPrice.toDouble()); put("vatRate", i.vatRate) } }))
+        }.toString()
+    }
+
+    /** „Kolik můžu dnes utratit“ ([DailyLimit]); [accountUids] = vybrané účty, [skipGoals] = bez účtů spořicích cílů. */
+    fun dailyLimit(accountUids: Array<String>, skipGoals: Boolean, ctx: JsCalcContext, currency: String, reserve: Double, decimalComma: Boolean): String {
+        val list = accountsOf(accountUids).let { if (skipGoals) DailyLimit.withoutGoals(it, m.all("goals")) else it }
+        val r = daily(accountUids, skipGoals, ctx, currency, reserve)
         val ids = list.map { it.id }.toSet()
         return buildJsonObject {
             put("title", DailyLimit.title(r)); put("main", DailyLimit.main(r, decimalComma)); put("bad", r.left < 0)

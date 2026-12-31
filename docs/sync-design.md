@@ -51,6 +51,7 @@ Veškeré dešifrování, výpočty a editace běží v klientech.
 | `reminderDays`, `vatRates` (upravené sazby DPH), `calendarAccounts`, `closedMonths` (uzavřené měsíce), `dismissedAlerts` (skrytá upozornění na neobvyklé platby), `webNav` (rozložení menu na webu, telefon ho jen zachovává), `appIcon` (barva ikony, na webu i barvy rozhraní; v telefonu se ikona změní při dalším spuštění) | `widgetAccounts`, `quickActions`, nastavení synchronizace |
 
 Sdílená nastavení se synchronizují jako jeden záznam `settings` se slučováním po polích.
+Nákupní seznam je další záznam v kolekci `shared` (uid `…0004`): každá věc je jedno pole, takže se změny z telefonu a webu spojí.
 Dashboard má dvě rozložení: **telefon** a **velká obrazovka** (web, tablet). Každé se synchronizuje mezi
 zařízeními stejného typu.
 

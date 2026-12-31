@@ -121,9 +121,9 @@ class VatCodeMigration : androidx.room.migration.AutoMigrationSpec {
         Person::class, DebtItem::class, DebtSubItem::class, DebtHistory::class, DebtImport::class,
         PlannedPayment::class, PlannedSubItem::class, PlannedException::class, PlannedPriceChange::class, cz.natsu.accountant.rates.RatePoint::class, Note::class, DashboardWidget::class, Goal::class, Trip::class,
         InvoiceSupplier::class, InvoiceSeries::class, InvoiceClient::class, Invoice::class, InvoiceItem::class, ReceivedDoc::class,
-        Loan::class, LoanEvent::class, Meter::class, MeterReading::class, Voucher::class,
+        Loan::class, LoanEvent::class, Meter::class, MeterReading::class, Voucher::class, PriceItem::class,
     ],
-    version = 42,
+    version = 43,
     autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5),
         AutoMigration(from = 5, to = 6),
@@ -162,6 +162,7 @@ class VatCodeMigration : androidx.room.migration.AutoMigrationSpec {
         AutoMigration(from = 39, to = 40, spec = VatCodeMigration::class), // ReceivedDoc.vatCode (soubory pro DPH)
         AutoMigration(from = 40, to = 41), // půjčky, měřiče energií, poukazy a karty
         AutoMigration(from = 41, to = 42), // Voucher.icon
+        AutoMigration(from = 42, to = 43), // PriceItem
     ],
 )
 @TypeConverters(Converters::class)

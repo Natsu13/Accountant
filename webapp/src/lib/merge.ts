@@ -1,6 +1,9 @@
 // Slučování po polích — stejná pravidla jako shared/.../sync/Merge.kt.
 export type Fields = Record<string, unknown>
 
+/** Nákupní seznam v kolekci „shared“ (SharedSync.SHOPPING_UID): co věc, to pole. Dva seznamy vzniklé zvlášť se spojí. */
+export const SHOPPING_UID = '00000000-0000-4000-8000-000000000004'
+
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 
 export function mergeFields(base: Fields | null, local: Fields, localTime: number, remote: Fields, remoteTime: number) {

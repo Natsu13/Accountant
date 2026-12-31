@@ -42,6 +42,7 @@ object SearchPlaces {
         NavSection.TRIPS to "dovolená cesta rekonstrukce štítek rozpočet",
         NavSection.RECURRING to "pravidelné",
         NavSection.INVOICES to "fakturace dobropis záloha",
+        NavSection.PRICE_LIST to "zboží služby rychlá faktura prodej položky",
         NavSection.CLIENTS to "klienti zákazníci ares ič",
         NavSection.FORECAST to "předpověď budoucnost",
         NavSection.NET_WORTH to "čisté jmění graf",
@@ -81,7 +82,7 @@ object SearchPlaces {
         add(setting("Desetinný oddělovač", Icons.Default.Pin, "decimal", "čárka tečka čísla"))
         add(setting("Upozornění na plány", Icons.Default.NotificationsActive, "notifications", "notifikace oznámení připomenutí dní předem"))
         add(setting("Začátek rozpočtového měsíce", Icons.Default.Savings, "budget", "výplata den rozpočty"))
-        add(SearchPlace("Sazby DPH", Icons.Default.Percent, Routes.VAT, "daň procenta země obchod", true))
+        add(SearchPlace("Sazby DPH", Icons.Default.Percent, Routes.VAT, "daň procenta země obchod nákup"))
         add(setting("Widget na ploše", Icons.Default.Widgets, "widget", "účty"))
         add(setting("Rychlé zadání (dlaždice)", Icons.Default.Bolt, "quicktile", "rychlé nastavení lišta výdaj"))
         add(setting("Zamykat aplikaci", Icons.Default.Lock, "lock", "zámek otisk pin zabezpečení"))

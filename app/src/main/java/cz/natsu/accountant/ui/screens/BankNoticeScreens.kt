@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
@@ -297,7 +298,7 @@ fun BankNoticesCard(nav: NavController) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Z oznámení banky", style = MaterialTheme.typography.titleMedium)
-            pending.sortedByDescending { it.ts }.forEach { p -> NoticeRow(p, fin.loaded, s.decimalComma,
+            pending.sortedByDescending { it.ts }.forEach { p -> NoticeRow(p, fin.loaded, s.decimalComma, link = fin.loaded && BankNoticeFlow.matchTx(container, fin, p) != null,
                 describe = {
                     if (!fin.loaded) "" else listOfNotNull(
                         p.bank.takeIf { it.isNotBlank() && container.bankNotices.config.value.banks.size > 1 },
@@ -316,7 +317,7 @@ fun BankNoticesCard(nav: NavController) {
 
 @Composable
 private fun NoticeRow(
-    p: PendingNotice, loaded: Boolean, decimalComma: Boolean, describe: () -> String,
+    p: PendingNotice, loaded: Boolean, decimalComma: Boolean, link: Boolean, describe: () -> String,
     onRecord: () -> Unit, onEdit: () -> Unit, onDismiss: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -330,7 +331,7 @@ private fun NoticeRow(
                 color = if (p.income) cz.natsu.accountant.ui.IncomeColor else MaterialTheme.colorScheme.error)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ActionButton(Icons.Default.Check, "Zapsat", Modifier.weight(1f), enabled = loaded, onClick = onRecord)
+            ActionButton(if (link) Icons.Default.Link else Icons.Default.Check, if (link) "Propojit" else "Zapsat", Modifier.weight(1f), enabled = loaded, onClick = onRecord)
             ActionButton(Icons.Default.Edit, "Upravit", Modifier.weight(1f), primary = false, onClick = onEdit)
             ActionButton(Icons.Default.Close, "Zahodit", Modifier.weight(1f), primary = false, onClick = onDismiss)
         }

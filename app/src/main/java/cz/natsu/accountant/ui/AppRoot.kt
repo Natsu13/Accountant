@@ -101,11 +101,13 @@ object Routes {
     const val LOANS = "loans"
     const val METERS = "meters"
     const val VOUCHERS = "vouchers"
+    const val PRICE_LIST = "pricelist"
     /** Živá nákupní kalkulačka. */
     const val SHOPPING = "shopping"
     const val VAT = "vat"
     fun loanEdit(id: Long = 0) = "loan/edit/$id"
     fun meterEdit(id: Long = 0) = "meter/edit/$id"
+    fun priceItem(id: Long = 0) = "pricelist/edit/$id"
     fun voucherEdit(id: Long = 0) = "voucher/edit/$id"
     const val TAXES = "taxes"
     const val TAX_RETURN = "taxReturn"
@@ -279,6 +281,8 @@ fun AppRoot(openRoute: String? = null, onRouteOpened: () -> Unit = {}) {
             composable("meter/edit/{id}", listOf(navArgument("id") { type = NavType.LongType })) { cz.natsu.accountant.ui.screens.MeterEditScreen(nav, it.arguments!!.getLong("id")) }
             composable(Routes.SHOPPING) { cz.natsu.accountant.ui.screens.ShoppingScreen(nav) }
             composable(Routes.VAT) { cz.natsu.accountant.ui.screens.VatScreen(nav) }
+            composable(Routes.PRICE_LIST) { cz.natsu.accountant.ui.screens.PriceListScreen(nav) }
+            composable("pricelist/edit/{id}", listOf(navArgument("id") { type = NavType.LongType })) { cz.natsu.accountant.ui.screens.PriceItemEditScreen(nav, it.arguments!!.getLong("id")) }
             composable(Routes.VOUCHERS) { cz.natsu.accountant.ui.screens.VouchersScreen(nav) }
             composable("voucher/edit/{id}", listOf(navArgument("id") { type = NavType.LongType })) { cz.natsu.accountant.ui.screens.VoucherEditScreen(nav, it.arguments!!.getLong("id")) }
             composable(Routes.UNUSUAL) { cz.natsu.accountant.ui.screens.UnusualScreen(nav) }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,6 +65,9 @@ fun AmountField(
     modifier: Modifier = Modifier,
     allowNegative: Boolean = false,
     hint: String = "Lze psát výpočet: 120 + 3 * 45, 50 EUR, @ucet",
+    /** S [onCurrency] se měna vybírá přímo v poli. */
+    currencies: List<String> = emptyList(),
+    onCurrency: ((String) -> Unit)? = null,
 ) {
     val ctx = rememberCalcContext()
     val eval = remember(value, currency, ctx) { evaluateAmount(value, currency, ctx) }
@@ -100,9 +104,12 @@ fun AmountField(
                     }
                 )
             },
-            suffix = { Text(currency) },
+            suffix = if (onCurrency == null) ({ Text(currency) }) else null,
             trailingIcon = {
-                IconButton(onClick = { keys = !keys }) { Icon(Icons.Default.Calculate, "Kalkulačka") }
+                androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    IconButton(onClick = { keys = !keys }) { Icon(Icons.Default.Calculate, "Kalkulačka") }
+                    if (onCurrency != null) CurrencyPick(currency, currencies, onCurrency)
+                }
             },
             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
             modifier = Modifier.fillMaxWidth(),
@@ -115,6 +122,21 @@ fun AmountField(
                 curs.forEach { k -> SuggestionChip(onClick = { insert(" $k") }, label = { Text(k) }) }
                 SuggestionChip(onClick = { insert("@") }, label = { Text("@id") })
             }
+        }
+    }
+}
+
+/** Měna na konci pole s částkou. */
+@Composable
+private fun CurrencyPick(currency: String, options: List<String>, onSelect: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    androidx.compose.foundation.layout.Box {
+        androidx.compose.material3.TextButton({ open = true }) {
+            Text(currency)
+            Icon(androidx.compose.material.icons.Icons.Default.ArrowDropDown, "Změnit měnu")
+        }
+        androidx.compose.material3.DropdownMenu(open, { open = false }) {
+            (options + currency).distinct().forEach { c -> androidx.compose.material3.DropdownMenuItem({ Text(c) }, { open = false; onSelect(c) }) }
         }
     }
 }

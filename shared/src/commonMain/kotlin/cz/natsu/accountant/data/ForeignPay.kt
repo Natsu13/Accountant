@@ -50,6 +50,17 @@ object ForeignPay {
 
     fun of(t: Transaction): ForeignAmount? = t.foreignCurrency?.let { c -> t.foreignAmount?.takeIf { it > 0 }?.let { ForeignAmount(it, c) } }
 
+    /** Položky pohybu přepočtené z částky [from] na skutečně strženou [to]; dohromady dají zase přesně celek, dluhy lidí se změní stejným poměrem. */
+    fun rescale(items: List<TransactionItem>, from: Long, to: Long): List<TransactionItem> {
+        if (items.isEmpty() || from <= 0 || from == to) return items
+        fun part(v: Long) = kotlin.math.round(v.toDouble() * to / from).toLong()
+        val out = items.map { it.copy(amount = part(it.amount), expression = "", personAmount = it.personAmount?.let(::part)) }.toMutableList()
+        val rest = part(items.sumOf { it.amount }) - out.sumOf { it.amount }
+        val big = out.indices.maxBy { out[it].amount }
+        out[big] = out[big].copy(amount = out[big].amount + rest)
+        return out
+    }
+
     /** [income] = peníze přišly (banka si bere tím, že připíše míň). [rates] = kurzy ČNB ze dne platby. */
     fun rate(foreign: ForeignAmount, money: Long, currency: String, income: Boolean, estimate: Boolean, rates: RateProvider): PayRate? {
         if (foreign.amount <= 0 || money <= 0 || foreign.currency == currency) return null

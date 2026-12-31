@@ -13,7 +13,7 @@ import kotlinx.serialization.json.jsonPrimitive
 data class VatCountry(val code: String, val name: String, val currency: String, val rates: List<Int>, val net: Boolean = false) {
     val own: Boolean get() = code.any { it !in 'A'..'Z' }
     /** Vlajka z kódu země (dva znaky „regional indicator“); vlastní země mají bílou. */
-    val flag: String get() = if (own) "\uD83C\uDFF3\uFE0F" else code.map { "\uD83C" + (0xDDE6 + (it - 'A')).toChar() }.joinToString("")
+    val flag: String get() = if (own) "\uD83C\uDFF3\uFE0F" else code.map { charArrayOf(0xD83C.toChar(), (0xDDE6 + (it - 'A')).toChar()).concatToString() }.joinToString("")
 }
 
 /** Úpravy sazeb z nastavení: [rates] = přepsané sazby zemí, [added] = vlastní země, [loadedAt] = den posledního načtení z internetu. */

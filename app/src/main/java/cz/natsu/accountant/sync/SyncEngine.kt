@@ -192,7 +192,7 @@ class SyncEngine(
             try {
                 ensureToken(st.server)
                 // nové tabulky (nebo první synchronizace této verze): stáhnout vše znovu, ať nechybí, co starší verze přeskočila
-                val tables = SyncSchema.TABLES.joinToString(",")
+                val tables = SyncSchema.TABLES.joinToString(",") + "|" + SharedSync.UIDS.size
                 val from = if (account.syncedTables != tables) 0L else account.state()!!.cursor
                 fillNewColumns()
                 authed { pull(from) }

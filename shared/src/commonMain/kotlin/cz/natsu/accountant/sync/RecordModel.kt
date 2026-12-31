@@ -168,6 +168,7 @@ class RecordModel {
             "meters" to Meter.serializer(),
             "meter_readings" to MeterReading.serializer(),
             "vouchers" to Voucher.serializer(),
+            "price_items" to PriceItem.serializer(),
         )
     }
 }

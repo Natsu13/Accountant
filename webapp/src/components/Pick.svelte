@@ -5,8 +5,9 @@
   import { css } from '../lib/ui'
   import Icon from './Icon.svelte'
   interface Opt { value: T; label: string; color?: number | null; indent?: boolean; sub?: string; icon?: string }
-  let { label = '', options, value, onchange, placeholder = 'Vyber…', wide = true, ariaLabel = '' }:
-    { label?: string; options: Opt[]; value: T; onchange: (v: T) => void; placeholder?: string; wide?: boolean; ariaLabel?: string } = $props()
+  // [create] = jde napsat i vlastní hodnotu, která v nabídce není; vrátí ji jako hodnotu (null = tohle napsat nejde)
+  let { label = '', options, value, onchange, placeholder = 'Vyber…', wide = true, ariaLabel = '', create = null, searchHint = 'Hledat…' }:
+    { label?: string; options: Opt[]; value: T; onchange: (v: T) => void; placeholder?: string; wide?: boolean; ariaLabel?: string; create?: ((text: string) => T | null) | null; searchHint?: string } = $props()
 
   let open = $state(false)
   let q = $state('')
@@ -14,8 +15,14 @@
   let box: HTMLDivElement, trigger: HTMLButtonElement, menu: HTMLDivElement | undefined = $state()
   let pos = $state('')
   let cur = $derived(options.find((o) => o.value === value))
-  let searchable = $derived(options.length > 10)
-  let shown = $derived(q ? options.filter((o) => (o.label + ' ' + (o.sub ?? '')).toLowerCase().includes(q.toLowerCase())) : options)
+  let searchable = $derived(options.length > 10 || !!create)
+  let own = $derived.by((): (Opt & { own?: boolean })[] => {
+    const text = q.trim()
+    if (!create || !text || options.some((o) => o.label.toLowerCase() === text.toLowerCase())) return []
+    const v = create(text)
+    return v == null ? [] : [{ value: v, label: `Přidat „${text}“`, own: true }]
+  })
+  let shown = $derived<(Opt & { own?: boolean })[]>(q.trim() ? [...options.filter((o) => (o.label + ' ' + (o.sub ?? '')).toLowerCase().includes(q.trim().toLowerCase())), ...own] : options)
 
   async function show() {
     const r = trigger.getBoundingClientRect(), below = innerHeight - r.bottom - 8, above = r.top - 8
@@ -60,12 +67,12 @@
   {#if open}
     <div class="menu" role="listbox" bind:this={menu} style={pos} onkeydown={key} tabindex="-1">
       {#if searchable}
-        <label class="search"><Icon name="search" size={18} /><input bind:value={q} placeholder="Hledat…" oninput={() => (hi = 0)} /></label>
+        <label class="search"><Icon name="search" size={18} /><input bind:value={q} placeholder={searchHint} maxlength="60" oninput={() => (hi = 0)} /></label>
       {/if}
       {#each shown as o, i}
         <button type="button" role="option" aria-selected={o.value === value} class="opt" class:hi={i === hi} class:sel={o.value === value} class:indent={o.indent}
           onclick={() => pick(o)} onmouseenter={() => (hi = i)}>
-          {#if o.color != null}<i class="dot" style:background={css(o.color)}></i>{:else if o.icon}<span class="ic">{o.icon}</span>{/if}
+          {#if o.own}<Icon name="add" size={18} />{:else if o.color != null}<i class="dot" style:background={css(o.color)}></i>{:else if o.icon}<span class="ic">{o.icon}</span>{/if}
           <span class="grow ell">{o.label}</span>
           {#if o.sub}<span class="muted small">{o.sub}</span>{/if}
           {#if o.value === value}<span class="tick"><Icon name="check" size={18} /></span>{/if}

@@ -292,5 +292,6 @@
     "meters": [],
     "meterReadings": [],
     "vouchers": [],
+    "priceItems": [],
     "receipts": {}
 }

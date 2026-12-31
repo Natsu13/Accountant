@@ -13,7 +13,7 @@ export const BACKUP_TABLES: [string, string][] = [
   ['plannedExceptions', 'planned_exceptions'], ['priceChanges', 'planned_price_changes'], ['goals', 'goals'], ['trips', 'trips'], ['dashboard', 'dashboard_widgets'],
   ['invoiceSuppliers', 'invoice_suppliers'], ['invoiceSeries', 'invoice_series'],
   ['invoiceClients', 'invoice_clients'], ['invoices', 'invoices'], ['invoiceItems', 'invoice_items'], ['receivedDocs', 'received_docs'],
-  ['loans', 'loans'], ['loanEvents', 'loan_events'], ['meters', 'meters'], ['meterReadings', 'meter_readings'], ['vouchers', 'vouchers'],
+  ['loans', 'loans'], ['loanEvents', 'loan_events'], ['meters', 'meters'], ['meterReadings', 'meter_readings'], ['vouchers', 'vouchers'], ['priceItems', 'price_items'],
 ]
 
 /** SyncSchema.REFS */

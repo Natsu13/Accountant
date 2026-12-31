@@ -54,6 +54,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.Sell
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -111,6 +112,7 @@ import cz.natsu.accountant.data.InvoiceSupplier
 import cz.natsu.accountant.data.ReceivedDoc
 import cz.natsu.accountant.data.PaymentAccounts
 import cz.natsu.accountant.data.PaymentMethod
+import cz.natsu.accountant.data.PriceList
 import cz.natsu.accountant.data.Spayd
 import cz.natsu.accountant.data.VatMode
 import cz.natsu.accountant.money.Money
@@ -127,6 +129,7 @@ import cz.natsu.accountant.ui.switchTab
 import cz.natsu.accountant.ui.evaluateAmount
 import cz.natsu.accountant.ui.rememberCalcContext
 import cz.natsu.accountant.ui.rememberFinance
+import cz.natsu.accountant.ui.rememberRates
 import cz.natsu.accountant.ui.rememberSettings
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -297,10 +300,10 @@ fun InvoicesScreen(nav: NavController) {
 
 private data class ItemRow(val name: String = "", val qty: String = "1", val unit: String = "", val price: String = "", val vat: Int = 21)
 
-private val VAT_RATES = listOf(21, 12, 0)
-private val INVOICE_CURRENCY_LIST = listOf("CZK", "EUR", "USD", "GBP", "PLN", "CHF")
+internal val VAT_RATES = listOf(21, 12, 0)
+internal val INVOICE_CURRENCY_LIST = listOf("CZK", "EUR", "USD", "GBP", "PLN", "CHF")
 
-private fun qtyText(q: Double): String =
+internal fun qtyText(q: Double): String =
     if (q == Math.floor(q)) q.toLong().toString() else q.toString().replace('.', ',')
 
 @Composable
@@ -503,7 +506,27 @@ private fun InvoiceEditor(nav: NavController, d: InvoiceData, existing: Invoice?
                     }
                 }
             }
-            TextButton(onClick = { rows.add(ItemRow(vat = rows.lastOrNull()?.vat ?: 21)) }) { Text("+ Přidat položku") }
+            val prices = rememberPriceItems().orEmpty().filter { !it.archived }
+            var pricing by remember { mutableStateOf(false) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { rows.add(ItemRow(vat = rows.lastOrNull()?.vat ?: 21)) }) { BtnIcon(Icons.Default.Add); Text("Přidat položku") }
+                if (prices.isNotEmpty()) TextButton(onClick = { pricing = true }) { BtnIcon(Icons.Default.Sell); Text("Z ceníku") }
+            }
+            val rates = rememberRates() ?: cz.natsu.accountant.calc.NoRates
+            if (pricing) PricePickSheet(prices, dc, { pricing = false }) { p ->
+                val x = PriceList.rows(listOf(p to 1.0), supplier.vatPayer, inv.vatMode, inv.currency, rates).items.firstOrNull() ?: return@PricePickSheet false
+                val row = ItemRow(x.name, "1", x.unit, Money.toInput(x.unitPrice, inv.currency, dc), if (inv.vatMode == VatMode.NONE) p.vatRate else x.vatRate)
+                // stejné zboží znovu = o kus víc, prázdný první řádek se nahradí
+                val same = rows.indexOfFirst { it.name == row.name && it.unit == row.unit && it.price == row.price }
+                val q = rows.getOrNull(same)?.qty?.replace(',', '.')?.toDoubleOrNull()
+                val blank = rows.indexOfFirst { it.name.isBlank() && it.price.isBlank() }
+                when {
+                    q != null -> rows[same] = rows[same].copy(qty = qtyText(q + 1))
+                    blank >= 0 -> rows[blank] = row
+                    else -> rows.add(row)
+                }
+                true
+            }
 
             val totals = InvoiceMath.totals(parsed().filterNotNull(), inv.vatMode)
             TotalsBlock(totals, inv.vatMode, inv.currency, dc)

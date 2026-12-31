@@ -64,6 +64,7 @@ import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Sell
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Percent
 import androidx.compose.material.icons.filled.ShoppingBasket
@@ -130,6 +131,7 @@ enum class NavSection(
     SUBSCRIPTIONS("subscriptions", "Předplatné", "Předplatné", Icons.Default.Subscriptions, Routes.SUBSCRIPTIONS, "Plánování"),
     INVOICES("invoices", "Faktury", "Faktury", Icons.Default.Description, Routes.INVOICES, "Fakturace"),
     CLIENTS("clients", "Odběratelé", "Odběratelé", Icons.Default.Groups, Routes.INVOICE_CLIENTS, "Fakturace"),
+    PRICE_LIST("price_list", "Ceník", "Ceník", Icons.Default.Sell, Routes.PRICE_LIST, "Fakturace"),
     TAXES("taxes", "Daně a DPH", "Daně", Icons.Default.Gavel, Routes.TAXES, "Fakturace"),
     FORECAST("forecast", "Výhled zůstatku", "Výhled", Icons.AutoMirrored.Filled.ShowChart, Routes.forecast(), "Přehledy"),
     NET_WORTH("networth", "Vývoj majetku", "Majetek", Icons.AutoMirrored.Filled.TrendingUp, Routes.NET_WORTH, "Přehledy"),
@@ -149,6 +151,7 @@ enum class NavSection(
     SEARCH("search", "Hledat", "Hledat", Icons.Default.Search, Routes.SEARCH, "Nástroje"),
     NOTES("notes", "Poznámky", "Poznámky", Icons.Default.Calculate, Routes.NOTES, "Nástroje"),
     BANK_IMPORT("bank_import", "Import výpisu", "Import", Icons.Default.UploadFile, Routes.bankImport(), "Nástroje"),
+    VAT("vat", "Sazby DPH", "Sazby DPH", Icons.Default.Percent, Routes.VAT, "Nástroje"),
     RATES("rates", "Kurzy měn", "Kurzy", Icons.Default.CurrencyExchange, Routes.RATES, "Nástroje"),
     BACKUP("backup", "Export a import", "Záloha", Icons.Default.ImportExport, Routes.BACKUP, "Nástroje"),
     CATEGORIES("categories", "Kategorie", "Kategorie", Icons.Default.Category, Routes.CATEGORIES, "Nastavení"),

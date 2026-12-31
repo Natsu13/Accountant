@@ -40,7 +40,8 @@ mezi telefony a webem, a to šifrovaně (end-to-end): server obsah nikdy nevidí
 - **Kolik můžu dnes utratit** – jedno číslo na den do výplaty po plánovaných platbách a rezervě; i jako dlaždice a widget na plochu.
 - **Půjčky a hypotéka** – zbývající dluh, úroky, konec fixace a co udělá mimořádná splátka; dluh se odečte ve vývoji majetku.
 - **Energie a zálohy** – odečty elektřiny, plynu, vody a tepla, odhad přeplatku nebo nedoplatku a zálohy, aby to vyšlo.
-- **Nákupní kalkulačka** – sčítání nákupu v obchodě: kolik zbude na účtu, DPH podle země, cizí měny, slevy na položku i celý nákup, platba poukazem, váha, nákupní seznam, limit, doplnění známého zboží podle kódu, dělení mezi lidi (díly, procenta, přesná částka) s dluhy a QR platbou; po dokončení se zapíše i s položkami (jen v telefonu).
+- **Nákupní kalkulačka** – sčítání nákupu v obchodě: kolik zbude na účtu, DPH podle země, cizí měny, slevy na položku i celý nákup, platba poukazem, váha, nákupní seznam, limit, doplnění známého zboží podle kódu, dělení mezi lidi (díly, procenta, přesná částka) s dluhy a QR platbou; po dokončení se zapíše i s položkami a spojí se s platbou z banky, i když banka počítala jiným kurzem. Kalkulačka, nákupní seznam a sazby DPH jsou v telefonu i na webu.
+- **Ceník a rychlá faktura** – zboží a služby s cenou, ze kterých se fakturu složí pár klepnutími.
 - **Poukazy a karty** – dárkové poukazy a věrnostní karty s kódem pro pokladnu, zůstatkem a upozorněním na konec platnosti.
 - **Osobní inflace** – o kolik zdražil tvůj vlastní nákup proti loňsku a srovnání s inflací ČSÚ.
 - **Tok peněz** – Sankey graf: odkud peníze přišly, přes které účty a kam odešly; přiblížení dvěma prsty.

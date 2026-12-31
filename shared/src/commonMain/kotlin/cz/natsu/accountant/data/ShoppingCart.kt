@@ -1,5 +1,8 @@
 package cz.natsu.accountant.data
 
+import cz.natsu.accountant.calc.Calc
+import cz.natsu.accountant.calc.CalcContext
+import cz.natsu.accountant.calc.CalcException
 import cz.natsu.accountant.calc.RateProvider
 import cz.natsu.accountant.num.Rounding
 import cz.natsu.accountant.num.dDiv64
@@ -160,6 +163,9 @@ data class CartTotals(val lines: List<CartLine>, val subtotal: Long, val total: 
 
 /** Kolik se z poukazu použije: [amount] v měně nákupu, [own] v měně poukazu. */
 data class VoucherUse(val voucher: Voucher, val amount: Long, val own: Long)
+
+/** Cena za kus z rozepsaného výrazu; [error] se ukáže, jen když výraz opravdu nejde spočítat (ne u nedopsaného „50 +“). */
+data class DraftPrice(val minor: Long?, val currency: String, val error: String?)
 
 object Shopping {
     private val FULL = 10_000L
@@ -353,4 +359,24 @@ object Shopping {
 
     /** Kolik procent ze zůstatku nákup vezme; null = na účtu nic není. */
     fun percent(total: Long, balance: Long): Double? = if (balance <= 0) null else total * 100.0 / balance
+
+    /** Cena z rozepsaného výrazu v poli; [base] = kontext kalkulačky (kurzy, @id). */
+    fun draftPrice(expr: String, currency: String, base: CalcContext): DraftPrice {
+        val e = expr.trim().trimEnd('+', '−', '-', '×', '*', '÷', '/', '(', ' ')
+        if (e.isBlank()) return DraftPrice(null, currency, null)
+        // „(50 + 20“ během psaní: závorky se dopočítají
+        val closed = e + ")".repeat((e.count { it == '(' } - e.count { it == ')' }).coerceAtLeast(0))
+        return try {
+            val v = Calc.evaluateExpression(closed, base.copy(defaultCurrency = currency, relativePercent = true)) ?: return DraftPrice(null, currency, null)
+            val cur = v.currency ?: currency
+            DraftPrice(Money.toMinor(v.amount, cur), cur, null)
+        } catch (x: CalcException) {
+            DraftPrice(null, currency, x.message)
+        } catch (x: ArithmeticException) {
+            DraftPrice(null, currency, "Číslo je příliš velké")
+        }
+    }
+
+    fun percentText(p: Double, dc: Boolean): String =
+        if (p > 0 && p < 0.1) "méně než 0${if (dc) "," else "."}1 %" else kotlin.math.round(p * 10).toLong().let { "${it / 10}${if (dc) "," else "."}${it % 10} %" }
 }

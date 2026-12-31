@@ -8,7 +8,7 @@ import androidx.room.Transaction as DbTransaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
-/** Půjčky, měřiče energií a poukazy s kartami. */
+/** Půjčky, měřiče energií, poukazy s kartami a ceník. */
 @Dao
 interface EvidenceDao {
     @Query("SELECT * FROM loans ORDER BY archived, sortOrder, id") fun observeLoans(): Flow<List<Loan>>
@@ -44,10 +44,18 @@ interface EvidenceDao {
     @Update suspend fun update(v: Voucher)
     @Delete suspend fun delete(v: Voucher)
 
+    @Query("SELECT * FROM price_items ORDER BY sortOrder, name, id") fun observePriceItems(): Flow<List<PriceItem>>
+    @Query("SELECT * FROM price_items") suspend fun allPriceItems(): List<PriceItem>
+    @Insert suspend fun insert(v: PriceItem): Long
+    @Insert suspend fun insertPriceItems(v: List<PriceItem>)
+    @Update suspend fun update(v: PriceItem)
+    @Delete suspend fun delete(v: PriceItem)
+
     @Query("DELETE FROM loan_events") suspend fun clearLoanEvents()
     @Query("DELETE FROM loans") suspend fun clearLoans()
     @Query("DELETE FROM meter_readings") suspend fun clearReadings()
     @Query("DELETE FROM meters") suspend fun clearMeters()
     @Query("DELETE FROM vouchers") suspend fun clearVouchers()
-    @DbTransaction suspend fun clearAll() { clearLoanEvents(); clearLoans(); clearReadings(); clearMeters(); clearVouchers() }
+    @Query("DELETE FROM price_items") suspend fun clearPriceItems()
+    @DbTransaction suspend fun clearAll() { clearLoanEvents(); clearLoans(); clearReadings(); clearMeters(); clearVouchers(); clearPriceItems() }
 }

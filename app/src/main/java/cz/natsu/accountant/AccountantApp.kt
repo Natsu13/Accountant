@@ -54,7 +54,7 @@ class AppContainer(val context: Context) {
     }
     val syncAuth = cz.natsu.accountant.sync.SyncAuth(syncAccount)
     val syncPrefs = cz.natsu.accountant.sync.SyncPrefs(context)
-    val sharedSync = cz.natsu.accountant.sync.SharedSync(context, settings, bankNotices)
+    val sharedSync = cz.natsu.accountant.sync.SharedSync(context, settings, bankNotices, shopping = shopping)
     val sync = cz.natsu.accountant.sync.SyncEngine(db, syncAccount, java.io.File(context.filesDir, "receipts"), shared = sharedSync,
         mediaAllowed = {
             val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
@@ -142,6 +142,13 @@ class AppContainer(val context: Context) {
             settings.settings.drop(1).collect {
                 sharedSync.touch(cz.natsu.accountant.sync.SharedSync.SETTINGS_UID)
                 if (sharedSync.isDirty(cz.natsu.accountant.sync.SharedSync.SETTINGS_UID)) syncSoon()
+            }
+        }
+        // nákupní seznam
+        scope.launch {
+            shopping.data.map { it.list }.distinctUntilChanged().drop(1).collect {
+                sharedSync.touch(cz.natsu.accountant.sync.SharedSync.SHOPPING_UID)
+                if (sharedSync.isDirty(cz.natsu.accountant.sync.SharedSync.SHOPPING_UID)) syncSoon()
             }
         }
         // párování z notifikací (banky, pravidla, slova)

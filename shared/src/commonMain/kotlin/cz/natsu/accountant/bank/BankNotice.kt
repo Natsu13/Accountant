@@ -1,6 +1,8 @@
 package cz.natsu.accountant.bank
 
+import cz.natsu.accountant.data.ForeignPay
 import cz.natsu.accountant.data.Occurrence
+import cz.natsu.accountant.data.Transaction
 import cz.natsu.accountant.data.TxKind
 import cz.natsu.accountant.time.*
 import kotlin.math.abs
@@ -253,4 +255,42 @@ object BankNotices {
                 day.toEpochDay() in o.date.toEpochDay() - 3..o.windowEnd.toEpochDay() + 3 &&
                 (if (p.followsRate || p.useFormula) abs(o.amount!! - n.amount) * 20 <= o.amount!! else o.amount == n.amount)
         }.minByOrNull { abs(it.date.toEpochDay() - day.toEpochDay()) }
+
+    private const val HOUR = 3_600_000L
+
+    /** Sedí platba k pohybu? Stejná původní nebo zaplacená částka, u odhadu podle ČNB i částka o pár procent jiná (kurz banky). */
+    private fun sameMoney(n: BankNotice, currency: String, t: Transaction): Boolean {
+        val f = ForeignPay.of(t)
+        return when {
+            f != null && f.currency == n.currency -> f.amount == n.amount
+            n.currency != currency -> false
+            t.foreignEstimate -> abs(t.amount - n.amount) * 100 <= t.amount * BankImport.ESTIMATE_PERCENT
+            else -> t.amount == n.amount
+        }
+    }
+
+    /**
+     * Už zapsaný pohyb (třeba z nákupní kalkulačky), ke kterému platba z banky [bank] patří: stejný účet a směr, do 12 hodin a sedí částka.
+     * Pohyb propojený s jinou bankou se vezme, jen dokud je jeho částka odhad (Google Wallet hlásí 2 500 ¥, banka pak 462 Kč).
+     */
+    fun matchTransaction(n: BankNotice, bank: String, accountId: Long, currency: String, ts: Long, txs: List<Transaction>): Transaction? =
+        txs.filter { t ->
+            t.accountId == accountId && t.externalId == null && t.kind == (if (n.income) TxKind.INCOME else TxKind.EXPENSE) && abs(t.timestamp - ts) <= 12 * HOUR &&
+                (t.source == null || (t.foreignEstimate && NoticeSource.bank(t.source).let { it != null && it != NoticeSource.bank(NoticeSource.of(bank)) })) && sameMoney(n, currency, t)
+        }.minByOrNull { abs(it.timestamp - ts) }
+
+    /**
+     * Platby (nejbližší první), které z oznámení banky aplikace zapsala dřív, než se uložil nákup: do 2 hodin a sedí částka.
+     * [cost] = cena nákupu v měně účtu, [shop] = částka v obchodě, když je v jiné měně.
+     */
+    fun matchRecorded(cost: Long, shop: cz.natsu.accountant.data.ForeignAmount?, accountId: Long, now: Long, txs: List<Transaction>): List<Transaction> =
+        txs.filter { t ->
+            val f = ForeignPay.of(t)
+            t.accountId == accountId && t.externalId == null && t.plannedId == null && t.kind == TxKind.EXPENSE && NoticeSource.bank(t.source) != null && abs(t.timestamp - now) <= 2 * HOUR &&
+                when {
+                    f != null -> f == shop
+                    shop != null -> abs(t.amount - cost) * 100 <= cost * BankImport.ESTIMATE_PERCENT
+                    else -> t.amount == cost
+                }
+        }.sortedBy { abs(it.timestamp - now) }
 }

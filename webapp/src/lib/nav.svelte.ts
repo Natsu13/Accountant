@@ -27,6 +27,9 @@ const PAGES: Page[] = [
   { path: '/pujcky', label: 'Půjčky', icon: 'M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z' },
   { path: '/energie', label: 'Energie', icon: 'M11 21h-1l1-7H7.5c-.88 0-.33-.75-.31-.78C8.48 10.94 10.42 7.54 13.01 3h1l-1 7h3.51c.4 0 .62.19.4.66C12.97 17.55 11 21 11 21' },
   { path: '/poukazy', label: 'Poukazy', icon: 'M20 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2m0 14H4v-6h16zm0-10H4V6h16z' },
+  { path: '/nakup', label: 'Nákup', icon: 'M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4m10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4M7.17 14.75l.03-.12.9-1.63h7.45c.75 0 1.41-.41 1.75-1.03l3.86-7.01L19.42 4 16.3 9.65l-.78 1.35H8.53L4.27 2H1v2h2l3.6 7.59-1.35 2.45C4.52 15.37 5.48 17 7 17h12v-2H7.42a.25.25 0 0 1-.25-.25' },
+  { path: '/cenik', label: 'Ceník', icon: 'M21.41 11.58l-9-9A2 2 0 0 0 11 2H4a2 2 0 0 0-2 2v7c0 .55.22 1.05.59 1.42l9 9a2 2 0 0 0 2.82 0l7-7a2 2 0 0 0 0-2.84M5.5 7A1.5 1.5 0 1 1 5.5 4a1.5 1.5 0 0 1 0 3' },
+  { path: '/dph', label: 'Sazby DPH', icon: 'M4 4h16v16H4zm2 2v12h12V6zm2.5 1.5a2 2 0 1 1 0 4 2 2 0 0 1 0-4m7 5a2 2 0 1 1 0 4 2 2 0 0 1 0-4M7.6 15 15 7.6 16.4 9 9 16.4z' },
   { path: '/lide', label: 'Lidé', icon: 'M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6m-8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6m0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5C15 14.17 10.33 13 8 13m8 0c-.29 0-.62.02-.97.05C16.19 13.89 17 15.02 17 16.5V19h6v-2.5c0-2.33-4.67-3.5-7-3.5' },
 ]
 
@@ -39,7 +42,7 @@ export const isOn = (page: string, path: string) => ('/' + page) === path || (pa
 /** Rozložení menu: „/,/pohyby|/cile“ – před svislítkem v menu, za ním pod „Více“. */
 export interface NavLayout { shown: Page[]; hidden: Page[] }
 /** Ve výchozím menu rovnou pod „Více“, ať není hlavní menu dlouhé. */
-const EXTRA = ['/dnes', '/pujcky', '/energie', '/poukazy']
+const EXTRA = ['/dnes', '/pujcky', '/energie', '/poukazy', '/nakup', '/cenik', '/dph']
 export const defaultLayout = (): NavLayout => ({ shown: PAGES.filter((p) => !EXTRA.includes(p.path)), hidden: PAGES.filter((p) => EXTRA.includes(p.path)) })
 export function parseLayout(raw: string | undefined): NavLayout {
   if (!raw) return defaultLayout()

@@ -50,6 +50,7 @@ data class Backup(
     val meters: List<Meter> = emptyList(),
     val meterReadings: List<MeterReading> = emptyList(),
     val vouchers: List<Voucher> = emptyList(),
+    val priceItems: List<PriceItem> = emptyList(),
     /** Jen starší exporty v1/v2: fotky účtenek v Base64 (nové jsou v ZIPu zvlášť). */
     val receipts: Map<String, String> = emptyMap(),
 ) {
@@ -134,7 +135,7 @@ class BackupManager(private val db: AppDatabase, private val receiptsDir: java.i
             invoiceSuppliers = inv.allSuppliers(), invoiceSeries = inv.allSeries(),
             invoiceClients = inv.allClients(), invoices = inv.allInvoices(), invoiceItems = inv.allItems(), receivedDocs = inv.allReceived(),
             loans = db.evidence().allLoans(), loanEvents = db.evidence().allLoanEvents(), meters = db.evidence().allMeters(),
-            meterReadings = db.evidence().allReadings(), vouchers = db.evidence().allVouchers(),
+            meterReadings = db.evidence().allReadings(), vouchers = db.evidence().allVouchers(), priceItems = db.evidence().allPriceItems(),
         )
     }
 
@@ -230,7 +231,7 @@ class BackupManager(private val db: AppDatabase, private val receiptsDir: java.i
         db.notes().insertAll(b.notes)
         db.goals().insertAll(b.goals)
         db.trips().insertAll(b.trips)
-        db.evidence().run { insertLoans(b.loans); insertLoanEvents(b.loanEvents); insertMeters(b.meters); insertReadings(b.meterReadings); insertVouchers(b.vouchers) }
+        db.evidence().run { insertLoans(b.loans); insertLoanEvents(b.loanEvents); insertMeters(b.meters); insertReadings(b.meterReadings); insertVouchers(b.vouchers); insertPriceItems(b.priceItems) }
         inv.insertSuppliers(b.invoiceSuppliers); inv.insertSeriesAll(b.invoiceSeries)
         inv.insertClients(b.invoiceClients); inv.insertInvoices(b.invoices); inv.insertItems(b.invoiceItems); inv.insertReceived(b.receivedDocs)
         if (b.dashboard.isEmpty()) db.dashboard().seedIfEmpty() else db.dashboard().insertAll(b.dashboard)

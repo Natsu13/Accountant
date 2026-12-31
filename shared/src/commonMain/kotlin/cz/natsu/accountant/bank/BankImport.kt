@@ -62,7 +62,7 @@ object BankImport {
     /** Tolerance data při párování (dny): karta se zaúčtuje i pár dní po zaplacení. */
     const val DAYS = 5
     /** O kolik procent se může odhad podle ČNB lišit od skutečné částky, když výpis cizí měnu neuvádí. */
-    private const val ESTIMATE_PERCENT = 8
+    const val ESTIMATE_PERCENT = 8
 
     fun externalId(r: BankRow) = "${r.source}:${r.code}"
 

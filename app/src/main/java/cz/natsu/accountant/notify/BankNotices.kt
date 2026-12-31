@@ -98,12 +98,13 @@ object BankNoticeFlow {
             val account = fin.accountById[c.bankNotices.accountOf(p)]?.name
             // automaticky; když to nejde (chybí kurz…), zůstane návrh k potvrzení
             val tx = if (c.bankNotices.autoFor(bank.id, "$title\n$text")) runCatching { write(c, p.id, auto = true) }.getOrNull() else null
-            showNotification(ctx, p, if (tx?.plannedId != null) "Potvrzený plán: ${tx.title}" else what, account, tx)
+            showNotification(ctx, p, if (c.bankNotices.getDone(p.id)?.linked != null) what.replace("Propojí se", "Propojeno") else if (tx?.plannedId != null) "Potvrzený plán: ${tx.title}" else what, account, tx)
         }
     }
 
     /** Krátký popis, co se zapíše: „Potvrdí plán Nájem“ / „Výdaj · Potraviny“. */
     fun describe(c: AppContainer, fin: FinanceState, p: PendingNotice): String {
+        matchTx(c, fin, p)?.let { return "Propojí se s nákupem: ${linkText(c, fin, it)}" }
         match(c, fin, p)?.let { return "Potvrdí plán: ${it.planned.title}" }
         val kind = if (p.income) TxKind.INCOME else TxKind.EXPENSE
         val cat = categoryFor(fin, kind, title(p))?.let { fin.categoryById[it]?.name }
@@ -123,7 +124,33 @@ object BankNoticeFlow {
         return BigDecimal(p.amount).multiply(from).divide(to, 0, RoundingMode.HALF_UP).toLong()
     }
 
+    /** Už zapsaný pohyb, ke kterému platba patří; propojí se, místo aby se zapsala podruhé. */
+    fun matchTx(c: AppContainer, fin: FinanceState, p: PendingNotice): Transaction? {
+        val accId = c.bankNotices.accountOf(p)
+        val cur = fin.accountById[accId]?.currency ?: return null
+        return BankNotices.matchTransaction(p.notice, p.bank, accId, cur, p.ts, fin.transactions)
+    }
+
+    /** „Lawson (v obchodě 2 500 ¥)“ */
+    private fun linkText(c: AppContainer, fin: FinanceState, t: Transaction): String {
+        val dc = c.settings.settings.value.decimalComma
+        val shop = cz.natsu.accountant.data.ForeignPay.of(t)?.let { "v obchodě " + Money.format(it.amount, it.currency, dc) }
+        return t.title + " (" + (shop ?: Money.format(t.amount, fin.accountById[t.accountId]?.currency ?: "CZK", dc)) + ")"
+    }
+
+    /** Zapíše k pohybu, co banka opravdu strhla; částka z obchodu zůstává v „Zaplaceno v cizí měně“. */
+    private suspend fun link(c: AppContainer, p: PendingNotice, t: Transaction, currency: String, source: String): Transaction {
+        val real = p.currency == currency && t.foreignEstimate
+        val fixed = if (!real) t.copy(source = source)
+            else t.copy(amount = p.amount, expression = Money.toInput(p.amount, currency, c.settings.settings.value.decimalComma), foreignEstimate = false, source = source)
+        c.finance.saveTransaction(fixed, cz.natsu.accountant.data.ForeignPay.rescale(c.finance.items(t.id), t.amount, fixed.amount))
+        withTimeoutOrNull(5_000) { c.finance.state.first { s -> s.transactions.any { it.id == t.id && it.source == source && it.amount == fixed.amount } } }
+        c.bankNotices.finish(p.id, t.alias, LinkedBefore(t.amount, t.expression, t.source, t.foreignEstimate, fixed.amount))
+        return fixed
+    }
+
     fun match(c: AppContainer, fin: FinanceState, p: PendingNotice): Occurrence? {
+        if (matchTx(c, fin, p) != null) return null
         val accId = c.bankNotices.accountOf(p)
         val cur = fin.accountById[accId]?.currency ?: return null
         val amount = amountIn(c, p, cur) ?: return null
@@ -150,7 +177,7 @@ object BankNoticeFlow {
         val tx = write(c, id, auto = false) ?: return null
         NotificationManagerCompat.from(c.context).cancel(id.hashCode())
         val cur = c.finance.state.value.accountById[tx.accountId]?.currency ?: p.currency
-        return (if (tx.plannedId != null) "Potvrzeno: " else "Zapsáno: ") + tx.title + " " +
+        return (if (c.bankNotices.getDone(id)?.linked != null) "Propojeno: " else if (tx.plannedId != null) "Potvrzeno: " else "Zapsáno: ") + tx.title + " " +
             Money.format(tx.amount, cur, c.settings.settings.value.decimalComma)
     }
 
@@ -162,6 +189,7 @@ object BankNoticeFlow {
         val fin = c.finance.state.first { it.loaded }
         val accId = c.bankNotices.accountOf(p)
         val acc = fin.accountById[accId] ?: return null
+        matchTx(c, fin, p)?.let { return link(c, p, it, acc.currency, NoticeSource.of(p.bank, auto)) }
         val amount = amountIn(c, p, acc.currency) ?: return null
         val dc = c.settings.settings.value.decimalComma
         // platba v cizí měně: v měně účtu je to zatím odhad podle ČNB
@@ -193,9 +221,17 @@ object BankNoticeFlow {
 
     /** Vrátí zápis: pohyb smaže a platba zase čeká na Přehledu. */
     suspend fun undo(c: AppContainer, id: String): String {
-        val alias = c.bankNotices.getDone(id)?.alias
+        val done = c.bankNotices.getDone(id)
+        val alias = done?.alias
         val fin = c.finance.state.first { it.loaded }
         val tx = fin.transactions.firstOrNull { it.alias == alias } ?: return "Pohyb už neexistuje"
+        done?.linked?.let { b ->
+            // nákup zůstane, jen se od platby odpojí (mezitím ručně změněnou částku nechat)
+            val old = if (tx.amount == b.linkedAmount) tx.copy(amount = b.amount, expression = b.expression, foreignEstimate = b.estimate, source = b.source) else tx.copy(source = b.source)
+            c.finance.saveTransaction(old, cz.natsu.accountant.data.ForeignPay.rescale(c.finance.items(tx.id), tx.amount, old.amount))
+            c.bankNotices.reopen(id)
+            return "Odpojeno: ${tx.title} zůstává, platba čeká na Přehledu"
+        }
         c.finance.deleteTransaction(tx)
         val plan = fin.plannedById[tx.plannedId]
         if (plan != null && tx.occurrenceDate != null) c.finance.deleteShareDebts(plan, tx.occurrenceDate!!)
@@ -226,21 +262,22 @@ object BankNoticeFlow {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val dc = container(ctx).settings.settings.value.decimalComma
         val time = java.time.Instant.ofEpochMilli(p.ts).atZone(ZoneId.systemDefault()).toLocalTime().toString().take(5)
+        val linked = what.startsWith("Propoj")
         val details = listOfNotNull(
-            "Zapsáno automaticky".takeIf { tx != null },
+            "Zapsáno automaticky".takeIf { tx != null && !linked },
             what, account?.let { "Účet: $it" }, listOf(p.bank, time).filter { it.isNotBlank() }.joinToString(" · "),
         ).joinToString("\n")
         val n = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("${if (p.income) "+" else "−"}${Money.format(p.amount, p.currency, dc)} · ${title(p)}")
-            .setContentText((if (tx != null) "Zapsáno automaticky · " else "") + what + (account?.let { " · $it" } ?: ""))
+            .setContentText((if (tx != null && !linked) "Zapsáno automaticky · " else "") + what + (account?.let { " · $it" } ?: ""))
             .setStyle(NotificationCompat.BigTextStyle().bigText(details))
             .setContentIntent(open)
             .setAutoCancel(true)
             // ať tam nestraší: po 30 minutách zmizí (návrh zůstává v aplikaci na Přehledu)
             .setTimeoutAfter(NOTICE_TIMEOUT_MS)
             .setSilent(tx != null)
-            .apply { if (tx == null) addAction(0, "Zapsat", action(ACTION_RECORD, 0)) }
+            .apply { if (tx == null) addAction(0, if (linked) "Propojit" else "Zapsat", action(ACTION_RECORD, 0)) }
             .addAction(0, "Upravit", edit)
             .apply { if (tx == null) addAction(0, "Zahodit", action(ACTION_DISMISS, 1)) else addAction(0, "Vrátit", action(ACTION_UNDO, 1)) }
             .build()

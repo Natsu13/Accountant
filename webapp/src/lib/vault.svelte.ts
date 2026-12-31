@@ -2,7 +2,7 @@
 // Pravidla synchronizace jako v aplikaci (SyncEngine): slučování po polích, smazání vs. úprava → novější vyhraje.
 import * as C from './crypto'
 import { Api, ApiError, key, type Change, type Tokens } from './api'
-import { CHILDREN, DELETED_TOGETHER_MS, deleteWins, mergeFields, parentsFirst, type Fields } from './merge'
+import { CHILDREN, DELETED_TOGETHER_MS, deleteWins, mergeFields, parentsFirst, SHOPPING_UID, type Fields } from './merge'
 import * as idb from './idb'
 
 export interface Rec {
@@ -252,6 +252,17 @@ export class Vault {
   private saveConflicts() {
     if (this.db) void idb.write(this.db, 'meta', [['conflicts', C.sealRecord(this.session.mk, this.session.vault, 'local', 'conflicts', C.utf8(JSON.stringify(this.conflictLog)))]])
   }
+  /** Rozdělaná práce jen v tomhle prohlížeči (třeba nákup); uložená šifrovaně jako ostatní offline data. */
+  async loadLocal(name: string): Promise<string | null> {
+    if (!this.db) return null
+    try {
+      const v = await idb.getOne(this.db, 'meta', 'draft:' + name)
+      return v ? C.fromUtf8(C.openRecord(this.session.mk, this.session.vault, 'local', 'draft:' + name, v)) : null
+    } catch { return null }
+  }
+  saveLocal(name: string, text: string) {
+    if (this.db) void idb.write(this.db, 'meta', [['draft:' + name, C.sealRecord(this.session.mk, this.session.vault, 'local', 'draft:' + name, C.utf8(text))]])
+  }
   clearConflicts() { this.conflictLog = []; this.conflicts = 0; this.saveConflicts() }
 
   private async persist() {
@@ -341,7 +352,7 @@ export class Vault {
       }
       return
     }
-    const m = mergeFields(local.base, local.fields, local.time, fields, time)
+    const m = mergeFields(local.base ?? (ch.uid === SHOPPING_UID ? {} : null), local.fields, local.time, fields, time)
     if (m.conflicts.length) {
       this.conflicts++
       const pick = (f: Fields) => JSON.stringify(Object.fromEntries(m.conflicts.map((c) => [c, f[c] ?? null])))

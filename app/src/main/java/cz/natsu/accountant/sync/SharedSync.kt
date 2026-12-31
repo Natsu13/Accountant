@@ -21,6 +21,7 @@ class SharedSync(
     private val bankNotices: cz.natsu.accountant.notify.BankNoticeStore? = null,
     /** Jiný název jen v testech (dvě „zařízení“ v jednom procesu). */
     prefsName: String = "sync_shared",
+    private val shopping: cz.natsu.accountant.data.ShoppingStore? = null,
 ) {
 
     companion object {
@@ -29,7 +30,11 @@ class SharedSync(
         const val ALIASES_UID = "00000000-0000-4000-8000-000000000002"
         /** Párování z notifikací: banky, pravidla účtů, slova. */
         const val BANK_NOTICES_UID = "00000000-0000-4000-8000-000000000003"
-        val UIDS = listOf(SETTINGS_UID, ALIASES_UID, BANK_NOTICES_UID)
+        /** Nákupní seznam: co věc, to pole (stejné uid má web ve finance.ts). */
+        const val SHOPPING_UID = "00000000-0000-4000-8000-000000000004"
+        val UIDS = listOf(SETTINGS_UID, ALIASES_UID, BANK_NOTICES_UID, SHOPPING_UID)
+        /** Záznamy s volnými klíči: chybějící pole znamená smazané. */
+        private val OPEN = setOf(ALIASES_UID, SHOPPING_UID)
 
         /** Klíče nastavení společné pro všechna zařízení (viz docs/sync-design.md). */
         val SHARED_KEYS = listOf(
@@ -76,12 +81,12 @@ class SharedSync(
         val b = base(uid) ?: return read(uid).values.any { it !is JsonNull }
         val local = read(uid)
         // pole z novější verze aplikace (v základu, ne lokálně) nejsou lokální změna
-        return local.any { (k, v) -> (b[k] ?: JsonNull) != v } || (uid == ALIASES_UID && b.keys.any { it !in local })
+        return local.any { (k, v) -> (b[k] ?: JsonNull) != v } || (uid in OPEN && b.any { (k, v) -> v !is JsonNull && k !in local })
     }
 
     /** Co odeslat: základ (zachová neznámá pole) + lokální hodnoty. */
     fun outgoing(uid: String): Map<String, JsonElement> =
-        if (uid == ALIASES_UID) read(uid) else (base(uid).orEmpty() + read(uid))
+        if (uid in OPEN) read(uid) else (base(uid).orEmpty() + read(uid))
 
     // ---------- čtení a zápis lokálních hodnot ----------
 
@@ -99,6 +104,7 @@ class SharedSync(
                 else v?.let(::JsonPrimitive) ?: JsonNull
             }
         }
+        SHOPPING_UID -> shopping?.data?.value?.listFields().orEmpty().mapValues { (_, v) -> JsonPrimitive(v) }
         BANK_NOTICES_UID -> bankNotices?.syncFields(uidOf).orEmpty().mapValues { (_, v) -> v?.let(::JsonPrimitive) ?: JsonNull }
         else -> context.getSharedPreferences(ALIAS_PREFS, Context.MODE_PRIVATE).getStringSet(ALIAS_KEY, emptySet())!!
             .mapNotNull { e -> e.split('\t', limit = 2).takeIf { it.size == 2 } }
@@ -117,6 +123,7 @@ class SharedSync(
                 }
                 SettingsRepository.fromMap(m)
             }
+            SHOPPING_UID -> shopping?.update { d -> d.withListFields(fields.entries.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content?.let { k to it } }.toMap()) }
             BANK_NOTICES_UID -> bankNotices?.applySync(
                 fields.mapValues { (_, v) -> (v as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content }, idOf)
             else -> context.getSharedPreferences(ALIAS_PREFS, Context.MODE_PRIVATE).edit()
@@ -131,7 +138,7 @@ class SharedSync(
     fun applyRemote(uid: String, seq: Long, remote: Map<String, JsonElement>, remoteTime: Long): Set<String> {
         if (uid !in UIDS || seq <= seq(uid)) return emptySet()
         val local = read(uid)
-        val merged = if (isDirty(uid)) Merge.fields(base(uid), local, localTime(uid), remote, remoteTime) else Merge.Result(remote, emptySet())
+        val merged = if (isDirty(uid)) Merge.fields(base(uid) ?: if (uid == SHOPPING_UID) emptyMap() else null, local, localTime(uid), remote, remoteTime) else Merge.Result(remote, emptySet())
         // základ uložit dřív než hodnoty: posluchač změn nastavení pak nepovažuje zápis za lokální změnu
         prefs.edit().putLong("$uid.seq", seq).putString("$uid.base", JsonObject(remote).toString()).commit()
         if (merged.fields != local) write(uid, merged.fields)
