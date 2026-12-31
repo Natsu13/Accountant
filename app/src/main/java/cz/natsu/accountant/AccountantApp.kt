@@ -24,6 +24,8 @@ import kotlinx.coroutines.FlowPreview
 @OptIn(FlowPreview::class)
 /** Klíč nastavení párování z notifikací v záloze. */
 const val BANK_NOTICES_KEY = "bankNotices"
+/** Klíč nákupního seznamu, známého zboží a limitu v záloze. */
+const val SHOPPING_KEY = "shopping"
 
 class AppContainer(val context: Context) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -38,13 +40,17 @@ class AppContainer(val context: Context) {
     /** Platby z oznámení Air Bank čekající na zapsání. */
     val bankNotices = cz.natsu.accountant.notify.BankNoticeStore(context)
 
-    /** Nastavení do zálohy: sdílená nastavení + párování z notifikací. */
+    /** Nákupní seznam, limit a ceny známého zboží. */
+    val shopping = cz.natsu.accountant.data.ShoppingStore(context)
+
+    /** Nastavení do zálohy: sdílená nastavení, párování z notifikací a nákupní seznam. */
     fun backupSettings(): Map<String, String> =
-        cz.natsu.accountant.settings.SettingsRepository.toMap(settings.settings.value) + (BANK_NOTICES_KEY to bankNotices.backupJson())
+        cz.natsu.accountant.settings.SettingsRepository.toMap(settings.settings.value) + mapOf(BANK_NOTICES_KEY to bankNotices.backupJson(), SHOPPING_KEY to shopping.backupJson())
 
     fun restoreSettings(m: Map<String, String>) {
-        settings.replaceAll(m - BANK_NOTICES_KEY)
+        settings.replaceAll(m - BANK_NOTICES_KEY - SHOPPING_KEY)
         m[BANK_NOTICES_KEY]?.let(bankNotices::restoreJson)
+        m[SHOPPING_KEY]?.let(shopping::restoreJson)
     }
     val syncAuth = cz.natsu.accountant.sync.SyncAuth(syncAccount)
     val syncPrefs = cz.natsu.accountant.sync.SyncPrefs(context)

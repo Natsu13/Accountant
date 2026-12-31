@@ -26,7 +26,14 @@ class Evaluator(
         }
         is Percent -> eval(n.expr).let { it.copy(amount = it.amount.dDiv64(HUNDRED)) }
         is Neg -> eval(n.expr).let { it.copy(amount = it.amount.dNeg()) }
-        is Bin -> binary(n.op, eval(n.l), eval(n.r))
+        is Bin -> {
+            val l = eval(n.l)
+            // „50 - 20 %“ jako na kalkulačce: procenta z toho, co je vlevo
+            if (ctx.relativePercent && n.r is Percent && (n.op == "+" || n.op == "-")) {
+                val part = l.amount.dTimes64(eval(n.r).amount)
+                l.copy(amount = if (n.op == "+") l.amount.dPlus(part) else l.amount.dMinus(part))
+            } else binary(n.op, l, eval(n.r))
+        }
         is Call -> {
             val args = n.args.map { eval(it) }
             try {

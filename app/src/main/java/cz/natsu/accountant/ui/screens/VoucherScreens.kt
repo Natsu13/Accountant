@@ -43,7 +43,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
 @Composable
-private fun rememberVouchers(): List<Voucher>? {
+internal fun rememberVouchers(): List<Voucher>? {
     val dao = LocalContainer.current.db.evidence()
     val l = remember { dao.observeVouchers() }.collectAsStateWithLifecycle(null).value
     val t = today()

@@ -35,12 +35,12 @@ class SharedSync(
         val SHARED_KEYS = listOf(
             "defaultCurrency", "decimalMode", "budgetStartDay", "accountGroup", "accountSort", "autoRates", "ratesPer100",
             "totalGreen", "totalRed", "thresholdsSet", "optimistic", "reminderDays", "calendarAccounts", "appIcon",
-            "closedMonths", "dismissedAlerts", "dailyAccounts", "dailyReserve",
+            "closedMonths", "dismissedAlerts", "dailyAccounts", "dailyReserve", "vatRates",
         )
         /** Výběry účtů: v telefonu ids, mezi zařízeními uid. */
         private val ACCOUNT_KEYS = setOf("calendarAccounts", "dailyAccounts")
         /** Klíče přidané později – viz init. */
-        private val ADOPTED = listOf("closedMonths", "dismissedAlerts", "dailyAccounts", "dailyReserve")
+        private val ADOPTED = listOf("closedMonths", "dismissedAlerts", "dailyAccounts", "dailyReserve", "vatRates")
         private const val ALIAS_PREFS = "item_aliases"
         private const val ALIAS_KEY = "aliases"
     }

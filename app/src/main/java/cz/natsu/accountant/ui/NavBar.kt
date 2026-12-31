@@ -66,6 +66,7 @@ import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Percent
+import androidx.compose.material.icons.filled.ShoppingBasket
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Sync
@@ -142,6 +143,7 @@ enum class NavSection(
     DAILY("daily", "Kolik můžu dnes utratit", "Dnes", Icons.Default.Today, Routes.DAILY, "Plánování"),
     LOANS("loans", "Půjčky a hypotéka", "Půjčky", Icons.Default.House, Routes.LOANS, "Plánování"),
     METERS("meters", "Energie a zálohy", "Energie", Icons.Default.Bolt, Routes.METERS, "Přehledy"),
+    SHOPPING("shopping", "Nákupní kalkulačka", "Nákup", Icons.Default.ShoppingBasket, Routes.SHOPPING, "Nástroje"),
     VOUCHERS("vouchers", "Poukazy a karty", "Poukazy", Icons.Default.CardGiftcard, Routes.VOUCHERS, "Nástroje"),
     WARRANTIES("warranties", "Záruky", "Záruky", Icons.Default.VerifiedUser, Routes.WARRANTIES, "Přehledy"),
     SEARCH("search", "Hledat", "Hledat", Icons.Default.Search, Routes.SEARCH, "Nástroje"),

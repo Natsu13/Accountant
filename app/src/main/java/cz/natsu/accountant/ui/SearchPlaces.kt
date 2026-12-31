@@ -56,6 +56,7 @@ object SearchPlaces {
         NavSection.DAILY to "denní limit výplata rezerva útrata",
         NavSection.LOANS to "úvěr úrok splátka fixace dluh banka",
         NavSection.METERS to "elektřina plyn voda odečet měřič přeplatek nedoplatek",
+        NavSection.SHOPPING to "obchod košík dph účtenka rozdělit seznam",
         NavSection.VOUCHERS to "dárkové karty věrnostní čárový kód slevy",
         NavSection.WARRANTIES to "reklamace doklady účtenky",
         NavSection.NOTES to "výpočty kalkulačka",
@@ -80,6 +81,7 @@ object SearchPlaces {
         add(setting("Desetinný oddělovač", Icons.Default.Pin, "decimal", "čárka tečka čísla"))
         add(setting("Upozornění na plány", Icons.Default.NotificationsActive, "notifications", "notifikace oznámení připomenutí dní předem"))
         add(setting("Začátek rozpočtového měsíce", Icons.Default.Savings, "budget", "výplata den rozpočty"))
+        add(SearchPlace("Sazby DPH", Icons.Default.Percent, Routes.VAT, "daň procenta země obchod", true))
         add(setting("Widget na ploše", Icons.Default.Widgets, "widget", "účty"))
         add(setting("Rychlé zadání (dlaždice)", Icons.Default.Bolt, "quicktile", "rychlé nastavení lišta výdaj"))
         add(setting("Zamykat aplikaci", Icons.Default.Lock, "lock", "zámek otisk pin zabezpečení"))

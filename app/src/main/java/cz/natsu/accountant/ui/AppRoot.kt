@@ -101,6 +101,9 @@ object Routes {
     const val LOANS = "loans"
     const val METERS = "meters"
     const val VOUCHERS = "vouchers"
+    /** Živá nákupní kalkulačka. */
+    const val SHOPPING = "shopping"
+    const val VAT = "vat"
     fun loanEdit(id: Long = 0) = "loan/edit/$id"
     fun meterEdit(id: Long = 0) = "meter/edit/$id"
     fun voucherEdit(id: Long = 0) = "voucher/edit/$id"
@@ -163,7 +166,8 @@ fun AppRoot(openRoute: String? = null, onRouteOpened: () -> Unit = {}) {
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     // Lišta je na každé sekci (i té otevřené z „Více“), ne na detailech a formulářích
-    val section = NavSection.forRoute(route)
+    // a ne na nákupní kalkulačce, ta má dole vlastní klávesnici
+    val section = NavSection.forRoute(route).takeIf { it != NavSection.SHOPPING }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -273,6 +277,8 @@ fun AppRoot(openRoute: String? = null, onRouteOpened: () -> Unit = {}) {
             composable("loan/edit/{id}", listOf(navArgument("id") { type = NavType.LongType })) { cz.natsu.accountant.ui.screens.LoanEditScreen(nav, it.arguments!!.getLong("id")) }
             composable(Routes.METERS) { cz.natsu.accountant.ui.screens.MetersScreen(nav) }
             composable("meter/edit/{id}", listOf(navArgument("id") { type = NavType.LongType })) { cz.natsu.accountant.ui.screens.MeterEditScreen(nav, it.arguments!!.getLong("id")) }
+            composable(Routes.SHOPPING) { cz.natsu.accountant.ui.screens.ShoppingScreen(nav) }
+            composable(Routes.VAT) { cz.natsu.accountant.ui.screens.VatScreen(nav) }
             composable(Routes.VOUCHERS) { cz.natsu.accountant.ui.screens.VouchersScreen(nav) }
             composable("voucher/edit/{id}", listOf(navArgument("id") { type = NavType.LongType })) { cz.natsu.accountant.ui.screens.VoucherEditScreen(nav, it.arguments!!.getLong("id")) }
             composable(Routes.UNUSUAL) { cz.natsu.accountant.ui.screens.UnusualScreen(nav) }
@@ -376,7 +382,7 @@ fun AppRoot(openRoute: String? = null, onRouteOpened: () -> Unit = {}) {
             }
         }
         }
-        if (calcOn) FloatingCalculator()
+        if (calcOn && route != Routes.SHOPPING) FloatingCalculator()
         }
     }
 }

@@ -35,5 +35,7 @@ data class CalcContext(
     val date: LocalDate? = null,
     /** Návrh podobných ID k neznámému (do chybové hlášky). */
     val refHint: (String) -> String? = { null },
+    /** „50 - 20 %“ = 40 (sleva z částky vlevo); jinak je 20 % prostě 0,2. */
+    val relativePercent: Boolean = false,
     val refs: (String) -> Value? = { null },
 )

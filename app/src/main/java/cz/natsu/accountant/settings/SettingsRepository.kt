@@ -66,6 +66,8 @@ data class AppSettings(
     /** „Kolik můžu dnes utratit“: účty (AccountScope) a rezerva v nejmenší jednotce výchozí měny. */
     val dailyAccounts: String = "overview",
     val dailyReserve: Long = 0,
+    /** Upravené sazby DPH (VatEdits), prázdné = výchozí. */
+    val vatRates: String = "",
 ) {
     val quick: QuickActions get() = QuickActions.parse(quickActions)
 
@@ -123,6 +125,7 @@ class SettingsRepository(context: Context, prefsName: String = "settings") {
             if (s.closeChecked.isNotBlank()) put("closeChecked", s.closeChecked)
             if (s.dailyAccounts != "overview") put("dailyAccounts", s.dailyAccounts)
             if (s.dailyReserve != 0L) put("dailyReserve", s.dailyReserve.toString())
+            if (s.vatRates.isNotBlank()) put("vatRates", s.vatRates)
             if (s.dismissedAlerts.isNotBlank()) put("dismissedAlerts", s.dismissedAlerts)
         }
 
@@ -157,6 +160,7 @@ class SettingsRepository(context: Context, prefsName: String = "settings") {
                 closeChecked = m["closeChecked"] ?: d.closeChecked,
                 dismissedAlerts = m["dismissedAlerts"] ?: d.dismissedAlerts,
                 dailyAccounts = m["dailyAccounts"] ?: d.dailyAccounts, dailyReserve = m["dailyReserve"]?.toLongOrNull() ?: 0,
+                vatRates = m["vatRates"] ?: d.vatRates,
             )
         }
     }

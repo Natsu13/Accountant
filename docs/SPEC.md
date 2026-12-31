@@ -189,6 +189,10 @@ Jeden mechanismus pro platby i příjmy, liší se znaménkem. Každý plánovan
 - **Kolik můžu dnes utratit** (24. 12. 2026): `DailyLimit` – (zůstatky − plánované výdaje do výplaty − rezerva + co dnes padlo mimo plány) / dny do výplaty, minus dnešek.
   Výplata = nejbližší plánovaný příjem do 62 dní, který má aspoň polovinu největšího; bez něj konec měsíce. Příjmy se nepočítají, účty spořicích cílů se vynechají
   (kromě ručně vybraných). Nastavení `dailyAccounts`, `dailyReserve` se synchronizují. Dlaždice `DAILY`, widget `DailyWidget`.
+- **Nákupní kalkulačka** (31. 12. 2026, jen telefon): `Shopping`, `ShoppingCart`, `ShoppingData`. Pořadí: cena × množství (kusy, nebo g/ml podle ceny za kg, 100 g či litr)
+  → sleva na položku → sleva na nákup (rozpočte se poměrně) → DPH a podíly (nejdřív přesné částky a procenta, zbytek podle dílů) → poukazy. Poukaz je v pohybu
+  záporný řádek a odečte se z `Voucher.remaining`. Seznam, limit a poslední ceny zboží drží `ShoppingStore` (jen v zařízení a v záloze pod klíčem `shopping`).
+- **Sazby DPH**: výchozí `VatCountries`, úpravy `VatEdits` v nastavení `vatRates` (synchronizuje se). Načtení z github.com/ibericode/vat-rates (MIT) jen na klepnutí, rozdíly se před použitím ukážou.
 - **Půjčky, energie, poukazy** (24. 12. 2026, DB 41): tabulky `loans` + `loan_events`, `meters` + `meter_readings`, `vouchers` (`EvidenceDao`), výpočty `Loans`, `Meters`, `Vouchers`, `Barcodes`.
   Půjčka: anuita se splátkou v den v měsíci, úrok za měsíc (1/12 roční sazby), události = mimořádná splátka, nová sazba, nová splátka; zbytek se vždy dopočítá. Do majetku přes `NetWorth`.
   Měřič: období rok od `periodStart`, odhad rovnoměrně, nebo podle loňska, když jsou odečty; pokles stavu = nový měřič. Poukaz: hodnota nepovinná, upozornění 14 a 3 dny předem.

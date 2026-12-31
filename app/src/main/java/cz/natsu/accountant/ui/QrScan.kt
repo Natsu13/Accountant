@@ -159,13 +159,15 @@ fun CardCodeButton(onCode: (String, String) -> Unit) {
     val cameraUri = remember { FileProvider.getUriForFile(context, context.packageName + ".files", store.cameraFile()) }
     val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) handle(cameraUri) }
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let { handle(it) } }
+    // i v úzkém dialogu se musí vejít celý popisek
+    val tight = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button({ takePicture.launch(cameraUri) }, Modifier.weight(1f), enabled = !busy) {
-                Icon(Icons.Default.PhotoCamera, null); Spacer(Modifier.width(8.dp)); Text("Vyfotit kód", maxLines = 1)
+            Button({ takePicture.launch(cameraUri) }, Modifier.weight(1f), enabled = !busy, contentPadding = tight) {
+                Icon(Icons.Default.PhotoCamera, null); Spacer(Modifier.width(8.dp)); Text("Vyfotit", maxLines = 1)
             }
-            OutlinedButton({ pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, Modifier.weight(1f), enabled = !busy) {
-                Icon(Icons.Default.PhotoLibrary, null); Spacer(Modifier.width(8.dp)); Text("Z obrázku", maxLines = 1)
+            OutlinedButton({ pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, Modifier.weight(1f), enabled = !busy, contentPadding = tight) {
+                Icon(Icons.Default.PhotoLibrary, null); Spacer(Modifier.width(8.dp)); Text("Obrázek", maxLines = 1)
             }
         }
         message?.let { Text(it, color = androidx.compose.material3.MaterialTheme.colorScheme.error) }

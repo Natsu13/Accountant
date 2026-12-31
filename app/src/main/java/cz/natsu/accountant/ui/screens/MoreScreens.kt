@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Luggage
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Percent
+import androidx.compose.material.icons.filled.ShoppingBasket
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Assessment
@@ -155,6 +156,7 @@ fun MoreScreen(nav: NavController) {
             MoreItem("Záruky", "Do kdy platí záruka na věci z účtenek", Icons.Default.VerifiedUser) { nav.navigate(Routes.WARRANTIES) }
 
             SectionTitle("Nástroje")
+            MoreItem("Nákupní kalkulačka", "Sčítej nákup v obchodě: DPH, měny, dělení mezi lidi a kolik zbude na účtu", Icons.Default.ShoppingBasket) { nav.navigate(Routes.SHOPPING) }
             MoreItem("Poukazy a karty", "Dárkové poukazy a věrnostní karty s kódem pro pokladnu", Icons.Default.CardGiftcard) { nav.navigate(Routes.VOUCHERS) }
             MoreItem("Poznámky", "Poznámky s výpočty, proměnnými a převody měn", Icons.Default.Calculate) {
                 nav.navigate(Routes.NOTES)
@@ -384,6 +386,11 @@ fun SettingsScreen(nav: NavController, focus: String = "") {
             )
             Text("Např. 15, když ti 15. chodí výplata: rozpočet pak běží od 15. do 14. dalšího měsíce.",
                 style = MaterialTheme.typography.bodySmall)
+            Text("DPH", Modifier.fillMaxWidth().searchTarget("vat", focus), style = MaterialTheme.typography.titleSmall)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Sazby zemí pro nákupní kalkulačku. Jdou upravit i načíst z internetu.", Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.bodySmall)
+                ActionButton(Icons.Default.Percent, "Sazby DPH", primary = false) { nav.navigate(Routes.VAT) }
+            }
             Text("Widget na ploše", Modifier.fillMaxWidth().searchTarget("widget", focus), style = MaterialTheme.typography.titleSmall)
             cz.natsu.accountant.ui.AccountScopePicker(
                 cz.natsu.accountant.ui.AccountScope.decode(s.widgetAccounts),
