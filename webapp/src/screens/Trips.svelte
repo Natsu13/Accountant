@@ -68,6 +68,7 @@
   // ---------- editor ----------
   let local = $state(''), rate = $state('')
   let name = $state(''), tag = $state(''), tagTouched = $state(false), budget = $state(''), currency = $state('CZK'), hasDates = $state(true)
+  let extra = $state<{ amount: string; currency: string; label: string }[]>([])
   let start = $state(''), end = $state(''), autoTag = $state(true), color = $state(PALETTE[0]), note = $state(''), archived = $state(false)
   let error = $state<string | null>(null), confirmDelete = $state(false)
   let existing = $derived(sel && sel !== 'novy' ? trips.get(sel) : undefined)
@@ -79,12 +80,28 @@
       budget = f?.budget != null ? toInput(Number(f.budget), currency, comma) : ''
       local = f?.localCurrency && f.localCurrency !== currency ? String(f.localCurrency) : ''
       rate = local ? fin.model.tripRateInput(f?.localRate != null ? String(f.localRate) : null, local, comma) : ''
+      extra = parseMoney(f?.budgetExtra).map((x) => ({ amount: toInput(x.amount, x.currency, comma), currency: x.currency, label: x.label ?? '' }))
       hasDates = !f || f.startDay != null
       start = isoDay(f?.startDay != null ? fromEpochDay(Number(f.startDay)) : today())
       end = isoDay(f?.endDay != null ? fromEpochDay(Number(f.endDay)) : plusDays(today(), 6))
       autoTag = f ? !!Number(f.autoTag ?? 0) : true; color = f?.color != null ? Number(f.color) : PALETTE[(trips.size + 5) % PALETTE.length]
       note = String(f?.note ?? ''); archived = !!Number(f?.archived ?? 0); error = null; confirmDelete = false
     })
+  })
+  // ---------- další peníze k rozpočtu ----------
+  interface Money { amount: number; currency: string; label?: string }
+  function parseMoney(v: unknown): Money[] { try { const l = JSON.parse(String(v ?? '') || '[]'); return Array.isArray(l) ? l.filter((x) => x?.amount > 0 && x.currency) : [] } catch { return [] } }
+  let currencies = $derived([...new Set([...ALL_CURRENCIES, currency])])
+  /** null = neplatná částka; prázdné řádky se přeskočí. */
+  let money = $derived(extra.filter((x) => x.amount.trim()).map((x): Money | null => {
+    const m = app.ctx ? evaluateAmount(x.amount, x.currency, app.ctx).minor : null
+    return m != null && m > 0 ? { amount: m, currency: x.currency, label: x.label.trim() } : null
+  }))
+  let total = $derived.by(() => {
+    if (!extra.length || !app.ctx) return null
+    const b = budget.trim() ? evaluateAmount(budget, currency, app.ctx).minor : null
+    const all = [...(b != null && b > 0 ? [{ amount: b, currency, label: '' }] : []), ...money.filter((x) => !!x)]
+    return fin.model.tripBudgetTotal(JSON.stringify(all), currency, local || null, local ? fin.model.parseTripRate(rate, local) ?? null : null, (c) => app.rates(c)?.toPlain() ?? null, comma)
   })
   function save() {
     const b = budget.trim() ? evaluateAmount(budget, currency, app.ctx!).minor : null
@@ -93,13 +110,14 @@
     error = !name.trim() ? 'Vyplň název' : !cleaned ? 'Vyplň štítek'
       : [...trips].some(([u, f]) => u !== sel && String(f.tag).toLowerCase() === cleaned.toLowerCase()) ? 'Tenhle štítek už má jiný výlet'
       : budget.trim() && !(b != null && b > 0) ? 'Rozpočet není platná částka'
+      : money.some((x) => !x) ? 'Další peníze nejsou platná částka'
       : local && rate.trim() && !own ? 'Vlastní kurz není platné číslo'
       : hasDates && (!from || !to) ? 'Neplatné datum' : hasDates && toEpochDay(to!) < toEpochDay(from!) ? 'Konec je dřív než začátek' : null
     if (error) return
     const id = existing ? sel : null
     const uid = put('trips', id, { ...fieldsOf('trips', id), name: name.trim(), tag: cleaned, budget: b, currency,
       startDay: hasDates ? toEpochDay(from!) : null, endDay: hasDates ? toEpochDay(to!) : null, autoTag: hasDates && autoTag ? 1 : 0,
-      color: color | 0, note: note.trim(), archived: archived ? 1 : 0, localCurrency: local || null, localRate: own, createdAt: existing?.createdAt ?? Date.now() })
+      color: color | 0, note: note.trim(), archived: archived ? 1 : 0, localCurrency: local || null, localRate: own, budgetExtra: money.length ? JSON.stringify(money) : null, createdAt: existing?.createdAt ?? Date.now() })
     go('/vylety/' + uid)
   }
 </script>
@@ -111,15 +129,17 @@
   </button>
 {/snippet}
 
-{#snippet summary(p: TripRow, f: Record<string, unknown>)}
+{#snippet summary(p: TripRow, f: Record<string, unknown>, detail = false)}
   {@const over = p.left.bad}
   {@const head = [p.left.title, p.left.main, p.left.local].filter(Boolean).join(' ')}
   {#if p.dates}<div class="small muted">{p.dates}</div>{/if}
   {#if p.remaining != null}
     <div class="bar"><div style:width="{Math.max(0, Math.min(100, p.ratio * 100))}%" style:background={over ? 'var(--error)' : css(Number(f.color))}></div></div>
     <div class="row" class:err={over}><b class="grow">{head}</b><span>{Math.trunc(p.ratio * 100)} %</span></div>
-    {#each p.left.lines as l}<div class="small muted">{l}</div>{/each}
+    {#each p.left.lines.filter((l) => !detail || !p.purses.length || !l.startsWith('Po měnách')) as l}<div class="small muted">{l}</div>{/each}
+    {#if detail}{#each p.purses as x}<div class:err={x.bad}>{x.text}</div>{/each}{/if}
   {:else}<b>{head}</b>{#each p.left.lines as l}<div class="small muted">{l}</div>{/each}{/if}
+  {#if p.missingBudget}<div class="small err">Do rozpočtu se nezapočítalo, chybí kurz: {p.missingBudget}. Stáhni kurzy měn.</div>{/if}
   {#if p.missing}<div class="small err">Bez kurzu se nezapočítalo pohybů: {p.missing}. Stáhni kurzy měn.</div>{/if}
 {/snippet}
 
@@ -144,8 +164,19 @@
         <button class="icon-btn" aria-label="Zavřít" onclick={() => go(existing ? '/vylety/' + sel : '/vylety')}><Icon name="close" /></button></div>
       <label class="field"><span>Název (např. Chorvatsko 2027)</span><input class="input" bind:value={name} oninput={() => { if (!tagTouched) tag = fin.model.cleanTag(name) }} /></label>
       <label class="field"><span>Štítek</span><input class="input" bind:value={tag} oninput={() => (tagTouched = true)} /><span class="hint">Do výletu se počítají pohyby s tímhle štítkem.</span></label>
-      <AmountField bind:value={budget} {currency} label="Rozpočet (nepovinný)" hint="" />
-      <Pick label="Měna" value={currency} onchange={(v) => { if (v !== currency) rate = ''; currency = v; if (local === v) local = '' }} options={[...new Set([...ALL_CURRENCIES, currency])].map((c) => ({ value: c, label: c }))} />
+      <AmountField bind:value={budget} {currency} label="Rozpočet (nepovinný)" hint="" {currencies} oncurrency={(v) => { if (v !== currency) rate = ''; currency = v; if (local === v) local = '' }} />
+      {#each extra as x, i}
+        <div class="more">
+          <AmountField bind:value={x.amount} currency={x.currency} label="Další peníze" hint="" {currencies} oncurrency={(v) => (x.currency = v)} />
+          <div class="row end"><label class="field grow min"><span>Kde jsou</span><input class="input" maxlength="40" placeholder="Třeba hotovost" bind:value={x.label} /></label>
+            <button class="icon-btn" title="Odebrat" aria-label="Odebrat další peníze" onclick={() => extra.splice(i, 1)}><Icon name="close" /></button></div>
+        </div>
+      {/each}
+      <div><button class="btn" onclick={() => extra.push({ amount: '', currency: local || currency, label: '' })}><Icon name="add" />Přidat další peníze</button></div>
+      {#if total}
+        <b>Celkem {total[0]}{total[1] ? ` (chybí kurz ${total[1]})` : ''}</b>
+        <span class="small muted">Uvidíš, kolik zbývá v každé měně. Platby se poznají podle měny účtu. Směně mezi měnami dej štítek výletu, peníze se pak přesunou.</span>
+      {/if}
       <Pick label="Měna v cílové zemi" value={local} onchange={(v) => { if (v !== local) rate = ''; local = v }}
         options={[{ value: '', label: 'Stejná jako rozpočet' }, ...[...new Set([...ALL_CURRENCIES, ...(local ? [local] : [])])].filter((c) => c !== currency).map((c) => ({ value: c, label: c }))]} />
       {#if local}
@@ -181,7 +212,7 @@
       <div class="row"><h2 class="grow ell">{f.name}</h2>
         <button class="btn" onclick={() => go(`/vylety/${sel}/upravit`)}><Icon name="edit" />Upravit</button>
         <button class="icon-btn" aria-label="Zavřít" onclick={() => go('/vylety')}><Icon name="close" /></button></div>
-      {@render summary(cur, f)}
+      {@render summary(cur, f, true)}
           <PayTotal uids={fin.txs.filter((t) => t.kind !== 'ADJUSTMENT' && hasTag(t.tags, String(f.tag))).map((t) => t.uid)} currency={String(f.currency)} />
       <div class="small muted">Štítek: {f.tag}</div>
       {#if f.note}<p>{f.note}</p>{/if}
@@ -238,6 +269,8 @@
   .tcard { padding: 12px; gap: 4px; text-align: left; font: inherit; color: inherit; cursor: pointer; }
   .tcard.sel { outline: 2px solid var(--primary); }
   .off { opacity: .7; }
+  .more { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: end; padding-left: 10px; border-left: 3px solid var(--outline); } .end { align-items: flex-end; }
+  @media (max-width: 560px) { .more { grid-template-columns: minmax(0, 1fr); } }
   .min { min-width: 0; } .c { display: flex; flex-direction: column; min-width: 0; } .right { align-items: flex-end; flex: none; } .sub { padding-left: 30px; }
   .bar { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; margin: 4px 0; }
   .bar div { height: 100%; }

@@ -117,4 +117,40 @@ class TripsTest {
         assertEquals("Chorvatsko 2027", Trips.cleanTag(" #Chorvatsko, 2027 "))
         assertEquals("", Trips.cleanTag(" , "))
     }
+
+    @Test fun budgetFromMoreCurrencies() {
+        val extra = listOf(TripMoney(500_000, "CZK", "Hotovost"))
+        val t = trip.copy(budgetExtra = TripMoney.text(extra))
+        assertEquals(extra, TripMoney.parse(t.budgetExtra))
+        val p = Trips.progress(t, fin, rates, today)
+        // 100 € + 5 000 Kč = 300 €, utraceno 50 €
+        assertEquals(30_000L, p.budget)
+        assertEquals(25_000L, p.remaining)
+        assertEquals(25_000L / 6, p.perDay)
+        // z eur 40 €, z korun 250 − 50 + 50 Kč
+        assertEquals(listOf(TripPurse("EUR", "", 10_000, 4_000), TripPurse("CZK", "Hotovost", 500_000, 25_000)), p.purses)
+        val x = TripTiles(p, rates, true, today)
+        assertEquals("Hotovost: zbývá 4 750,00 Kč z 5 000,00 Kč", s(x.purses()[1].first))
+        assertEquals("Po měnách: 60,00 € + 4 750,00 Kč", s(x.left().lines[1]))
+    }
+
+    @Test fun exchangeMovesMoneyBetweenPurses() {
+        val swap = Transaction(id = 20, alias = "s", kind = TxKind.TRANSFER, accountId = 1, toAccountId = 2, amount = 250_000, toAmount = 9_800,
+            timestamp = ts(today), title = "Směna", tags = "Chorvatsko 2027")
+        val t = trip.copy(budgetExtra = TripMoney.text(listOf(TripMoney(500_000, "CZK"))))
+        val p = Trips.progress(t, fin.copy(transactions = fin.transactions + swap), rates, today)
+        assertEquals(listOf(19_800L to 4_000L, 250_000L to 25_000L), p.purses.map { it.budget to it.spent })
+        assertEquals(30_000L, p.budget)
+    }
+
+    @Test fun budgetEdgeCases() {
+        // bez kurzu se část nezapočítá a ohlásí
+        val p = Trips.progress(trip.copy(budgetExtra = TripMoney.text(listOf(TripMoney(1_000, "HRK")))), fin, rates, today)
+        assertEquals(10_000L to listOf("HRK"), p.budget to p.missingBudget)
+        // jen další peníze, bez hlavní částky
+        assertEquals(20_000L, Trips.progress(trip.copy(budget = null, budgetExtra = TripMoney.text(listOf(TripMoney(500_000, "CZK")))), fin, rates, today).budget)
+        assertEquals(null, Trips.progress(trip.copy(budget = null, budgetExtra = "nesmysl"), fin, rates, today).budget)
+        assertEquals(emptyList(), Trips.progress(trip, fin, rates, today).purses)
+        assertEquals(null, TripMoney.text(emptyList()))
+    }
 }

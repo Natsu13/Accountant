@@ -170,6 +170,10 @@ Jeden mechanismus pro platby i příjmy, liší se znaménkem. Každý plánovan
   platí pro převod mezi oběma měnami, ostatní měny jdou podle ČNB. Texty i čísla dlaždic počítá sdílený `TripTiles` (telefon `TripTile.kt`, web `TripTile.svelte`). Typy `TRIP_*`,
   nastavení `tripId` (bez něj první výlet v pořadí) a `currency` u kurzu. Denní částka = zbytek na začátku dneška / zbývající dny. „Vytvořit přehled“ u výletu založí záložku s dlaždicemi
   (`TripTiles.board`). Verze 1.21 a starší neznámý typ dlaždice neotevře: nejdřív aktualizovat všechny telefony, pak dlaždice přidávat.
+- **Rozpočet výletu z více měn** (31. 12. 2026, DB 44): `Trip.budgetExtra` = JSON pole `TripMoney` (částka, měna, popisek), `budget` zůstává hlavní část. `TripProgress.budget` je součet v měně výletu, `purses` zbytek po měnách
+  (platby podle měny účtu, směna = převod se štítkem výletu). Verze 1.31 a starší vidí jen hlavní část.
+- **Widget výletu na plochu** (31. 12. 2026, `TripWidget`): hlavička v barvě výletu (zbývá, pruh, utraceno), pod ní dnešek a částka na den, zbytek po měnách, graf dnů s limitem
+  a poslední výdaje – oddíly podle výšky. Sám ukazuje probíhající výlet, › přepne další (stav Glance), + otevře výdaj se štítkem výletu (`Routes.txEdit(trip = )`).
 - **Dluhy výletu a vyúčtování** (23. 12. 2026): `TripDebts.kt`, bez změny databáze. K výletu patří dluhy s jeho štítkem, dluhy z rozdělených účtenek
   označených pohybů (`source` = `items:<alias>`), splátky k nim přiřazené a nepřiřazené splátky se štítkem. Dluh označený jako zaplacený se bere jako vrácený.
   Rozpočet počítá celý výdaj, pod ním je „Z toho ti vrátí X, tvoje útrata Y“. Vyúčtování (`TripSettlement`) obsahuje jen dluhy jednoho člověka

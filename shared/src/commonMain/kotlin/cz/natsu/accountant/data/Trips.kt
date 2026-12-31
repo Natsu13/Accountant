@@ -10,6 +10,8 @@ import cz.natsu.accountant.money.Money
 import cz.natsu.accountant.num.*
 import cz.natsu.accountant.time.*
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 /**
  * Výlet nebo projekt: pohyby se štítkem [tag] a rozpočet na ně. [budget] v nejmenší jednotce [currency], null = bez rozpočtu;
@@ -35,9 +37,30 @@ data class Trip(
     /** Vlastní kurz (směnárna): kolik [currency] stojí 1 [localCurrency], desetinné číslo s tečkou; null = podle ČNB. */
     val localRate: String? = null,
     val createdAt: Long = nowMillis(),
+    /** Další peníze k rozpočtu, i v jiných měnách: JSON pole [TripMoney]; null = jen [budget]. */
+    val budgetExtra: String? = null,
 ) {
+    /** Všechny části rozpočtu, hlavní první; prázdné = bez rozpočtu. */
+    fun money(): List<TripMoney> = listOfNotNull(budget?.let { TripMoney(it, currency) }) + TripMoney.parse(budgetExtra)
+
     /** Druhá měna, jen když se liší od měny rozpočtu. */
     val local: String? get() = localCurrency?.takeIf { it.isNotBlank() && it != currency }
+}
+
+/** Část rozpočtu: [amount] v nejmenší jednotce [currency], [label] třeba „Hotovost“. */
+@Serializable
+data class TripMoney(val amount: Long, val currency: String, val label: String = "") {
+    companion object {
+        private val JSON = Json { ignoreUnknownKeys = true }
+        fun parse(s: String?): List<TripMoney> = if (s.isNullOrBlank()) emptyList() else
+            runCatching { JSON.decodeFromString<List<TripMoney>>(s) }.getOrDefault(emptyList()).filter { it.amount > 0 && it.currency.isNotBlank() }
+        fun text(l: List<TripMoney>): String? = l.takeIf { it.isNotEmpty() }?.let { JSON.encodeToString(it) }
+    }
+}
+
+/** Kolik zbývá v jedné měně rozpočtu. [budget] = připravené peníze včetně směn se štítkem výletu. */
+data class TripPurse(val currency: String, val label: String, val budget: Long, val spent: Long) {
+    val remaining get() = budget - spent
 }
 
 enum class TripState { NO_DATES, BEFORE, ACTIVE, DONE }
@@ -71,10 +94,18 @@ data class TripProgress(
     val days: List<Pair<Long, Long>>,
     /** Denní limit pro graf: rozpočet bez útraty mimo termín rozdělený na všechny dny. */
     val dayLimit: Long?,
+    /** Celý rozpočet v měně výletu; null = bez rozpočtu. */
+    val budget: Long? = trip.budget,
+    /** Zbytek po měnách, jen když má rozpočet víc částí. */
+    val purses: List<TripPurse> = emptyList(),
+    /** Utraceno v měnách, které v rozpočtu nejsou. */
+    val otherSpent: Long = 0,
+    /** Měny rozpočtu, ke kterým chybí kurz (v [budget] nejsou). */
+    val missingBudget: List<String> = emptyList(),
 ) {
     /** Záporné = přečerpáno. */
-    val remaining: Long? get() = trip.budget?.let { it - spent }
-    val ratio: Double get() = trip.budget?.takeIf { it > 0 }?.let { spent.toDouble() / it } ?: 0.0
+    val remaining: Long? get() = budget?.let { it - spent }
+    val ratio: Double get() = budget?.takeIf { it > 0 }?.let { spent.toDouble() / it } ?: 0.0
 }
 
 object Trips {
@@ -109,21 +140,47 @@ object Trips {
             else -> null
         }
         val todaySpent = byDay[day] ?: 0
+        val money = t.money()
+        val missingBudget = mutableListOf<String>()
+        val budget = if (money.isEmpty()) null else money.sumOf { x -> toTrip(t, x.amount, x.currency, rates) ?: 0L.also { missingBudget += x.currency } }
+        val purses = if (money.size > 1) purses(t, money, tagged, fin) else emptyList()
+        val own = purses.mapTo(HashSet()) { it.currency }
+        val other = if (purses.isEmpty()) 0 else tagged.filter { fin.currencyOf(it) !in own }
+            .sumOf { (toTrip(t, it.amount, fin.currencyOf(it), rates) ?: 0) * if (it.kind == TxKind.INCOME) -1 else 1 }
         val shown = if (s == null || e == null) day - 13..day else s..minOf(e, day)
         val outside = if (s == null || e == null) 0 else byDay.entries.filter { it.key !in s..e }.sumOf { it.value }
         return TripProgress(
             t, spent, state, left,
-            if (left == null || t.budget == null) null else (t.budget - spent).coerceAtLeast(0) / left,
+            if (left == null || budget == null) null else (budget - spent).coerceAtLeast(0) / left,
             byCategory.map { TripCategory(it.key, it.value) }.sortedByDescending { it.amount },
             tagged.sortedByDescending { it.timestamp },
             if (s == null || e == null) emptyList() else fin.transactions.filter {
                 it.kind == TxKind.EXPENSE && it.plannedId == null && !Tags.has(it.tags, t.tag) && dateOfMillis(it.timestamp).toEpochDay() in s..e
             }.sortedByDescending { it.timestamp },
             missing, todaySpent,
-            if (state != TripState.ACTIVE || t.budget == null) null else (t.budget - (spent - todaySpent)).coerceAtLeast(0) / left!!,
+            if (state != TripState.ACTIVE || budget == null) null else (budget - (spent - todaySpent)).coerceAtLeast(0) / left!!,
             shown.map { it to (byDay[it] ?: 0) },
-            if (s == null || e == null || t.budget == null) null else (t.budget - outside).coerceAtLeast(0) / (e - s + 1),
+            if (s == null || e == null || budget == null) null else (budget - outside).coerceAtLeast(0) / (e - s + 1),
+            budget, purses, other, missingBudget.distinct(),
         )
+    }
+
+    /** Zbytek po měnách: platby podle měny účtu, směny se štítkem výletu přesunou peníze mezi měnami. */
+    private fun purses(t: Trip, money: List<TripMoney>, tagged: List<Transaction>, fin: FinanceState): List<TripPurse> {
+        val budget = LinkedHashMap<String, Long>()
+        money.forEach { budget[it.currency] = (budget[it.currency] ?: 0) + it.amount }
+        fin.transactions.filter { it.kind == TxKind.TRANSFER && Tags.has(it.tags, t.tag) }.forEach { x ->
+            val from = fin.currencyOf(x)
+            val to = x.toAccountId?.let { fin.accountById[it] }?.currency
+            val got = x.toAmount
+            if (to == null || got == null || from == to || from !in budget && to !in budget) return@forEach
+            budget[from]?.let { budget[from] = it - x.amount }
+            budget[to] = (budget[to] ?: 0) + got
+        }
+        return budget.map { (cur, sum) ->
+            TripPurse(cur, money.filter { it.currency == cur && it.label.isNotBlank() }.joinToString(", ") { it.label.trim() }, sum,
+                tagged.filter { fin.currencyOf(it) == cur }.sumOf { if (it.kind == TxKind.INCOME) -it.amount else it.amount })
+        }
     }
 
     /** Právě probíhající první (dřív končící dřív), pak budoucí, bez termínu, skončené a archivované. */

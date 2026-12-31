@@ -204,7 +204,7 @@ fun TransactionsScreen(nav: NavController) {
 @Composable
 fun TransactionEditScreen(
     nav: NavController, id: Long, presetAccount: Long,
-    presetKind: String = "", templateId: Long = 0, start: String = "", notice: String = "",
+    presetKind: String = "", templateId: Long = 0, start: String = "", notice: String = "", tripId: Long = 0,
 ) {
     val fin = rememberFinance()
     val s = rememberSettings()
@@ -229,7 +229,7 @@ fun TransactionEditScreen(
         ?: presetKind.takeIf { k -> TxKind.entries.any { it.name == k } }?.let { QuickTemplate(0, "", kind = it) }
     TransactionEditor(nav, fin, existing, presetAccount, preset, if (existing == null) start else "",
         source = fromNotice?.let { cz.natsu.accountant.bank.NoticeSource.of(it.bank) },
-        onSaved = { if (fromNotice != null) cz.natsu.accountant.notify.BankNoticeFlow.dismiss(container, fromNotice.id) })
+        onSaved = { if (fromNotice != null) cz.natsu.accountant.notify.BankNoticeFlow.dismiss(container, fromNotice.id) }, tripId = tripId)
 }
 
 private class ItemForm(name: String, expr: String, val box: String? = null, qty: String = "", personId: Long = -1, part: String = "", warranty: Int? = null) {
@@ -374,7 +374,7 @@ private val NO_CATEGORY = Category(id = -1, name = "Bez kategorie", color = 0xFF
 @Composable
 private fun TransactionEditor(
     nav: NavController, fin: FinanceState, existing: Transaction?, presetAccount: Long,
-    preset: QuickTemplate? = null, start: String = "", source: String? = null, onSaved: () -> Unit = {},
+    preset: QuickTemplate? = null, start: String = "", source: String? = null, onSaved: () -> Unit = {}, tripId: Long = 0,
 ) {
     val container = LocalContainer.current
     val repo = container.finance
@@ -588,7 +588,7 @@ private fun TransactionEditor(
             DateField(timestamp, { timestamp = it }, Modifier.fillMaxWidth())
             OutlinedTextField(note, { note = it }, label = { Text("Poznámka") }, modifier = Modifier.fillMaxWidth())
             LaunchedEffect(trips, timestamp, kind) {
-                if (!tagsTouched) tags = (preset?.tags ?: "").let { if (kind == TxKind.EXPENSE) cz.natsu.accountant.data.Trips.autoTags(trips, timestamp, it) else it }
+                if (!tagsTouched) tags = cz.natsu.accountant.data.Tags.join(listOf(preset?.tags ?: "", trips.firstOrNull { it.id == tripId }?.tag ?: "")).let { if (kind == TxKind.EXPENSE) cz.natsu.accountant.data.Trips.autoTags(trips, timestamp, it) else it }
             }
             cz.natsu.accountant.ui.TagsField(tags, { tags = it; tagsTouched = true }, remember(fin.transactions, fin.debtItems, fin.planned) {
                 cz.natsu.accountant.data.Tags.all(fin) }, Modifier.fillMaxWidth())

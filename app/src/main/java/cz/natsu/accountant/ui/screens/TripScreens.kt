@@ -39,6 +39,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -66,6 +67,7 @@ import cz.natsu.accountant.data.DebtItem
 import cz.natsu.accountant.data.DebtSubItem
 import cz.natsu.accountant.data.PaymentAccounts
 import cz.natsu.accountant.data.TripDebts
+import cz.natsu.accountant.data.TripMoney
 import cz.natsu.accountant.data.TripSettlement
 import cz.natsu.accountant.data.TripProgress
 import cz.natsu.accountant.data.TxKind
@@ -105,7 +107,7 @@ internal fun rememberTrips(): List<Trip> = loadTrips().orEmpty()
 
 /** Utraceno z rozpočtu, pruh, zbytek a kolik jde utratit na den. */
 @Composable
-private fun TripSummary(p: TripProgress, dc: Boolean, today: LocalDate, debts: TripDebts? = null) {
+private fun TripSummary(p: TripProgress, dc: Boolean, today: LocalDate, debts: TripDebts? = null, detail: Boolean = false) {
     val x = TripTiles(p, rememberRates() ?: NoRates, dc, today, debts)
     val f = x.left()
     val t = p.trip
@@ -113,7 +115,7 @@ private fun TripSummary(p: TripProgress, dc: Boolean, today: LocalDate, debts: T
     val over = f.bad
     val dates = Trips.dates(p, today)
     if (dates.isNotEmpty()) Text(dates, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-    if (t.budget != null) {
+    if (p.budget != null) {
         LinearProgressIndicator(
             progress = { p.ratio.toFloat().coerceIn(0f, 1f) },
             modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).height(8.dp).clip(RoundedCornerShape(4.dp)),
@@ -125,11 +127,16 @@ private fun TripSummary(p: TripProgress, dc: Boolean, today: LocalDate, debts: T
                 fontWeight = FontWeight.Medium, color = if (over) cs.error else cs.onSurface)
             Text("${(p.ratio * 100).toInt()} %", color = if (over) cs.error else cs.onSurfaceVariant)
         }
-        f.lines.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant) }
+        // v detailu je každá měna na svém řádku
+        val purses = if (detail) x.purses() else emptyList()
+        f.lines.filter { purses.isEmpty() || !it.startsWith("Po měnách") }.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant) }
+        purses.forEach { (text, bad) -> Text(text, style = MaterialTheme.typography.bodyMedium, color = if (bad) cs.error else cs.onSurface) }
     } else {
         Text(listOfNotNull(f.title, f.main, f.local).joinToString(" "), fontWeight = FontWeight.Medium)
         f.lines.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant) }
     }
+    if (p.missingBudget.isNotEmpty()) Text("Do rozpočtu se nezapočítalo, chybí kurz: ${p.missingBudget.joinToString()}. Stáhni kurzy měn.",
+        style = MaterialTheme.typography.bodySmall, color = cs.error)
     if (p.missingRates > 0) Text("Bez kurzu se nezapočítalo pohybů: ${p.missingRates}. Stáhni kurzy měn.",
         style = MaterialTheme.typography.bodySmall, color = cs.error)
 }
@@ -235,7 +242,7 @@ fun TripScreen(nav: NavController, id: Long) {
             item {
                 Card(Modifier.fillMaxWidth().padding(16.dp, 8.dp)) {
                     Column(Modifier.padding(16.dp)) {
-                        TripSummary(p, dc, t, d)
+                        TripSummary(p, dc, t, d, detail = true)
                         payTotal?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         Text("Štítek: ${trip.tag}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (trip.note.isNotBlank()) Text(trip.note, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium)
@@ -333,6 +340,9 @@ private fun TripCategoryRow(categoryId: Long?, amount: Long, p: TripProgress, fi
     }
 }
 
+/** Rozepsané další peníze k rozpočtu. */
+private data class ExtraRow(val amount: String = "", val currency: String, val label: String = "")
+
 @Composable
 fun TripEditScreen(nav: NavController, id: Long) {
     val s = rememberSettings()
@@ -353,6 +363,9 @@ fun TripEditScreen(nav: NavController, id: Long) {
     var currency by remember { mutableStateOf(existing?.currency ?: s.defaultCurrency) }
     var budget by remember { mutableStateOf(existing?.budget?.let { Money.toInput(it, existing.currency, s.decimalComma) } ?: "") }
     var local by remember { mutableStateOf(existing?.local) }
+    val extra = remember { mutableStateListOf<ExtraRow>().apply { addAll(TripMoney.parse(existing?.budgetExtra).map { ExtraRow(Money.toInput(it.amount, it.currency, s.decimalComma), it.currency, it.label) }) } }
+    /** null = neplatná částka; prázdné řádky se přeskočí. */
+    fun extraMoney() = extra.filter { it.amount.isNotBlank() }.map { x -> evaluateAmount(x.amount, x.currency, ctx).minor?.takeIf { it > 0 }?.let { TripMoney(it, x.currency, x.label.trim()) } }
     var rate by remember { mutableStateOf(existing?.let { t -> t.local?.let { Trips.rateInput(t.localRate, it, s.decimalComma) } } ?: "") }
     val currencies = (Currencies.common + s.defaultCurrency + currency + (rememberRates()?.rates?.keys?.sorted() ?: emptyList())).distinct()
     var hasDates by remember { mutableStateOf(existing?.startDay != null || existing == null) }
@@ -375,9 +388,28 @@ fun TripEditScreen(nav: NavController, id: Long) {
                 singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(tag, { tag = it; tagTouched = true }, label = { Text("Štítek") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                 supportingText = { Text("Do výletu se počítají pohyby s tímhle štítkem.") })
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AmountField(budget, { budget = it }, currency, "Rozpočet (nepovinný)", Modifier.weight(1.6f), hint = "")
-                Dropdown("Měna", currencies, currency, { it }, { if (it != currency) rate = ""; currency = it }, Modifier.weight(1f))
+            AmountField(budget, { budget = it }, currency, "Rozpočet (nepovinný)", Modifier.fillMaxWidth(), hint = "",
+                currencies = currencies, onCurrency = { if (it != currency) rate = ""; currency = it })
+            extra.forEachIndexed { i, x ->
+                AmountField(x.amount, { extra[i] = x.copy(amount = it) }, x.currency, "Další peníze", Modifier.fillMaxWidth(), hint = "",
+                    currencies = currencies, onCurrency = { extra[i] = x.copy(currency = it) })
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(x.label, { extra[i] = x.copy(label = it.take(40)) }, Modifier.weight(1f), label = { Text("Kde jsou (třeba hotovost)") }, singleLine = true)
+                    IconButton({ extra.removeAt(i) }) { Icon(Icons.Default.Close, "Odebrat další peníze") }
+                }
+            }
+            BtnTextIcon(Icons.Default.Add, "Přidat další peníze") {
+                extra.add(ExtraRow(currency = local?.takeIf { it != currency } ?: currency))
+            }
+            if (extra.isNotEmpty()) {
+                val abroad = local?.takeIf { it != currency }
+                val parts = extraMoney()
+                val draft = Trip(name = "", tag = "", color = 0, currency = currency, budget = evaluateAmount(budget, currency, ctx).minor?.takeIf { it > 0 },
+                    localCurrency = abroad, localRate = abroad?.let { Trips.parseRate(rate, it) }, budgetExtra = TripMoney.text(parts.filterNotNull()))
+                val sum = Trips.progress(draft, FinanceState(), rememberRates() ?: NoRates)
+                Text("Celkem ${Money.format(sum.budget ?: 0, currency, s.decimalComma)}" + if (sum.missingBudget.isEmpty()) "" else " (chybí kurz ${sum.missingBudget.joinToString()})", fontWeight = FontWeight.Medium)
+                Text("Uvidíš, kolik zbývá v každé měně. Platby se poznají podle měny účtu. Směně mezi měnami dej štítek výletu, peníze se pak přesunou.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Dropdown("Měna v cílové zemi", listOf("") + (currencies + listOfNotNull(local)).distinct().filter { it != currency },
                 local?.takeIf { it != currency } ?: "", { it.ifEmpty { "Stejná jako rozpočet" } }, { v -> if (v != local) rate = ""; local = v.ifEmpty { null } }, Modifier.fillMaxWidth())
@@ -423,6 +455,7 @@ fun TripEditScreen(nav: NavController, id: Long) {
                     cleaned.isEmpty() -> "Vyplň štítek"
                     trips.any { it.id != id && it.tag.equals(cleaned, ignoreCase = true) } -> "Tenhle štítek už má jiný výlet"
                     budget.isNotBlank() && (b == null || b <= 0) -> "Rozpočet není platná částka"
+                    extraMoney().any { it == null } -> "Další peníze nejsou platná částka"
                     abroad != null && rate.isNotBlank() && own == null -> "Vlastní kurz není platné číslo"
                     hasDates && end < start -> "Konec je dřív než začátek"
                     else -> null
@@ -432,6 +465,7 @@ fun TripEditScreen(nav: NavController, id: Long) {
                     id = existing?.id ?: 0, name = name.trim(), tag = cleaned, budget = b, currency = currency,
                     startDay = if (hasDates) day(start) else null, endDay = if (hasDates) day(end) else null, autoTag = hasDates && autoTag,
                     color = color, note = note.trim(), archived = archived, localCurrency = abroad, localRate = own, createdAt = existing?.createdAt ?: System.currentTimeMillis(),
+                    budgetExtra = TripMoney.text(extraMoney().filterNotNull()),
                 )
                 scope.launch { if (existing == null) dao.insert(t) else dao.update(t); nav.popBackStack() }
             }

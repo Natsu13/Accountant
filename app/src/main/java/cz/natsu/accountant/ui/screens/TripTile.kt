@@ -115,7 +115,7 @@ internal fun TripTile(w: DashboardWidget, d: TripTileData, nav: NavController, m
         WidgetType.TRIP_LEFT, WidgetType.TRIP_TODAY, WidgetType.TRIP_COUNTDOWN -> Column(modifier.then(open)) {
             val f = d.figure(w.type)!!
             FigureText(f, wide = w.width >= 3)
-            if (w.type == WidgetType.TRIP_LEFT && p.trip.budget != null) LinearProgressIndicator(
+            if (w.type == WidgetType.TRIP_LEFT && p.budget != null) LinearProgressIndicator(
                 progress = { p.ratio.toFloat().coerceIn(0f, 1f) },
                 modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).height(8.dp).clip(RoundedCornerShape(4.dp)),
                 color = if (f.bad) cs.error else Color(p.trip.color), trackColor = cs.surfaceContainerHighest, strokeCap = StrokeCap.Round,

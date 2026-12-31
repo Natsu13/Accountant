@@ -24,11 +24,18 @@ class TripTiles(private val p: TripProgress, private val rates: RateProvider, pr
         val r = p.remaining ?: return TripFigure("Utraceno", main(p.spent), local(p.spent), listOfNotNull(ownLine()))
         val over = r < 0
         return TripFigure(if (over) "Přečerpáno o" else "Zbývá", main(if (over) -r else r), local(if (over) -r else r), buildList {
-            add("Utraceno ${main(p.spent)} z ${main(t.budget!!)}")
+            add("Utraceno ${main(p.spent)} z ${main(p.budget!!)}")
+            if (p.purses.isNotEmpty()) add("Po měnách: " + p.purses.joinToString(" + ") { Money.format(it.remaining, it.currency, decimalComma) })
             p.perDay?.takeIf { it > 0 }?.let { add("Na den vychází ${both(it)}") }
             ownLine()?.let(::add)
         }, over)
     }
+
+    /** Zbytek po měnách do detailu: „Hotovost: zbývá 37 500 ¥ z 50 000 ¥“; druhá hodnota = přečerpáno. */
+    fun purses(): List<Pair<String, Boolean>> = p.purses.map { x ->
+        val over = x.remaining < 0
+        "${x.label.ifBlank { x.currency }}: ${if (over) "přečerpáno o" else "zbývá"} ${Money.format(kotlin.math.abs(x.remaining), x.currency, decimalComma)} z ${Money.format(x.budget, x.currency, decimalComma)}" to over
+    } + (if (p.otherSpent != 0L) listOf("Utraceno v jiných měnách: ${main(p.otherSpent)}" to false) else emptyList())
 
     /** „Z toho ti vrátí 1 500 Kč, tvoje útrata 1 500 Kč“ – rozpočet počítá celou útratu, tohle je jen informace. */
     private fun ownLine(): String? {

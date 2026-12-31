@@ -5,7 +5,7 @@ import type { Fields } from './records'
 export interface TripFigure { title: string; main: string; local: string | null; lines: string[]; bad: boolean }
 export interface TripRow {
   uid: string; fields: Fields; spent: number; remaining: number | null; ratio: number; state: 'NO_DATES' | 'BEFORE' | 'ACTIVE' | 'DONE'
-  daysLeft: number | null; perDay: number | null; missing: number; dates: string; categories: { uid: string | null; amount: number }[]; txs: string[]; candidates: string[]
+  daysLeft: number | null; perDay: number | null; missing: number; missingBudget: string; purses: { text: string; bad: boolean }[]; dates: string; categories: { uid: string | null; amount: number }[]; txs: string[]; candidates: string[]
   left: TripFigure; today: TripFigure; countdown: TripFigure; spentText: string; dayLimit: number | null; days: [number, number][]
   debts: { person: string; direction: 'OWED_TO_ME' | 'I_OWE'; figure: TripFigure; items: string[] }[]
   /** Dluhy v termínu, které k výletu nepatří */

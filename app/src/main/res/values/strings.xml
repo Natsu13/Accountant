@@ -4,4 +4,5 @@
     <string name="waiting_widget_description">Platby čekající na potvrzení, zapíšou se jedním klepnutím</string>
     <string name="quick_entry">Rychlé zadání</string>
     <string name="daily_widget_description">Kolik můžeš dnes utratit, aby peníze vyšly do výplaty</string>
+    <string name="trip_widget_description">Kolik zbývá na výlet, dnešní částka, peníze po měnách a útrata po dnech</string>
 </resources>

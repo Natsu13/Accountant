@@ -129,7 +129,13 @@ class AppContainer(val context: Context) {
                     cz.natsu.accountant.widget.BalanceWidget.refresh(context)
                     cz.natsu.accountant.widget.WaitingWidget.refresh(context)
                     cz.natsu.accountant.widget.DailyWidget.refresh(context)
+                    cz.natsu.accountant.widget.TripWidget.refresh(context)
                 }
+        }
+        // výlety nejsou ve stavu financí, změna rozpočtu nebo kurzů se musí hlídat zvlášť
+        scope.launch {
+            kotlinx.coroutines.flow.combine(db.trips().observeAll(), rates.table) { _, _ -> }.debounce(1500)
+                .collect { cz.natsu.accountant.widget.TripWidget.refresh(context) }
         }
         // lokální změny dat → synchronizace za chvíli (jen když opravdu něco čeká na odeslání)
         scope.launch {

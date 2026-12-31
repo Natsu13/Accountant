@@ -136,9 +136,10 @@ object Routes {
     fun accountEdit(id: Long = 0) = "account/edit/$id"
     fun typeEdit(id: Long = 0) = "type/edit/$id"
     /** [kind] = předvolený typ, [tpl] = šablona (rychlá platba), [start] = „scan“ / „qr“ hned otevře skenování. */
+    /** [trip] = výdaj rovnou se štítkem výletu. */
     /** [notice] = návrh z oznámení banky (předvyplní částku, obchodníka a účet; po uložení se návrh smaže). */
-    fun txEdit(id: Long = 0, accountId: Long = 0, kind: String = "", tpl: Long = 0, start: String = "", notice: String = "") =
-        "tx/edit/$id?account=$accountId&kind=$kind&tpl=$tpl&start=$start&notice=$notice"
+    fun txEdit(id: Long = 0, accountId: Long = 0, kind: String = "", tpl: Long = 0, start: String = "", notice: String = "", trip: Long = 0) =
+        "tx/edit/$id?account=$accountId&kind=$kind&tpl=$tpl&start=$start&notice=$notice&trip=$trip"
     const val QUICK_ACTIONS = "settings/quick"
     const val NAV_BAR = "settings/navbar"
     fun planned(id: Long) = "planned/$id"
@@ -359,7 +360,7 @@ fun AppRoot(openRoute: String? = null, onRouteOpened: () -> Unit = {}) {
                 AccountTypeEditScreen(nav, it.arguments!!.getLong("id"))
             }
             composable(
-                "tx/edit/{id}?account={account}&kind={kind}&tpl={tpl}&start={start}&notice={notice}",
+                "tx/edit/{id}?account={account}&kind={kind}&tpl={tpl}&start={start}&notice={notice}&trip={trip}",
                 listOf(
                     navArgument("id") { type = NavType.LongType },
                     navArgument("account") { type = NavType.LongType; defaultValue = 0L },
@@ -367,11 +368,12 @@ fun AppRoot(openRoute: String? = null, onRouteOpened: () -> Unit = {}) {
                     navArgument("tpl") { type = NavType.LongType; defaultValue = 0L },
                     navArgument("start") { type = NavType.StringType; defaultValue = "" },
                     navArgument("notice") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("trip") { type = NavType.LongType; defaultValue = 0L },
                 ),
             ) {
                 val a = it.arguments!!
                 TransactionEditScreen(nav, a.getLong("id"), a.getLong("account"),
-                    a.getString("kind").orEmpty(), a.getLong("tpl"), a.getString("start").orEmpty(), a.getString("notice").orEmpty())
+                    a.getString("kind").orEmpty(), a.getLong("tpl"), a.getString("start").orEmpty(), a.getString("notice").orEmpty(), a.getLong("trip"))
             }
             composable(Routes.NAV_BAR) { NavBarEditScreen(nav) }
             composable(Routes.QUICK_ACTIONS) { cz.natsu.accountant.ui.screens.QuickActionsScreen(nav) }

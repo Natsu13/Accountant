@@ -849,9 +849,11 @@ class WebModel(recordsJson: String) {
             buildJsonObject {
                 put("uid", uid(p.trip.id)); put("spent", p.spent); put("remaining", p.remaining); put("ratio", p.ratio)
                 put("state", p.state.name); put("daysLeft", p.daysLeft); put("perDay", p.perDay); put("missing", p.missingRates)
+                put("missingBudget", p.missingBudget.joinToString())
                 put("dates", Trips.dates(p, todayDate()))
                 val d = TripDebts.build(p.trip, fin, r)
                 val x = TripTiles(p, r, comma, debts = d)
+                put("purses", JsonArray(x.purses().map { (text, over) -> buildJsonObject { put("text", text); put("bad", over) } }))
                 put("left", figure(x.left())); put("today", figure(x.todayLeft())); put("countdown", figure(x.countdown()))
                 put("debts", JsonArray(d.groups.map { g -> buildJsonObject {
                     put("person", uid(g.person.id)); put("direction", g.direction.name); put("figure", figure(x.debt(g)))
@@ -933,6 +935,12 @@ class WebModel(recordsJson: String) {
     fun tripOfTags(tags: String): String? = TripDebts.tripOf(m.all("trips"), tags)?.let { uid(it.id) }
     fun tagsWithTrip(tags: String, tripUid: String?): String = TripDebts.withTrip(m.all("trips"), tags, tripUid?.let(::trip))
 
+    /** Rozpočet složený z částí (JSON pole TripMoney) v měně výletu: [text, chybějící měny]. */
+    fun tripBudgetTotal(json: String, currency: String, local: String?, localRate: String?, rates: (String) -> String?, comma: Boolean): Array<String> {
+        val t = Trip(name = "", tag = "", currency = currency, color = 0, localCurrency = local, localRate = localRate, budgetExtra = json)
+        val p = Trips.progress(t, FinanceState(), jsRates(rates))
+        return arrayOf(Money.format(p.budget ?: 0, currency, comma), p.missingBudget.joinToString())
+    }
     fun parseTripRate(text: String, code: String): String? = Trips.parseRate(text, code)
     fun tripRateInput(rate: String?, code: String, comma: Boolean): String = Trips.rateInput(rate, code, comma)
 
